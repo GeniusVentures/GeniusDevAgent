@@ -69,7 +69,7 @@ Details that can surprise you:
 Install never overwrites or deletes a file it did not write, unless you pass `--force`. A file that already matches ours byte for byte is adopted.
 
 - If you already have a skill with the same name as one of ours, install skips that skill, prints its path and exits 1. Rename yours, or run `python3 gda.py install --force` to overwrite it.
-- If you edited a file we wrote, install, update and uninstall leave it alone and report it. `--force` overrides edits, for current and for retired files. Without it, an edited file that we later retire is reported once, then left on disk as yours and no longer tracked.
+- If you edited a file we wrote, install, update and uninstall leave it alone and report it. `install --force` overrides edits, for current and for retired files. Without it, an edited file that we later retire is reported once, then left on disk as yours and no longer tracked.
 - Other files in your folders, and items with other names, are never touched.
 
 Names we use today:
