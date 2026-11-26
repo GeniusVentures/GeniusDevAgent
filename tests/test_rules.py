@@ -214,6 +214,16 @@ class RulesTests(unittest.TestCase):
                     self.assertEqual(self.agents.read_bytes(), before)
                 self.assertFalse(self.claude.exists())
 
+    def test_failed_update_write_leaves_agents_md_unchanged(self) -> None:
+        self.agents.write_bytes(b"# Mine\r\n\r\n")
+        self.assertEqual(self.add()[0], 0)
+        before = self.agents.read_bytes()
+        with mock.patch.object(gda.os, "replace", side_effect=OSError("disk full")):
+            code, _ = self.update()
+        self.assertEqual(code, 1)
+        self.assertEqual(self.agents.read_bytes(), before)
+        self.assertEqual([p.name for p in self.repo.iterdir() if p.name.endswith(".tmp")], [])
+
     def test_agents_md_as_directory_exits_1(self) -> None:
         self.agents.mkdir()
         self.assertEqual(self.add()[0], 1)
