@@ -1,0 +1,14 @@
+{
+  "targets": ["claudecode", "codexcli", "copilot"],
+  "features": ["rules"],
+  "delete": false,
+  "sources": [
+    {
+      "source": "https://github.com/GeniusVentures/GeniusDevAgent.git",
+      "transport": "git",
+      "ref": "main",
+      "rulesPath": ".rulesync/rules",
+      "rules": ["core", "cpp"]
+    }
+  ]
+}
