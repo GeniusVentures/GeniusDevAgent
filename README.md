@@ -21,7 +21,9 @@ cd GeniusDevAgent
 py -3 gda.py install
 ```
 
-On macOS and Linux use `python3 gda.py install`. Add `--gsm` to also install the opt-in GSM skills.
+Every command here uses `py -3` on Windows and `python3` on macOS and Linux. Add `--gsm` to also install the opt-in GSM skills. A plain `install` after `install --gsm` removes the GSM skills again.
+
+If you used the old npm version, run `install --force` once.
 
 ## Update
 
@@ -37,7 +39,7 @@ This runs `git pull --ff-only`, then install again with the same `--gsm` choice 
 python3 gda.py uninstall
 ```
 
-This removes every file install wrote and the empty folders it leaves. Files you edited are kept and reported, and the command exits 1.
+This removes every file install wrote and the empty folders it leaves, except the tool folders themselves (`~/.claude/skills`, `~/.agents/skills` and the agents folders), which are kept on purpose. Files you edited are kept and reported, and the command exits 1.
 
 ## What lands where
 
@@ -64,10 +66,10 @@ Details that can surprise you:
 
 ### The ownership guard
 
-Install only writes or deletes paths it recorded in `~/.gda/state.json`. It does not touch anything else.
+Install never overwrites or deletes a file it did not write, unless you pass `--force`. A file that already matches ours byte for byte is adopted.
 
 - If you already have a skill with the same name as one of ours, install skips that skill, prints its path and exits 1. Rename yours, or run `python3 gda.py install --force` to overwrite it.
-- If you edited a file we wrote, install, update and uninstall leave it alone and report it. `--force` overwrites it on install.
+- If you edited a file we wrote, install, update and uninstall leave it alone and report it. `--force` overrides edits, for current and for retired files. Without it, an edited file that we later retire is reported once, then left on disk as yours and no longer tracked.
 - Other files in your folders, and items with other names, are never touched.
 
 Names we use today:
@@ -87,11 +89,11 @@ Unit tests cover the files we write. These behaviours of the tools themselves ar
 
 ## Adopting the shared rules in a project repo
 
-Run these in the project repo, using the path to your clone of this repo.
+Run these from your clone of this repo, passing the project folder.
 
 1. Run `python3 gda.py rules add <project> --sections core,cpp`. Use `--sections core` for a repo that is not C++.
 2. It appends a block to the project's `AGENTS.md`, creating the file if needed. The block is fenced by `<!-- gda:rules:start ... -->` and `<!-- gda:rules:end -->` markers. Text outside the block is never changed, and the file keeps its line endings.
-3. It also makes sure `CLAUDE.md` starts with the line `@AGENTS.md`, so Claude Code reads the same rules.
+3. It also makes sure `CLAUDE.md` contains the line `@AGENTS.md`, so Claude Code reads the same rules. It skips `CLAUDE.md` when that file is a link to `AGENTS.md`.
 4. Move any project text that lives only in `CLAUDE.md` into `AGENTS.md`, so every tool sees it. This is recommended, not automatic.
 5. Commit both files.
 
@@ -127,8 +129,8 @@ Skills must not reimplement GSM logic, and nothing in the repo may hold credenti
 Then run:
 
 ```
-python gda.py check
-python -m unittest discover -s tests -v
+python3 gda.py check
+python3 -m unittest discover -s tests -v
 ```
 
 `check` validates the frontmatter of every skill and agent and that each rule section exists. Never hand-edit installed files under your home folder; change the source and run `python3 gda.py update`.

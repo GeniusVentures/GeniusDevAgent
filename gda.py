@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -212,7 +213,7 @@ def _tracked_files(state: Dict[str, object]) -> Dict[str, str]:
     files = {}  # type: Dict[str, str]
     for rel, digest in dict(state.get("files", {})).items():
         parts = rel.replace("\\", "/").split("/")
-        if Path(rel).is_absolute() or rel.startswith("/") or ".." in parts:
+        if Path(rel).is_absolute() or rel.startswith("/") or ".." in parts or ":" in rel:
             print("warning: ignoring unsafe state entry: {}".format(rel), file=sys.stderr)
             continue
         files[rel] = digest
@@ -254,12 +255,12 @@ def _state_codex_home(state: Dict[str, object]) -> Optional[str]:
     return value
 
 
-def _remove_if_ours(home: Path, rel: str, digest: str, codex_homes: Tuple[Optional[str], ...] = ()) -> str:
+def _remove_if_ours(home: Path, rel: str, digest: str, codex_homes: Tuple[Optional[str], ...] = (),
+                    force: bool = False) -> str:
     path = home / rel
     if not path.is_file():
         return "gone"
-    if _sha(path.read_bytes()) != digest:
-        print("skipped (edited): {}".format(path))
+    if not force and _sha(path.read_bytes()) != digest:
         return "edited"
     path.unlink()
     print("removed: {}".format(path))
@@ -337,17 +338,17 @@ def install(root: Path, home: Path, gsm: bool, env: Mapping[str, str], force: bo
             if rel in desired_rel:
                 continue
             try:
-                result = _remove_if_ours(home, rel, digest, homes)
+                result = _remove_if_ours(home, rel, digest, homes, force)
             except OSError as exc:
                 print("skipped (error): {}: {}".format(home / rel, exc))
                 counts["skipped"] += 1
                 continue
+            new.pop(rel, None)
             if result == "edited":
+                print("kept (edited, no longer ours): {}".format(home / rel))
                 counts["skipped"] += 1
-            else:
-                new.pop(rel, None)
-                if result == "removed":
-                    counts["removed"] += 1
+            elif result == "removed":
+                counts["removed"] += 1
     finally:
         state = {"clone": str(root), "gsm": gsm, "commit": _commit(root), "files": new}  # type: Dict[str, object]
         if codex_rel is not None:
@@ -370,6 +371,7 @@ def uninstall(home: Path) -> int:
             skipped += 1
             continue
         if result == "edited":
+            print("skipped (edited): {}".format(home / rel))
             skipped += 1
         elif result == "removed":
             removed += 1
@@ -477,8 +479,23 @@ def _warn_size(path: Path) -> None:
               file=sys.stderr)
 
 
+def _write_bytes(path: Path, data: bytes) -> None:
+    target = path.resolve()
+    fd, tmp = tempfile.mkstemp(dir=str(target.parent), prefix=".gda-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        if target.exists():
+            shutil.copymode(str(target), tmp)
+        os.replace(tmp, str(target))
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+
+
 def _write(path: Path, text: str) -> None:
-    path.write_bytes(text.encode("utf-8"))
+    _write_bytes(path, text.encode("utf-8"))
 
 
 def _claude_with_import(existing: Optional[str]) -> Optional[str]:
@@ -535,7 +552,7 @@ def rules_add(root: Path, repo: Path, sections: List[str]) -> int:
             if original is None:
                 agents.unlink()
             else:
-                agents.write_bytes(original)
+                _write_bytes(agents, original)
         except OSError:
             pass
         return 1

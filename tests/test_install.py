@@ -124,6 +124,10 @@ class InstallTests(unittest.TestCase):
         self.assertTrue(outside.is_file())
         self.assertIn("ignoring unsafe state entry", out)
 
+    def test_drive_relative_state_keys_are_ignored(self) -> None:
+        self.assertEqual(gda._tracked_files({"files": {"C:foo": "x", "D:": "y", "ok/file": "z"}}),
+                         {"ok/file": "z"})
+
     def test_force_overwrites_foreign(self) -> None:
         mine = self.home / ".claude" / "skills" / "alpha" / "SKILL.md"
         write(mine, "mine\n")
@@ -176,8 +180,22 @@ class InstallTests(unittest.TestCase):
         code, out = self.install()
         self.assertEqual(code, 1)
         self.assertEqual(target.read_bytes(), b"edited\n")
-        self.assertIn("skipped (edited): " + str(target), out)
+        self.assertIn("kept (edited, no longer ours): " + str(target), out)
         self.assertFalse((self.home / ".claude" / "skills" / "alpha" / "SKILL.md").exists())
+        self.assertNotIn(".claude/skills/alpha/refs/extra.md", self.state()["files"])
+        code, _ = self.install()
+        self.assertEqual(code, 0)
+        self.assertEqual(target.read_bytes(), b"edited\n")
+
+    def test_force_deletes_retired_edited_file(self) -> None:
+        self.install()
+        target = self.home / ".claude" / "skills" / "alpha" / "refs" / "extra.md"
+        write(target, "edited\n")
+        self.retire_alpha()
+        code, _ = self.install(force=True)
+        self.assertEqual(code, 0)
+        self.assertFalse(target.exists())
+        self.assertFalse((self.home / ".claude" / "skills" / "alpha").exists())
 
     def test_uninstall_removes_only_unchanged_files_and_state(self) -> None:
         self.install()
