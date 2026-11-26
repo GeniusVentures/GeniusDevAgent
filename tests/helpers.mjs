@@ -25,6 +25,9 @@ export async function runGenerate({ script = "generate", extraFiles = {}, home, 
     for (const name of ["rulesync.jsonc", "package.json"]) {
       cpSync(join(repoRoot, name), join(work, name));
     }
+    if (existsSync(join(repoRoot, ".rulesync-gsm"))) {
+      cpSync(join(repoRoot, ".rulesync-gsm"), join(work, ".rulesync-gsm"), { recursive: true });
+    }
     symlinkSync(join(repoRoot, "node_modules"), join(work, "node_modules"), "junction");
   }
   for (const [path, content] of Object.entries(extraFiles)) {
