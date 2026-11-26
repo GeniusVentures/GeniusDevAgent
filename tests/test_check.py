@@ -9,7 +9,8 @@ import gda  # noqa: E402
 
 def write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8", newline="")
+    with open(str(path), "w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
 
 
 def make_tree(root: Path) -> None:
