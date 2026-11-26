@@ -27,3 +27,11 @@ Source: `docs/research/agent-hosts-packaging-2026-11-26.md`.
 ## A skill of the user's with the same name as ours
 
 rulesync has no overwrite guard. If `~/.claude/skills/architecture-review/SKILL.md` already exists, `generate` replaces it with ours, with no warning or backup. Other files in that skill folder, and skills with other names, are left alone. Pinned in `tests/generate.test.mjs`. Rename your own skill if it clashes with a shared one. `delete` stays `false`, so we never sweep skills we did not write.
+
+## Not yet verified in the real tools
+
+The real check (2026-11-26) generated into a fake home, but Claude Code could not log in under a fake config, and Codex and Copilot were not installed. Unverified:
+
+- Cursor reads `~/.claude/agents`.
+- Copilot reads `~/.agents/skills` and `~/.copilot/agents`.
+- Claude Code lists the generated skills.

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { runGenerate } from "./helpers.mjs";
+import { runGenerate, track } from "./helpers.mjs";
 
 const SKILLS = ["architecture-review", "gnus-standup"];
 // Claude reads .claude/skills; Codex, Copilot and Cursor read .agents/skills. See docs/tool-paths.md.
@@ -136,6 +136,7 @@ test("copilot agent exists and cursor gets none of its own", async () => {
 // Pinned so a rulesync upgrade that changes this is noticed. Files rulesync does not write survive.
 test("same-named skill in a written folder is replaced, other files survive", async () => {
   const base = mkdtempSync(join(tmpdir(), "gda-foreign-"));
+  track(base);
   const home = join(base, "home");
   const dir = join(home, ".claude/skills/architecture-review");
   mkdirSync(dir, { recursive: true });
@@ -149,6 +150,7 @@ test("same-named skill in a written folder is replaced, other files survive", as
 test("a differently named user skill is left alone", async () => {
   const base = mkdtempSync(join(tmpdir(), "gda-foreign-"));
   const home = join(base, "home");
+  track(base);
   const mine = join(home, ".claude/skills/my-own-skill/SKILL.md");
   mkdirSync(join(mine, ".."), { recursive: true });
   writeFileSync(mine, "MINE\n");

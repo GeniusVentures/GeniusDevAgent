@@ -67,7 +67,7 @@ Rules are not generated at user level (my call). rulesync's user-level rules wou
 then load twice in any repo that also carries them. Rules reach agents through project repos only, which is also
 the only place cloud agents (Copilot coding agent, Codex cloud) can see them.
 
-Update is `npm run update` (`git pull --ff-only && rulesync generate`). Users track `main`; `main` only moves
+Update is `npm run update` (`git pull --ff-only && npm ci && rulesync generate`). Users track `main`; `main` only moves
 through PRs with green CI, so it is always safe to pull.
 
 Generating from the local clone, not from rulesync's remote `sources`, is deliberate: remote sources strip `tools`
