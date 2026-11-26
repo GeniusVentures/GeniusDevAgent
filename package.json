@@ -1,7 +1,7 @@
 {
   "name": "geniusdevagent",
   "private": true,
-  "description": "Shared skills and agents for the GNUS team, generated into Claude Code, Cursor, Codex and Copilot with rulesync",
+  "description": "Shared skills and agents for the GNUS team, generated with rulesync into the user-level folders that Claude Code, Codex, Copilot and Cursor read",
   "engines": {
     "node": ">=24.15.0"
   },

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -29,43 +29,50 @@ test("adopting the shared rules keeps the project's own text", () => {
   const home = join(base, "home");
   const src = join(base, "src");
   const proj = join(base, "proj");
-  for (const dir of [home, src, proj]) {
-    mkdirSync(dir, { recursive: true });
-  }
+  try {
+    for (const dir of [home, src, proj]) {
+      mkdirSync(dir, { recursive: true });
+    }
 
-  mkdirSync(join(src, ".rulesync"));
-  cpSync(join(repoRoot, ".rulesync", "rules"), join(src, ".rulesync", "rules"), { recursive: true });
-  writeFileSync(join(src, ".gitattributes"), "* text=auto eol=lf\n");
-  sh("git init -q -b main && git add -A && git -c user.email=t@example.com -c user.name=t commit -q -m src", src, home);
+    mkdirSync(join(src, ".rulesync"));
+    cpSync(join(repoRoot, ".rulesync", "rules"), join(src, ".rulesync", "rules"), { recursive: true });
+    writeFileSync(join(src, ".gitattributes"), "* text=auto eol=lf\n");
+    sh("git init -q -b main && git add -A && git -c user.email=t@example.com -c user.name=t commit -q -m src", src, home);
 
-  const template = readFileSync(join(repoRoot, "templates", "project", "rulesync.jsonc"), "utf8");
-  const config = JSON.parse(template);
-  config.sources[0].source = pathToFileURL(src).href;
-  writeFileSync(join(proj, "rulesync.jsonc"), JSON.stringify(config, null, 2));
-  writeFileSync(join(proj, "AGENTS.md"), "# Project\n\nPROJECT-ONLY TEXT\n");
-  symlinkSync(join(repoRoot, "node_modules"), join(proj, "node_modules"), "junction");
+    const template = readFileSync(join(repoRoot, "templates", "project", "rulesync.jsonc"), "utf8");
+    const config = JSON.parse(template);
+    assert.equal(config.delete, false);
+    assert.deepEqual(config.features, ["rules"]);
+    assert.deepEqual(config.sources[0].rules, ["core", "cpp"]);
+    config.sources[0].source = pathToFileURL(src).href;
+    writeFileSync(join(proj, "rulesync.jsonc"), JSON.stringify(config, null, 2));
+    writeFileSync(join(proj, "AGENTS.md"), "# Project\n\nPROJECT-ONLY TEXT\n");
+    symlinkSync(join(repoRoot, "node_modules"), join(proj, "node_modules"), "junction");
 
-  sh("npx rulesync import --targets codexcli --features rules", proj, home);
-  renameSync(join(proj, ".rulesync", "rules", "overview.md"), join(proj, ".rulesync", "rules", "00-project.md"));
-  sh("npx rulesync install", proj, home);
-  sh("npx rulesync generate", proj, home);
+    sh("npx rulesync import --targets codexcli --features rules", proj, home);
+    renameSync(join(proj, ".rulesync", "rules", "overview.md"), join(proj, ".rulesync", "rules", "00-project.md"));
+    sh("npx rulesync install", proj, home);
+    sh("npx rulesync generate", proj, home);
 
-  assert.match(readFileSync(join(proj, ".rulesync", "rules", "00-project.md"), "utf8"), /PROJECT-ONLY TEXT/);
-  const coreText = "You are a lazy senior developer";
-  for (const name of ["AGENTS.md", "CLAUDE.md"]) {
-    const text = readFileSync(join(proj, name), "utf8");
-    assert.ok(text.includes("PROJECT-ONLY TEXT"), `${name} lost the project text`);
-    assert.ok(text.includes(coreText), `${name} lacks core.md`);
-    assert.ok(text.indexOf("PROJECT-ONLY TEXT") < text.indexOf(coreText), `${name} puts core before project text`);
-    assert.ok(!text.includes("\r\n"), `${name} has CRLF`);
-  }
-  assert.ok(existsSync(join(proj, "rulesync.lock")));
-  assert.ok(existsSync(join(proj, ".claude", "rules", "cpp.md")));
+    assert.match(readFileSync(join(proj, ".rulesync", "rules", "00-project.md"), "utf8"), /PROJECT-ONLY TEXT/);
+    const coreText = "You are a lazy senior developer";
+    for (const name of ["AGENTS.md", "CLAUDE.md"]) {
+      const text = readFileSync(join(proj, name), "utf8");
+      assert.ok(text.includes("PROJECT-ONLY TEXT"), `${name} lost the project text`);
+      assert.ok(text.includes(coreText), `${name} lacks core.md`);
+      assert.ok(text.indexOf("PROJECT-ONLY TEXT") < text.indexOf(coreText), `${name} puts core before project text`);
+      assert.ok(!text.includes("\r\n"), `${name} has CRLF`);
+    }
+    assert.ok(existsSync(join(proj, "rulesync.lock")));
+    assert.ok(existsSync(join(proj, ".claude", "rules", "cpp.md")));
 
-  assert.deepEqual(listFiles(home), []);
-  assert.ok(!existsSync(join(repoRoot, "rulesync.lock")));
-  assert.ok(!existsSync(join(repoRoot, ".rulesync", "rules", ".curated")));
-  for (const dir of [".claude/skills", ".agents/skills", ".github/skills", ".claude/agents", ".github/agents"]) {
-    assert.ok(!existsSync(join(proj, dir)), `${dir} should not exist in a project`);
+    assert.deepEqual(listFiles(home), []);
+    assert.ok(!existsSync(join(repoRoot, "rulesync.lock")));
+    assert.ok(!existsSync(join(repoRoot, ".rulesync", "rules", ".curated")));
+    for (const dir of [".claude/skills", ".agents/skills", ".github/skills", ".claude/agents", ".github/agents"]) {
+      assert.ok(!existsSync(join(proj, dir)), `${dir} should not exist in a project`);
+    }
+  } finally {
+    rmSync(base, { recursive: true, force: true });
   }
 });
