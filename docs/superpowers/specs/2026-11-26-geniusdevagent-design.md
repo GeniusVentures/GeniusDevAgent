@@ -57,8 +57,10 @@ rulesync writes into the user's home:
 |---|---|---|
 | Claude Code | `~/.claude/skills/` | `~/.claude/agents/` |
 | Codex | `~/.agents/skills/` | `~/.codex/agents/*.toml` |
-| Copilot | `~/.copilot/skills/` | `~/.copilot/agents/` |
-| Cursor | `~/.cursor/skills/` | `~/.cursor/agents/` |
+| Copilot | reads `~/.agents/skills/` (nothing written to `~/.copilot/skills/`) | `~/.copilot/agents/*.agent.md` |
+| Cursor | no files written; reads `~/.claude/skills/` and `~/.agents/skills/` | reads `~/.claude/agents/` |
+
+This table changed after the per-target check; see `docs/tool-paths.md` for the folders each tool reads and why.
 
 Rules are not generated at user level (my call). rulesync's user-level rules would overwrite each person's own
 `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md`, and the same rules would
@@ -118,7 +120,7 @@ its C++ engineering constraints. Text that differs in the other repos' CLAUDE.md
 
 - The brief is `C:\Users\User\Downloads\GeniusSkills-multi-provider-technical-spec.md`; it is copied into the repo
   as `docs/brief.md`. `history-export` treats GSM's client as present when `gsm-client --version` exits 0.
-- Copilot means Copilot CLI and Copilot in VS Code; both read `~/.copilot/skills`. Copilot in Xcode is not a v1
+- Copilot means Copilot CLI and Copilot in VS Code; both read `~/.copilot/skills` and `~/.agents/skills`; we write only the second. Copilot in Xcode is not a v1
   target. The builder verifies that VS Code lists the user-level skills and agents.
 - Removing or renaming a skill or agent: release notes name it and the README gives the one delete command. No
   cleanup automation in v1.

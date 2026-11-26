@@ -6,7 +6,7 @@ The C++ standards document itself is `Coding Standards.md` in GeniusNetwork (htt
 
 ## GeniusNetwork (`CLAUDE.md`)
 
-- Has no ladder. Opens with `@.claude/architecture-quality-gate.md`, an import that `core.md` does not have. Adds a "Constraints" list: "domain (`services//`) · persistence (`models.py`, `alembic/`) · presentation (`templates`, `static/`) · routing (`pocket/`, `app.py`)". Python/Flask-specific, extends core.
+- Has no ladder. Opens with `@.claude/architecture-quality-gate.md`, an import that `core.md` does not have. Adds a "Constraints" list: "domain (`services//`, double slash as in the source file) · persistence (`models.py`, `alembic/`) · presentation (`templates`, `static/`) · routing (`pocket/`, `app.py`)". Python/Flask-specific, extends core.
 - "never imports Flask, `request` or templates." Stack-specific form of the cpp.md rule on domain logic in adapters.
 - Invariants numbered 10 to 12, for example "10. **One owning module per domain**" and "12. **No business logic in rendering**". Same ideas as cpp.md hard invariants 1 and 3, with Python paths.
 - "plus an output dump for pricing-sized domains". Extends "refactor first" with an extra check.

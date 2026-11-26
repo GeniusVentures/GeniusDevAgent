@@ -43,12 +43,12 @@
 - [ ] **Step 1:** `gh repo create GeniusVentures/GeniusDevAgent --private --clone` in `GNUS/`, check `git config user.email`, commit the moved docs and `.gitattributes` as the first commit, push `main`, branch `feat/v1`.
 - [ ] **Step 2:** Copy both skills byte for byte from GeniusNetwork `develop` (`gh api repos/GeniusVentures/GeniusNetwork/contents/.claude/skills/<name>/SKILL.md?ref=develop`, blob shas `e582910a`, `8066a169`). Note GeniusNetwork-only lines in the commit body without editing them.
 - [ ] **Step 3: Failing tests** in `tests/generate.test.mjs`:
-  - `skills land in every tool folder` -> both skills under `.claude/skills/`, `.agents/skills/`, `.copilot/skills/`, `.cursor/skills/`, unless Task 3 narrows them.
+  - `skills land in every tool folder` -> both skills under `.claude/skills/` and `.agents/skills/` (Task 3 narrowed it to these two; see `docs/tool-paths.md`).
   - `no rules at user level` -> no file named `CLAUDE.md`, `AGENTS.md` or `copilot-instructions.md`, nothing under `.claude/rules/` or `.copilot/instructions/`.
   - `output is LF` -> no generated file contains `\r\n`.
   - `generate is idempotent` -> a second run in the same temp home changes no file hash.
 - [ ] **Step 4:** Run `node --test tests/`. Expected: FAIL (no `rulesync.jsonc` yet).
-- [ ] **Step 5:** Write `rulesync.jsonc`: `global: true`, targets `claudecode`, `cursor`, `codexcli`, `copilot`, features `skills`, `subagents`. `package.json`: `private: true`, `engines.node` the lowest 24.x that runs clean (check the engine warnings), devDependency `rulesync: 43.16.0`, the two scripts.
+- [ ] **Step 5:** Write `rulesync.jsonc`: `global: true`, targets `claudecode`, `codexcli`, `copilot` (Cursor is not a target; see `docs/tool-paths.md`), features `skills`, `subagents`. `package.json`: `private: true`, `engines.node` the lowest 24.x that runs clean (check the engine warnings), devDependency `rulesync: 43.16.0`, the two scripts.
 - [ ] **Step 6:** Tests pass. Add `ci.yml`: matrix `ubuntu-latest`, `windows-latest`, `macos-latest`; `actions/checkout@v4`, `actions/setup-node@v4` (Node 24), `npm ci`, `node --test tests/`. On Windows run `git config --global core.autocrlf true` before checkout. One ubuntu job: `docker run --rm -v $PWD:/repo ghcr.io/gitleaks/gitleaks:v8.18.4 detect --source /repo --no-git -v`.
 - [ ] **Step 7:** Commit "Add rulesync source with architecture-review and gnus-standup".
 
@@ -78,7 +78,7 @@
 - [ ] **Step 1: Failing tests** with a fixture agent passed via `extraFiles` (`subagents/reviewer.md`: `name`, `description`, `claudecode: { model: opus, tools: ["Read", "Grep"] }`, body containing `'''` and `"""`):
   - `claude agent keeps model and tools` -> `.claude/agents/reviewer.md` frontmatter has `model: opus` and both tools.
   - `codex agent is valid TOML` -> `.codex/agents/reviewer.toml` has `name`, `description`, `developer_instructions` equal to the body (parse the three keys with a regex for basic and literal strings; assert the body round-trips).
-  - `copilot and cursor agents exist` -> `.copilot/agents/reviewer.agent.md`, `.cursor/agents/reviewer.md`.
+  - `copilot and cursor agents exist` -> `.copilot/agents/reviewer.agent.md` (no `.cursor/agents`; Cursor reads `.claude/agents`).
 - [ ] **Step 2:** Run, expect FAIL only where rulesync output differs from these names; fix the test names to real rulesync output only if the spike report confirms them.
 - [ ] **Step 3:** Duplicate skills. Check in `rulesync docs` whether `features` can be set per target. If yes, write skills only to the folders that let each tool list each skill once, using the folder each tool reads from `docs/research/agent-hosts-packaging-2026-11-26.md`, and update the Task 1 test to the narrowed set. If not, keep all four. Record the result, and which folders each tool reads, in `docs/tool-paths.md`.
 - [ ] **Step 4:** Test for Review Focus 1: pre-create `.claude/skills/architecture-review/SKILL.md` with foreign text in the temp home, generate, assert what rulesync does, and state it in `docs/tool-paths.md`.
