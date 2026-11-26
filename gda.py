@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -115,8 +116,78 @@ def _lf(data: bytes) -> bytes:
     return text.replace("\r\n", "\n").encode("utf-8")
 
 
+_TOML_ESC = {"\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r", "\t": "\\t"}
+
+
+def _toml_str(value: str) -> str:
+    out = []
+    for ch in value:
+        if ch in _TOML_ESC:
+            out.append(_TOML_ESC[ch])
+        elif ord(ch) < 0x20 or ord(ch) == 0x7F:
+            out.append("\\u{:04x}".format(ord(ch)))
+        else:
+            out.append(ch)
+    return '"' + "".join(out) + '"'
+
+
+def render_codex_agent(meta: Dict[str, str], body: str) -> str:
+    return "name = {}\ndescription = {}\ndeveloper_instructions = {}\n".format(
+        _toml_str(meta["name"]), _toml_str(meta["description"]), _toml_str(body))
+
+
+_YAML_RISKY = re.compile(r"^[\s\-?:,\[\]{}#&*!|>'\"%@`]|: | #|\s$|[\r\n]")
+
+
+def _yaml_str(value: str) -> str:
+    return json.dumps(value) if _YAML_RISKY.search(value) else value
+
+
+def render_copilot_agent(meta: Dict[str, str], body: str) -> str:
+    return "---\nname: {}\ndescription: {}\n---\n{}".format(
+        _yaml_str(meta["name"]), _yaml_str(meta["description"]), body)
+
+
+def _codex_home_rel(home: Path, env: Mapping[str, str]) -> Optional[str]:
+    value = env.get("CODEX_HOME")
+    if not value:
+        return ".codex"
+    path = Path(value).expanduser()
+    if not path.is_absolute():
+        path = home / path
+    resolved, base = path.resolve(), home.resolve()
+    if resolved != base and base not in resolved.parents:
+        return None
+    return resolved.relative_to(base).as_posix()
+
+
+def _agent_targets(home: Path, name: str, codex_rel: Optional[str]) -> List[Tuple[Path, str]]:
+    targets = [(home / ".claude/agents" / (name + ".md"), "claude"),
+               (home / ".copilot/agents" / (name + ".agent.md"), "copilot")]
+    if codex_rel is not None:
+        targets.append((home / codex_rel / "agents" / (name + ".toml"), "codex"))
+    return targets
+
+
 def desired_files(root: Path, home: Path, gsm: bool, env: Mapping[str, str]) -> Dict[Path, bytes]:
     files = {}  # type: Dict[Path, bytes]
+    codex_rel = _codex_home_rel(home, env)
+    if codex_rel is None:
+        print("warning: CODEX_HOME is outside the home folder; Codex agents not installed", file=sys.stderr)
+    for agent in agent_files(root):
+        source = _lf(agent.read_bytes())
+        meta, body = parse_frontmatter(source.decode("utf-8"))
+        name = meta.get("name", "")
+        if not name or Path(name).name != name or name in (".", ".."):
+            print("warning: skipping agent with unusable name: {}".format(agent), file=sys.stderr)
+            continue
+        for path, kind in _agent_targets(home, name, codex_rel):
+            if kind == "claude":
+                files[path] = source
+            elif kind == "codex":
+                files[path] = render_codex_agent(meta, body).encode("utf-8")
+            else:
+                files[path] = render_copilot_agent(meta, body).encode("utf-8")
     for skill in skill_dirs(root, gsm):
         for src in sorted(p for p in skill.rglob("*") if p.is_file()):
             rel = src.relative_to(skill)
@@ -162,8 +233,9 @@ def _save_state(home: Path, state: Dict[str, object]) -> None:
         raise
 
 
-def _prune(home: Path, start: Path) -> None:
+def _prune(home: Path, start: Path, codex_homes: Tuple[Optional[str], ...] = ()) -> None:
     keep = {home / k for k in KEEP_DIRS}
+    keep.update(home / c / "agents" for c in codex_homes if c)
     folder = start
     while folder != home and folder not in keep and home in folder.parents:
         try:
@@ -173,7 +245,16 @@ def _prune(home: Path, start: Path) -> None:
         folder = folder.parent
 
 
-def _remove_if_ours(home: Path, rel: str, digest: str) -> str:
+def _state_codex_home(state: Dict[str, object]) -> Optional[str]:
+    value = state.get("codex_home")
+    if not isinstance(value, str):
+        return None
+    if Path(value).is_absolute() or value.startswith("/") or ".." in value.replace("\\", "/").split("/"):
+        return None
+    return value
+
+
+def _remove_if_ours(home: Path, rel: str, digest: str, codex_homes: Tuple[Optional[str], ...] = ()) -> str:
     path = home / rel
     if not path.is_file():
         return "gone"
@@ -182,7 +263,7 @@ def _remove_if_ours(home: Path, rel: str, digest: str) -> str:
         return "edited"
     path.unlink()
     print("removed: {}".format(path))
-    _prune(home, path.parent)
+    _prune(home, path.parent, codex_homes)
     return "removed"
 
 
@@ -224,8 +305,11 @@ def _install_file(path: Path, data: bytes, rel: str, old: Dict[str, str], force:
 
 def install(root: Path, home: Path, gsm: bool, env: Mapping[str, str], force: bool = False) -> int:
     desired = desired_files(root, home, gsm, env)
-    old = _tracked_files(_load_state(home))
+    old_state = _load_state(home)
+    old = _tracked_files(old_state)
     new = dict(old)  # type: Dict[str, str]
+    codex_rel = _codex_home_rel(home, env)
+    homes = (_state_codex_home(old_state), codex_rel)
     counts = {"written": 0, "unchanged": 0, "skipped": 0, "removed": 0}
     try:
         blocked = [] if force else _foreign_skill_folders(desired, home, old)
@@ -253,7 +337,7 @@ def install(root: Path, home: Path, gsm: bool, env: Mapping[str, str], force: bo
             if rel in desired_rel:
                 continue
             try:
-                result = _remove_if_ours(home, rel, digest)
+                result = _remove_if_ours(home, rel, digest, homes)
             except OSError as exc:
                 print("skipped (error): {}: {}".format(home / rel, exc))
                 counts["skipped"] += 1
@@ -265,17 +349,22 @@ def install(root: Path, home: Path, gsm: bool, env: Mapping[str, str], force: bo
                 if result == "removed":
                     counts["removed"] += 1
     finally:
-        _save_state(home, {"clone": str(root), "gsm": gsm, "commit": _commit(root), "files": new})
+        state = {"clone": str(root), "gsm": gsm, "commit": _commit(root), "files": new}  # type: Dict[str, object]
+        if codex_rel is not None:
+            state["codex_home"] = codex_rel
+        _save_state(home, state)
     print("install: {written} written, {unchanged} unchanged, {skipped} skipped, {removed} removed".format(**counts))
     return 1 if counts["skipped"] else 0
 
 
 def uninstall(home: Path) -> int:
-    old = _tracked_files(_load_state(home))
+    loaded = _load_state(home)
+    old = _tracked_files(loaded)
+    homes = (_state_codex_home(loaded),)
     removed = skipped = 0
     for rel, digest in sorted(old.items()):
         try:
-            result = _remove_if_ours(home, rel, digest)
+            result = _remove_if_ours(home, rel, digest, homes)
         except OSError as exc:
             print("skipped (error): {}: {}".format(home / rel, exc))
             skipped += 1
@@ -287,7 +376,7 @@ def uninstall(home: Path) -> int:
     state = home / STATE
     if state.is_file():
         state.unlink()
-        _prune(home, state.parent)
+        _prune(home, state.parent, homes)
     print("uninstall: {} removed, {} skipped".format(removed, skipped))
     return 1 if skipped else 0
 
