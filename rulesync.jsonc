@@ -1,9 +1,0 @@
-{
-  "global": true,
-  "targets": {
-    "claudecode": ["skills", "subagents"],
-    "codexcli": ["skills", "subagents"],
-    "copilot": ["subagents"]
-  },
-  "delete": false
-}

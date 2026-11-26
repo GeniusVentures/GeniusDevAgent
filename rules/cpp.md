@@ -1,10 +1,3 @@
----
-root: false
-targets: ["*"]
-description: "C++ engineering constraints for GNUS projects"
-globs: ["**/*.{cpp,hpp,h,cc}"]
----
-
 ## C++ Engineering Constraints
 
 These are design constraints, not a checklist.
