@@ -1,6 +1,10 @@
 {
   "global": true,
-  "targets": ["claudecode", "cursor", "codexcli", "copilot"],
-  "features": ["skills", "subagents"],
+  "targets": {
+    "claudecode": ["skills", "subagents"],
+    "codexcli": ["skills", "subagents"],
+    "cursor": ["subagents"],
+    "copilot": ["subagents"]
+  },
   "delete": false
 }
