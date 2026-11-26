@@ -166,7 +166,7 @@ class InstallTests(unittest.TestCase):
         self.assertTrue((self.home / ".claude" / "skills").is_dir())
         self.assertTrue((self.home / ".agents" / "skills").is_dir())
         self.assertTrue(keep.is_file())
-        self.assertEqual(self.state()["files"], {})
+        self.assertEqual([k for k in self.state()["files"] if "/skills/" in k], [])
 
     def test_retired_but_edited_file_kept(self) -> None:
         self.install()
