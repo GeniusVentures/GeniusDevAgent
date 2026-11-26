@@ -9,7 +9,7 @@ import { runGenerate } from "./helpers.mjs";
 const SKILLS = ["architecture-review", "gnus-standup"];
 // Claude reads .claude/skills; Codex, Copilot and Cursor read .agents/skills. See docs/tool-paths.md.
 const SKILL_ROOTS = [".claude/skills", ".agents/skills"];
-const UNWRITTEN_SKILL_ROOTS = [".copilot/skills", ".cursor/skills"];
+const UNWRITTEN_SKILL_ROOTS = [".copilot/skills", ".cursor/skills", ".codex/skills"];
 
 const hashAll = (home, files) =>
   Object.fromEntries(files.map((f) => [f, createHash("sha256").update(readFileSync(join(home, f))).digest("hex")]));
@@ -126,10 +126,10 @@ test("codex agent is valid TOML", async () => {
   assert.equal(tomlString(text, "developer_instructions").trim(), BODY.trim());
 });
 
-test("copilot and cursor agents exist", async () => {
+test("copilot agent exists and cursor gets none of its own", async () => {
   const { files } = await generateWithAgent();
   assert.ok(files.includes(".copilot/agents/reviewer.agent.md"));
-  assert.ok(files.includes(".cursor/agents/reviewer.md"));
+  assert.deepEqual(files.filter((f) => f.startsWith(".cursor/")), []);
 });
 
 // rulesync has no overwrite guard: a same-named skill in a folder we write is replaced.
