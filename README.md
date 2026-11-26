@@ -58,6 +58,14 @@ Full detail and the reasons are in [docs/tool-paths.md](docs/tool-paths.md). In 
 
 Cursor is not a generate target and nothing is written for it. It reads skills from `~/.claude/skills` and `~/.agents/skills`, and agents from `~/.claude/agents`. Cursor CLI and Cloud Agents do not read home-folder agents; they need agents committed to a project's `.cursor/agents/`.
 
+### Not yet verified in the real tools
+
+The real check could not log in to Claude Code under a fake config, and Codex and Copilot were not installed. So these are unverified:
+
+- Cursor reads `~/.claude/agents`.
+- Copilot reads `~/.agents/skills` and `~/.copilot/agents`.
+- Claude Code lists the generated skills.
+
 No `CLAUDE.md`, `AGENTS.md` or `copilot-instructions.md` is written under your home folder.
 
 ### Name clashes overwrite your own skills and agents
@@ -96,23 +104,21 @@ Run these in the project repo. It needs Node 24.15.0 or newer.
 
 1. Copy `templates/project/rulesync.jsonc` to the repo root. It pulls `core`, plus `cpp` for C++ repos; edit the `rules` list to match.
 2. Import the repo's existing rules text. `rulesync import` reads only the file of the target you pass:
-   - A repo with a hand-written `AGENTS.md`: `npx rulesync import --targets codexcli --features rules`
-   - A repo with only `CLAUDE.md`: `npx rulesync import --targets claudecode --features rules`
+   - A repo with a hand-written `AGENTS.md`: `npx rulesync import --targets codexcli --features rules`. It writes `.rulesync/rules/overview.md`.
+   - A repo with only `CLAUDE.md`: `npx rulesync import --targets claudecode --features rules`. It writes `.rulesync/rules/CLAUDE.md`.
+3. Rename whichever file was written so the project's own text comes before the shared rules, for example `mv .rulesync/rules/overview.md .rulesync/rules/00-project.md` (or `mv .rulesync/rules/CLAUDE.md .rulesync/rules/00-project.md`).
 
-   This writes `.rulesync/rules/overview.md`.
-3. Rename it so the project's own text comes before the shared rules: `mv .rulesync/rules/overview.md .rulesync/rules/00-project.md`.
-4. Fetch and generate. The source repo is private, so give rulesync a token:
+   `generate` overwrites `CLAUDE.md`, `AGENTS.md` and `.github/copilot-instructions.md`. Text that exists only in a file you did not import is lost, so run `git diff` and check it before you commit.
+4. Fetch and generate:
 
    ```
-   GITHUB_TOKEN=$(gh auth token) npx rulesync install && npx rulesync generate
+   npx rulesync install && npx rulesync generate
    ```
 
-   In PowerShell: `$env:GITHUB_TOKEN = gh auth token; npx rulesync install; npx rulesync generate`.
+   The template uses the `git` transport with an HTTPS URL, so rulesync fetches the private repo with your existing git credentials. Verified 2026-11-26 with the git transport and Git Credential Manager; no token was needed. If git cannot reach the private repo, run `gh auth setup-git` and try again. Do not set `GITHUB_TOKEN` for your whole PowerShell session.
+5. Add `.rulesync/**/.curated/` to the project's `.gitignore`. Commit `rulesync.lock` and the generated files.
 
-   The template uses the `git` transport with an HTTPS URL, so existing git credentials (for example the credential manager that `gh auth setup-git` configures) can serve the fetch instead of the token. Private fetch is the intended command and has not yet been run against the real repo.
-5. Commit the generated files and `rulesync.lock`.
-
-After adoption, `AGENTS.md` and `CLAUDE.md` are generated. Never hand-edit them or anything else generated. Edit `.rulesync/rules/00-project.md` for the project's own text, then run `npx rulesync generate`. To take a new version of the shared rules, run `npx rulesync install` again and commit the result.
+After adoption, `AGENTS.md` and `CLAUDE.md` are generated. Never hand-edit them or anything else generated. Edit `.rulesync/rules/00-project.md` for the project's own text, then run `npx rulesync generate`. To pull new shared rules, run `npx rulesync install --update` then `npx rulesync generate`, and commit the result. Plain `install` keeps the locked SHA.
 
 ## Adding a skill or agent
 

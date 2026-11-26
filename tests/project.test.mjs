@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, unlinkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -19,7 +19,7 @@ function sh(cmd, cwd, home) {
     cwd,
     shell: true,
     encoding: "utf8",
-    env: { ...process.env, HOME: home, USERPROFILE: home, CODEX_HOME: join(home, ".codex") },
+    env: { ...process.env, HOME: home, HOME_DIR: home, USERPROFILE: home, CODEX_HOME: join(home, ".codex") },
   });
   assert.equal(result.status, 0, `${cmd} failed\n${result.stdout}\n${result.stderr}`);
 }
@@ -73,6 +73,9 @@ test("adopting the shared rules keeps the project's own text", () => {
       assert.ok(!existsSync(join(proj, dir)), `${dir} should not exist in a project`);
     }
   } finally {
+    try {
+      unlinkSync(join(proj, "node_modules"));
+    } catch {}
     rmSync(base, { recursive: true, force: true });
   }
 });
