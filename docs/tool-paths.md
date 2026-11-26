@@ -17,10 +17,11 @@ Source: `docs/research/agent-hosts-packaging-2026-11-26.md`.
 
 `rulesync generate` supports per-target features (`rulesync docs guide/configuration`, "Per-Target Features"), so `rulesync.jsonc` uses the object form of `targets`:
 
-- Skills go to `~/.claude/skills` (target `claudecode`) and `~/.agents/skills` (target `codexcli`). Nothing is written to `~/.cursor/skills` or `~/.copilot/skills`.
+- Skills go to `~/.claude/skills` (target `claudecode`) and `~/.agents/skills` (target `codexcli`). Nothing is written to `~/.cursor`, `~/.copilot/skills` or `~/.codex/skills`.
 - Coverage: Claude reads `.claude`; Codex and Copilot read `.agents`; Cursor reads both.
-- Cursor lists each skill twice if it does not de-duplicate by name, because it reads `.claude/skills` and `.agents/skills`. The only fix would drop Claude or Codex, so we accept it. Not verified in Cursor.
-- Agents are written per tool: `.claude/agents/*.md`, `.codex/agents/*.toml`, `.copilot/agents/*.agent.md`, `.cursor/agents/*.md`. Cursor also reads `~/.claude/agents`, so it may list an agent twice. Not verified.
+- Cursor is not a target. It gets skills from `~/.claude/skills` and `~/.agents/skills`, and agents from `~/.claude/agents`. Whether Cursor IDE de-duplicates a skill it finds in both skill folders is unverified until the real-tool check.
+- Agents are written to `.claude/agents/*.md`, `.codex/agents/*.toml` and `.copilot/agents/*.agent.md`. Writing `.cursor/agents` too would list each agent twice, since Cursor reads `~/.claude/agents`.
+- Cursor CLI and Cloud Agents do not read home-folder agents; they need agents committed to a project `.cursor/agents/`.
 - `generate:gsm` reads the same `rulesync.jsonc`, so `history-export` lands in the same two skill folders only.
 
 ## A skill of the user's with the same name as ours

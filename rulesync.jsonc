@@ -3,7 +3,6 @@
   "targets": {
     "claudecode": ["skills", "subagents"],
     "codexcli": ["skills", "subagents"],
-    "cursor": ["subagents"],
     "copilot": ["subagents"]
   },
   "delete": false
