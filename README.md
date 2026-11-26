@@ -1,48 +1,43 @@
 # GeniusDevAgent
 
-Private repo of shared engineering skills, agents and rules for the GNUS team. It is a rulesync source with two uses:
+Private repo of shared engineering skills, agents and rules for the GNUS team. One script, `gda.py`, installs them. It needs Python 3.9 or newer and git, and uses only the standard library.
 
-- Developers clone it and run one command. Skills and agents land in their home folder, in the folders Claude Code, Codex, Copilot and Cursor read. Rules are never written at user level.
-- Project repos pull the shared rules (`.rulesync/rules/`) through a rulesync remote `source`.
+- Developers clone it and run one command. Skills and agents land in their home folder, in the folders Claude Code, Codex, Copilot and Cursor read. Rules are never written to the home folder.
+- Project repos adopt the shared rules with `gda.py rules add`, which writes a marked block into the project's `AGENTS.md`.
 
 What lives here:
 
-- `.rulesync/skills/` and `.rulesync/subagents/`: the shared skills and agents.
-- `.rulesync/rules/`: `core.md` for every repo, `cpp.md` for C++ repos.
-- `.rulesync-gsm/skills/`: opt-in GSM skills (`history-export`).
-- `templates/project/rulesync.jsonc`: the file a project repo copies to adopt the rules.
+- `skills/`: the shared skills. `gsm/skills/`: opt-in GSM skills (`history-export`).
+- `agents/`: the shared agents, one `.md` file each.
+- `rules/`: `core.md` for every repo, `cpp.md` for C++ repos.
 - `docs/tool-paths.md`: which folder each tool reads. `docs/rules-differences.md`: how existing repo rules differ from `core.md`.
-
-rulesync is pinned to an exact version in `package.json`. Do not float it.
+- `tests/`: unit tests. They use a temp home and a temp project, never yours.
 
 ## Install
-
-Needs Node 24.15.0 or newer (`engines` in `package.json`) and git.
 
 ```
 git clone https://github.com/GeniusVentures/GeniusDevAgent.git
 cd GeniusDevAgent
-npm ci
-npm run generate
+py -3 gda.py install
 ```
 
-To also install the opt-in GSM skills, run `npm run generate:gsm` instead of `npm run generate`. It does everything `generate` does, plus the skills in `.rulesync-gsm/`.
+On macOS and Linux use `python3 gda.py install`. Add `--gsm` to also install the opt-in GSM skills.
 
 ## Update
 
 ```
-npm run update
+python3 gda.py update
 ```
 
-This runs `git pull --ff-only && npm ci && rulesync generate`. `main` only moves through PRs with green CI, so it is safe to pull.
+This runs `git pull --ff-only`, then install again with the same `--gsm` choice as before. `main` only moves through PRs with green CI, so it is safe to pull. A skill we removed from the repo is deleted from your home, but only if you did not edit it.
 
-If you opted into GSM, plain `update` leaves `history-export` at its old version. Run:
+## Uninstall
 
 ```
-npm run update && npm run generate:gsm
+python3 gda.py uninstall
 ```
 
-To leave GSM, delete the skill folder by hand (see "Removing a retired skill"). `delete` is `false`, so going back to plain `generate` does not remove it.
+This removes every file install wrote and the empty folders it leaves. Files you edited are kept and reported, and the command exits 1.
 
 ## What lands where
 
@@ -52,92 +47,88 @@ Full detail and the reasons are in [docs/tool-paths.md](docs/tool-paths.md). In 
 |---|---|
 | Skills for Claude Code | `~/.claude/skills` |
 | Skills for Codex, Copilot (and Cursor) | `~/.agents/skills` |
-| Agents for Claude Code (and Cursor) | `~/.claude/agents/*.md` |
-| Agents for Codex | `~/.codex/agents/*.toml` |
-| Agents for Copilot | `~/.copilot/agents/*.agent.md` |
+| Agents for Claude Code (and Cursor) | `~/.claude/agents/<name>.md` |
+| Agents for Codex | `~/.codex/agents/<name>.toml` |
+| Agents for Copilot | `~/.copilot/agents/<name>.agent.md` |
 
-Cursor is not a generate target and nothing is written for it. It reads skills from `~/.claude/skills` and `~/.agents/skills`, and agents from `~/.claude/agents`. Cursor CLI and Cloud Agents do not read home-folder agents; they need agents committed to a project's `.cursor/agents/`.
+Everything written under your home folder uses LF line endings. Install also keeps a record of what it wrote in `~/.gda/state.json`.
+
+Cursor is not a target and nothing is written for it. It reads skills from `~/.claude/skills` and `~/.agents/skills`, and agents from `~/.claude/agents`. Cursor CLI and Cloud Agents do not read home-folder agents; they need agents committed to a project's `.cursor/agents/`.
+
+Details that can surprise you:
+
+- If `CODEX_HOME` is set to a folder outside your home folder, Codex agents are skipped with a warning. Skills and the other agents are still installed.
+- An agent whose `name` is empty or is not a plain file name is skipped with a warning.
+- Rules are never written to the home folder. `rules` commands refuse to run on it.
+- No `CLAUDE.md`, `AGENTS.md` or `copilot-instructions.md` is written under your home folder.
+
+### The ownership guard
+
+Install only writes or deletes paths it recorded in `~/.gda/state.json`. It does not touch anything else.
+
+- If you already have a skill with the same name as one of ours, install skips that skill, prints its path and exits 1. Rename yours, or run `python3 gda.py install --force` to overwrite it.
+- If you edited a file we wrote, install, update and uninstall leave it alone and report it. `--force` overwrites it on install.
+- Other files in your folders, and items with other names, are never touched.
+
+Names we use today:
+
+- Skills: `architecture-review`, `gnus-standup`, `history-export` (opt-in).
+- Agents: none yet. The list will grow, so check `agents/`.
 
 ### Not yet verified in the real tools
 
-The real check could not log in to Claude Code under a fake config, and Codex and Copilot were not installed. So these are unverified:
+Unit tests cover the files we write. These behaviours of the tools themselves are unverified:
 
-- Cursor reads `~/.claude/agents`.
+- Claude Code lists the installed skills.
+- Cursor reads `~/.claude/agents` and shows each skill once, although it finds it in two skill folders.
 - Copilot reads `~/.agents/skills` and `~/.copilot/agents`.
-- Claude Code lists the generated skills.
-
-No `CLAUDE.md`, `AGENTS.md` or `copilot-instructions.md` is written under your home folder.
-
-### Name clashes overwrite your own skills and agents
-
-rulesync has no overwrite guard. If you already have a skill or agent with the same name as one of ours in one of these folders, `generate` replaces it with ours. There is no warning and no backup:
-
-- `~/.claude/skills`, `~/.agents/skills`
-- `~/.claude/agents`, `~/.codex/agents`, `~/.copilot/agents`
-
-Other files in your folders, and items with other names, are left alone. Names we use today:
-
-- Skills: `architecture-review`, `gnus-standup`, `history-export` (opt-in).
-- Agents: none yet. The list will grow, so check `.rulesync/subagents/` before you run `generate`.
-
-Rename your own item if it clashes. The behaviour is pinned in `tests/generate.test.mjs`.
-
-## Removing a retired skill
-
-`delete` is `false`, so generate never removes anything. When a release note names a retired skill, delete it by hand, once per tool folder:
-
-```
-rm -rf ~/.claude/skills/<name> ~/.agents/skills/<name>
-```
-
-For a retired agent:
-
-```
-rm ~/.claude/agents/<name>.md ~/.codex/agents/<name>.toml ~/.copilot/agents/<name>.agent.md
-```
-
-On Windows PowerShell, use `Remove-Item -Recurse -Force "$HOME\.claude\skills\<name>", "$HOME\.agents\skills\<name>"`.
+- Codex CLI lists the installed skills and agents.
+- The Codex TOML exact-text path on Python 3.9 and 3.10. Only CI exercises it.
 
 ## Adopting the shared rules in a project repo
 
-Run these in the project repo. It needs Node 24.15.0 or newer.
+Run these in the project repo, using the path to your clone of this repo.
 
-1. Copy `templates/project/rulesync.jsonc` to the repo root. It pulls `core`, plus `cpp` for C++ repos; edit the `rules` list to match.
-2. Import the repo's existing rules text. `rulesync import` reads only the file of the target you pass:
-   - A repo with a hand-written `AGENTS.md`: `npx rulesync import --targets codexcli --features rules`. It writes `.rulesync/rules/overview.md`.
-   - A repo with only `CLAUDE.md`: `npx rulesync import --targets claudecode --features rules`. It writes `.rulesync/rules/CLAUDE.md`.
-3. Rename whichever file was written so the project's own text comes before the shared rules, for example `mv .rulesync/rules/overview.md .rulesync/rules/00-project.md` (or `mv .rulesync/rules/CLAUDE.md .rulesync/rules/00-project.md`).
+1. Run `python3 gda.py rules add <project> --sections core,cpp`. Use `--sections core` for a repo that is not C++.
+2. It appends a block to the project's `AGENTS.md`, creating the file if needed. The block is fenced by `<!-- gda:rules:start ... -->` and `<!-- gda:rules:end -->` markers. Text outside the block is never changed, and the file keeps its line endings.
+3. It also makes sure `CLAUDE.md` starts with the line `@AGENTS.md`, so Claude Code reads the same rules.
+4. Move any project text that lives only in `CLAUDE.md` into `AGENTS.md`, so every tool sees it. This is recommended, not automatic.
+5. Commit both files.
 
-   `generate` overwrites `CLAUDE.md`, `AGENTS.md` and `.github/copilot-instructions.md`. Text that exists only in a file you did not import is lost, so run `git diff` and check it before you commit.
-4. Fetch and generate:
+Never edit inside the block. To change a rule, change it here and update.
 
-   ```
-   npx rulesync install && npx rulesync generate
-   ```
+## Updating the rules in a project
 
-   The template uses the `git` transport with an HTTPS URL, so rulesync fetches the private repo with your existing git credentials. Verified 2026-11-26 with the git transport and Git Credential Manager; no token was needed. If git cannot reach the private repo, run `gh auth setup-git` and try again. Do not set `GITHUB_TOKEN` for your whole PowerShell session.
-5. Add `.rulesync/**/.curated/` to the project's `.gitignore`. Commit `rulesync.lock` and the generated files.
+```
+python3 gda.py update
+python3 gda.py rules update <project>
+```
 
-After adoption, `AGENTS.md` and `CLAUDE.md` are generated. Never hand-edit them or anything else generated. Edit `.rulesync/rules/00-project.md` for the project's own text, then run `npx rulesync generate`. To pull new shared rules, run `npx rulesync install --update` then `npx rulesync generate`, and commit the result. Plain `install` keeps the locked SHA.
+`update` pulls this clone. `rules update` rewrites only the block, using the sections the block already lists. Commit the result.
+
+## Checking the rules block
+
+```
+python3 gda.py rules check <project>
+```
+
+It exits 0 when the block is intact. It exits 1 when the block was edited by hand, or when the markers are broken (a start without an end, or two blocks). Add `--latest` to also fail when the block is older than your clone. It warns when `AGENTS.md` is over 32 KiB, because Codex stops reading project docs at that size. `rules add` and `rules update` give the same warning.
+
+When the markers are broken, every `rules` command exits 1 and writes nothing.
 
 ## Adding a skill or agent
 
-Add a skill as `.rulesync/skills/<name>/SKILL.md`. The frontmatter needs `name` (the same as the folder) and `description`. Say in the description when to use it.
+Add a skill as `skills/<name>/SKILL.md`. The frontmatter needs `name` (the same as the folder) and `description`. Say in the description when to use it. An opt-in GSM skill goes in `gsm/skills/` instead.
 
-Add an agent as `.rulesync/subagents/<name>.md`. The frontmatter needs `name` and `description`. Put the model and tools in a `claudecode:` section:
+Add an agent as `agents/<name>.md` in Claude format. The frontmatter needs `name` and `description`, and may have `model` and `tools`. The Claude copy is the file as written. The Codex and Copilot copies get the name, description and body only.
+
+Skills must not reimplement GSM logic, and nothing in the repo may hold credentials, telemetry or exports.
+
+Then run:
 
 ```
----
-name: reviewer
-description: Reviews a change for correctness and design.
-claudecode:
-  model: opus
-  tools: ["Read", "Grep", "Glob"]
----
+python gda.py check
+python -m unittest discover -s tests -v
 ```
 
-Never put `tools` or `model` at the top level; rulesync drops them.
-
-Skills must not reimplement GSM logic, and nothing in the repo may hold credentials, telemetry or exports. An opt-in GSM skill goes in `.rulesync-gsm/skills/`, not `.rulesync/skills/`.
-
-Then run `npm test`. Tests generate into a temp home and never touch yours. Never hand-edit generated files under your home folder; change the source and run `npm run generate`.
+`check` validates the frontmatter of every skill and agent and that each rule section exists. Never hand-edit installed files under your home folder; change the source and run `python3 gda.py update`.
