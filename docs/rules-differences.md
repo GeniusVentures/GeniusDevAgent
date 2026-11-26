@@ -1,6 +1,6 @@
 # Rule differences between repos and the shared rules
 
-Source of the shared rules: `.rulesync/rules/core.md` (lazy-senior-developer ladder, from GeniusWallet `AGENTS.md`) and `.rulesync/rules/cpp.md` (its "C++ Engineering Constraints" section). Fetched 2026-11-26 from each repo's default branch (GeniusNetwork: `develop`). Nothing here is merged; each team decides what to adopt.
+Source of the shared rules: `rules/core.md` (lazy-senior-developer ladder, from GeniusWallet `AGENTS.md`) and `rules/cpp.md` (its "C++ Engineering Constraints" section). Fetched 2026-11-26 from each repo's default branch (GeniusNetwork: `develop`). Nothing here is merged; each team decides what to adopt.
 
 The C++ standards document itself is `Coding Standards.md` in GeniusNetwork (https://github.com/GeniusVentures/GeniusNetwork/blob/main/Coding%20Standards.md), linked from `cpp.md`.
 
