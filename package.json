@@ -1,0 +1,16 @@
+{
+  "name": "geniusdevagent",
+  "private": true,
+  "description": "Shared skills and agents for the GNUS team, generated into Claude Code, Cursor, Codex and Copilot with rulesync",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "scripts": {
+    "generate": "rulesync generate",
+    "update": "git pull --ff-only && npm ci && rulesync generate",
+    "test": "node --test \"tests/**/*.test.mjs\""
+  },
+  "devDependencies": {
+    "rulesync": "43.16.0"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "global": true,
+  "targets": ["claudecode", "cursor", "codexcli", "copilot"],
+  "features": ["skills", "subagents"],
+  "delete": false
+}
