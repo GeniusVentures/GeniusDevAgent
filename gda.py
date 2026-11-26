@@ -503,6 +503,8 @@ def _load_block(agents: Path) -> Tuple[str, Tuple[int, int, Dict[str, str]]]:
 def rules_add(root: Path, repo: Path, sections: List[str]) -> int:
     agents, claude = repo / "AGENTS.md", repo / "CLAUDE.md"
     try:
+        if claude.exists() and not claude.is_file():
+            raise ValueError("{} is not a regular file".format(claude))
         text = _read_text(agents) or ""
         if find_block(text) is not None:
             print("{} already has a gda:rules block; use rules update".format(agents), file=sys.stderr)
@@ -522,12 +524,20 @@ def rules_add(root: Path, repo: Path, sections: List[str]) -> int:
             text += newline
         if text.split("\n")[-2].strip():
             text += newline
+    original = agents.read_bytes() if agents.is_file() else None
     try:
         _write(agents, text + block + newline)
         if claude_text is not None:
             _write(claude, claude_text)
     except OSError as exc:
         print("rules add: {}".format(exc), file=sys.stderr)
+        try:
+            if original is None:
+                agents.unlink()
+            else:
+                agents.write_bytes(original)
+        except OSError:
+            pass
         return 1
     print("rules add: wrote {}".format(agents))
     _warn_size(agents)

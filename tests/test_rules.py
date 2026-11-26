@@ -178,6 +178,42 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(self.update()[0], 0)
         self.assertTrue(self.agents.read_bytes().startswith(b"\xef\xbb\xbf<!-- gda:rules:start"))
 
+    def test_claude_md_as_directory_writes_nothing(self) -> None:
+        self.claude.mkdir()
+        for before in (None, b"keep\n"):
+            with self.subTest(before=before):
+                if before is None:
+                    self.agents.unlink() if self.agents.exists() else None
+                else:
+                    self.agents.write_bytes(before)
+                self.assertEqual(self.add()[0], 1)
+                if before is None:
+                    self.assertFalse(self.agents.exists())
+                else:
+                    self.assertEqual(self.agents.read_bytes(), before)
+
+    def test_failed_claude_write_restores_agents_md(self) -> None:
+        real = gda._write
+
+        def flaky(path, text):
+            if path == self.claude:
+                raise OSError("disk full")
+            real(path, text)
+
+        for before in (None, b"keep\r\n"):
+            with self.subTest(before=before):
+                if before is None:
+                    self.agents.unlink() if self.agents.exists() else None
+                else:
+                    self.agents.write_bytes(before)
+                with mock.patch.object(gda, "_write", side_effect=flaky):
+                    self.assertEqual(self.add()[0], 1)
+                if before is None:
+                    self.assertFalse(self.agents.exists())
+                else:
+                    self.assertEqual(self.agents.read_bytes(), before)
+                self.assertFalse(self.claude.exists())
+
     def test_agents_md_as_directory_exits_1(self) -> None:
         self.agents.mkdir()
         self.assertEqual(self.add()[0], 1)
