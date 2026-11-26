@@ -44,3 +44,17 @@ test("generate is idempotent", async () => {
   const second = await runGenerate({ home: first.home, work: first.work });
   assert.deepEqual(hashAll(second.home, second.files), before);
 });
+
+test("GSM skills absent by default", async () => {
+  const { files } = await runGenerate();
+  assert.deepEqual(files.filter((f) => f.includes("history-export")), []);
+});
+
+test("generate:gsm adds history-export to every tool folder", async () => {
+  const { files } = await runGenerate({ script: "generate:gsm" });
+  for (const root of SKILL_ROOTS) {
+    for (const skill of [...SKILLS, "history-export"]) {
+      assert.ok(files.includes(`${root}/${skill}/SKILL.md`), `missing ${root}/${skill}/SKILL.md`);
+    }
+  }
+});
