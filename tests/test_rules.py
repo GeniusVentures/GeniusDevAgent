@@ -165,6 +165,37 @@ class RulesTests(unittest.TestCase):
                 self.assertEqual(self.agents.read_bytes(), raw)
                 self.assertEqual(self.claude.read_bytes(), b"c\n")
 
+    def test_start_marker_missing_attributes_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            gda.find_block("<!-- gda:rules:start sections=core -->" + chr(10) + "text" + chr(10) + "<!-- gda:rules:end -->")
+
+    def test_bom_on_first_line_is_still_found(self) -> None:
+        self.add()
+        raw = b"\xef\xbb\xbf" + self.agents.read_bytes()
+        self.agents.write_bytes(raw)
+        self.assertEqual(self.check()[0], 0)
+        self.assertEqual(self.add()[0], 1)
+        self.assertEqual(self.update()[0], 0)
+        self.assertTrue(self.agents.read_bytes().startswith(b"\xef\xbb\xbf<!-- gda:rules:start"))
+
+    def test_agents_md_as_directory_exits_1(self) -> None:
+        self.agents.mkdir()
+        self.assertEqual(self.add()[0], 1)
+
+    def test_claude_md_linked_to_agents_md_is_skipped(self) -> None:
+        self.agents.write_bytes(b"# Mine\n")
+        try:
+            self.claude.symlink_to(self.agents)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks not available")
+        code, out = self.add()
+        self.assertEqual(code, 0)
+        self.assertIn("same file", out)
+        text = self.agents.read_bytes().decode("utf-8")
+        self.assertTrue(text.startswith("# Mine\n\n<!-- gda:rules:start"))
+        self.assertNotIn("@AGENTS.md", text)
+        self.assertEqual(self.check()[0], 0)
+
     def test_find_block_raises_on_broken_markers(self) -> None:
         with self.assertRaises(ValueError):
             gda.find_block("<!-- gda:rules:start sections=core commit=a sha256=b -->\n")
@@ -188,8 +219,12 @@ class RulesTests(unittest.TestCase):
         code, out = self.add()
         self.assertEqual(code, 0)
         self.assertIn("32 KiB", out)
-        self.assertIn("32 KiB", self.update()[1])
-        self.assertIn("32 KiB", self.check()[1])
+        code, out = self.update()
+        self.assertEqual(code, 0)
+        self.assertIn("32 KiB", out)
+        code, out = self.check()
+        self.assertEqual(code, 0)
+        self.assertIn("32 KiB", out)
 
     def test_no_warning_for_small_file(self) -> None:
         self.assertNotIn("32 KiB", self.add()[1])

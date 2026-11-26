@@ -432,7 +432,9 @@ def find_block(text: str) -> Optional[Tuple[int, int, Dict[str, str]]]:
     start = None  # type: Optional[Tuple[int, Dict[str, str]]]
     found = None  # type: Optional[Tuple[int, int, Dict[str, str]]]
     for begin, end, line in _lines(text):
-        stripped = line.strip()
+        stripped = line.strip().lstrip("\ufeff")
+        if line.startswith("\ufeff"):
+            begin += 1
         match = START_RE.match(stripped)
         if stripped.startswith("<!-- gda:rules:start"):
             if match is None:
@@ -482,7 +484,7 @@ def _write(path: Path, text: str) -> None:
 def _claude_with_import(existing: Optional[str]) -> Optional[str]:
     if existing is None:
         return IMPORT_LINE + "\n"
-    if any(line.strip() == IMPORT_LINE for line in existing.split("\n")):
+    if any(line.strip().lstrip("\ufeff") == IMPORT_LINE for line in existing.split("\n")):
         return None
     newline = _newline_of(existing.encode("utf-8"))
     return IMPORT_LINE + newline + newline + existing
@@ -507,7 +509,11 @@ def rules_add(root: Path, repo: Path, sections: List[str]) -> int:
             return 1
         newline = _newline_of(text.encode("utf-8"))
         block = render_block(root, sections, _commit(root), newline)
-        claude_text = _claude_with_import(_read_text(claude))
+        if agents.exists() and claude.exists() and os.path.samefile(str(agents), str(claude)):
+            print("{} is the same file as AGENTS.md; skipping the import".format(claude))
+            claude_text = None
+        else:
+            claude_text = _claude_with_import(_read_text(claude))
     except (OSError, ValueError) as exc:
         print("rules add: {}".format(exc), file=sys.stderr)
         return 1
@@ -516,9 +522,13 @@ def rules_add(root: Path, repo: Path, sections: List[str]) -> int:
             text += newline
         if text.split("\n")[-2].strip():
             text += newline
-    _write(agents, text + block + newline)
-    if claude_text is not None:
-        _write(claude, claude_text)
+    try:
+        _write(agents, text + block + newline)
+        if claude_text is not None:
+            _write(claude, claude_text)
+    except OSError as exc:
+        print("rules add: {}".format(exc), file=sys.stderr)
+        return 1
     print("rules add: wrote {}".format(agents))
     _warn_size(agents)
     return 0
@@ -533,7 +543,11 @@ def rules_update(root: Path, repo: Path) -> int:
     except (OSError, ValueError) as exc:
         print("rules update: {}".format(exc), file=sys.stderr)
         return 1
-    _write(agents, text[:start] + block + text[end:])
+    try:
+        _write(agents, text[:start] + block + text[end:])
+    except OSError as exc:
+        print("rules update: {}".format(exc), file=sys.stderr)
+        return 1
     print("rules update: {} at commit {}".format(attrs["sections"], _commit(root)))
     _warn_size(agents)
     return 0
