@@ -86,9 +86,43 @@ class InstallTests(unittest.TestCase):
         code, out = self.install()
         self.assertEqual(code, 1)
         self.assertEqual(mine.read_bytes(), b"mine\n")
-        self.assertIn("skipped (not ours): " + str(mine), out)
+        folder = self.home / ".claude" / "skills" / "alpha"
+        self.assertEqual(out.count("skipped (not ours)"), 1)
+        self.assertIn("skipped (not ours): " + str(folder), out)
+        self.assertFalse((folder / "refs").exists())
         self.assertNotIn(".claude/skills/alpha/SKILL.md", self.state()["files"])
+        self.assertNotIn(".claude/skills/alpha/refs/extra.md", self.state()["files"])
         self.assertTrue((self.home / ".agents" / "skills" / "alpha" / "SKILL.md").is_file())
+
+    def test_identical_untracked_file_is_adopted(self) -> None:
+        self.install()
+        (self.home / ".gda" / "state.json").unlink()
+        code, out = self.install()
+        self.assertEqual(code, 0)
+        self.assertNotIn("skipped (", out)
+        self.assertIn(".claude/skills/alpha/SKILL.md", self.state()["files"])
+
+    def test_failed_write_is_reported_and_others_recorded(self) -> None:
+        (self.home / ".claude" / "skills" / "alpha" / "refs" / "extra.md").mkdir(parents=True)
+        code, out = self.install()
+        self.assertEqual(code, 1)
+        self.assertIn("skipped (error): ", out)
+        files = self.state()["files"]
+        self.assertIn(".claude/skills/alpha/SKILL.md", files)
+        self.assertIn(".agents/skills/alpha/refs/extra.md", files)
+        self.assertNotIn(".claude/skills/alpha/refs/extra.md", files)
+
+    def test_unsafe_state_keys_are_ignored(self) -> None:
+        outside = Path(self.tmp.name) / "outside.txt"
+        outside.write_text("keep", encoding="utf-8")
+        digest = gda._sha(b"keep")
+        (self.home / ".gda").mkdir()
+        bad = {"../outside.txt": digest, str(outside): digest}
+        (self.home / ".gda" / "state.json").write_text(json.dumps({"files": bad}), encoding="utf-8")
+        code, out = run(gda.uninstall, self.home)
+        self.assertEqual(code, 0)
+        self.assertTrue(outside.is_file())
+        self.assertIn("ignoring unsafe state entry", out)
 
     def test_force_overwrites_foreign(self) -> None:
         mine = self.home / ".claude" / "skills" / "alpha" / "SKILL.md"
@@ -175,6 +209,25 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(any("pull" in c and "--ff-only" in c for c in calls))
         self.assertTrue(inst.call_args[0][2])
+
+    def test_update_failed_pull_does_not_install(self) -> None:
+        self.install()
+        with mock.patch.object(gda, "_git", lambda args, cwd: (1, "boom")), \
+                mock.patch.object(gda, "install") as inst:
+            code, _ = run(gda.update, self.root, self.home, self.env)
+        self.assertEqual(code, 1)
+        inst.assert_not_called()
+
+    def test_update_warns_when_clone_differs(self) -> None:
+        self.install()
+        other = Path(self.tmp.name) / "other"
+        other.mkdir()
+        with mock.patch.object(gda, "_git", lambda args, cwd: (0, "abc")), \
+                mock.patch.object(gda, "install", return_value=0):
+            code, out = run(gda.update, other, self.home, self.env)
+        self.assertEqual(code, 0)
+        self.assertIn(str(self.root), out)
+        self.assertIn(str(other), out)
 
 
 if __name__ == "__main__":

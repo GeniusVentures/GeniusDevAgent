@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Tuple
 
@@ -136,10 +137,29 @@ def _load_state(home: Path) -> Dict[str, object]:
         return {}
 
 
+def _tracked_files(state: Dict[str, object]) -> Dict[str, str]:
+    files = {}  # type: Dict[str, str]
+    for rel, digest in dict(state.get("files", {})).items():
+        parts = rel.replace("\\", "/").split("/")
+        if Path(rel).is_absolute() or rel.startswith("/") or ".." in parts:
+            print("warning: ignoring unsafe state entry: {}".format(rel), file=sys.stderr)
+            continue
+        files[rel] = digest
+    return files
+
+
 def _save_state(home: Path, state: Dict[str, object]) -> None:
     path = home / STATE
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix="state-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps(state, indent=2, sort_keys=True) + "\n")
+        os.replace(tmp, str(path))
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
 
 
 def _prune(home: Path, start: Path) -> None:
@@ -166,57 +186,100 @@ def _remove_if_ours(home: Path, rel: str, digest: str) -> str:
     return "removed"
 
 
+def _skill_folder(home: Path, path: Path) -> Path:
+    return home.joinpath(*path.relative_to(home).parts[:3])
+
+
+def _foreign_skill_folders(desired: Dict[Path, bytes], home: Path, old: Dict[str, str]) -> List[Path]:
+    folders = []  # type: List[Path]
+    for path, data in sorted(desired.items()):
+        if path.name != "SKILL.md" or _skill_folder(home, path) != path.parent:
+            continue
+        if _rel(home, path) in old or not path.exists():
+            continue
+        try:
+            same = path.read_bytes() == data
+        except OSError:
+            same = False
+        if not same:
+            folders.append(path.parent)
+    return folders
+
+
+def _install_file(path: Path, data: bytes, rel: str, old: Dict[str, str], force: bool) -> Tuple[str, str]:
+    digest = _sha(data)
+    if path.exists():
+        current = _sha(path.read_bytes())
+        if current == digest:
+            return "unchanged", digest
+        if not force:
+            if rel not in old:
+                return "foreign", digest
+            if current != old[rel]:
+                return "edited", digest
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return "written", digest
+
+
 def install(root: Path, home: Path, gsm: bool, env: Mapping[str, str], force: bool = False) -> int:
     desired = desired_files(root, home, gsm, env)
-    old = dict(_load_state(home).get("files", {}))  # type: Dict[str, str]
-    new = {}  # type: Dict[str, str]
-    written = unchanged = skipped = removed = 0
-    for path, data in sorted(desired.items()):
-        rel = _rel(home, path)
-        digest = _sha(data)
-        if path.exists() and not force:
-            if rel not in old:
-                print("skipped (not ours): {}".format(path))
-                skipped += 1
+    old = _tracked_files(_load_state(home))
+    new = dict(old)  # type: Dict[str, str]
+    counts = {"written": 0, "unchanged": 0, "skipped": 0, "removed": 0}
+    try:
+        blocked = [] if force else _foreign_skill_folders(desired, home, old)
+        for folder in blocked:
+            print("skipped (not ours): {}".format(folder))
+            counts["skipped"] += 1
+        for path, data in sorted(desired.items()):
+            if any(b in path.parents for b in blocked):
                 continue
-            current = _sha(path.read_bytes())
-            if current == digest:
+            rel = _rel(home, path)
+            try:
+                outcome, digest = _install_file(path, data, rel, old, force)
+            except OSError as exc:
+                print("skipped (error): {}: {}".format(path, exc))
+                counts["skipped"] += 1
+                continue
+            if outcome in ("written", "unchanged"):
                 new[rel] = digest
-                unchanged += 1
+                counts[outcome] += 1
+            else:
+                print("skipped ({}): {}".format("not ours" if outcome == "foreign" else outcome, path))
+                counts["skipped"] += 1
+        desired_rel = {_rel(home, p) for p in desired}
+        for rel, digest in sorted(old.items()):
+            if rel in desired_rel:
                 continue
-            if current != old[rel]:
-                print("skipped (edited): {}".format(path))
-                new[rel] = old[rel]
-                skipped += 1
+            try:
+                result = _remove_if_ours(home, rel, digest)
+            except OSError as exc:
+                print("skipped (error): {}: {}".format(home / rel, exc))
+                counts["skipped"] += 1
                 continue
-        elif path.exists() and path.read_bytes() == data:
-            new[rel] = digest
-            unchanged += 1
-            continue
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-        new[rel] = digest
-        written += 1
-    desired_rel = {_rel(home, p) for p in desired}
-    for rel, digest in sorted(old.items()):
-        if rel in desired_rel:
-            continue
-        result = _remove_if_ours(home, rel, digest)
-        if result == "edited":
-            new[rel] = digest
-            skipped += 1
-        elif result == "removed":
-            removed += 1
-    _save_state(home, {"clone": str(root), "gsm": gsm, "commit": _commit(root), "files": new})
-    print("install: {} written, {} unchanged, {} skipped, {} removed".format(written, unchanged, skipped, removed))
-    return 1 if skipped else 0
+            if result == "edited":
+                counts["skipped"] += 1
+            else:
+                new.pop(rel, None)
+                if result == "removed":
+                    counts["removed"] += 1
+    finally:
+        _save_state(home, {"clone": str(root), "gsm": gsm, "commit": _commit(root), "files": new})
+    print("install: {written} written, {unchanged} unchanged, {skipped} skipped, {removed} removed".format(**counts))
+    return 1 if counts["skipped"] else 0
 
 
 def uninstall(home: Path) -> int:
-    old = dict(_load_state(home).get("files", {}))  # type: Dict[str, str]
+    old = _tracked_files(_load_state(home))
     removed = skipped = 0
     for rel, digest in sorted(old.items()):
-        result = _remove_if_ours(home, rel, digest)
+        try:
+            result = _remove_if_ours(home, rel, digest)
+        except OSError as exc:
+            print("skipped (error): {}: {}".format(home / rel, exc))
+            skipped += 1
+            continue
         if result == "edited":
             skipped += 1
         elif result == "removed":
@@ -234,6 +297,9 @@ def update(root: Path, home: Path, env: Mapping[str, str]) -> int:
     if not state:
         print("not installed: run install first", file=sys.stderr)
         return 1
+    clone = state.get("clone")
+    if clone and Path(str(clone)).exists() and Path(str(clone)) != root:
+        print("warning: installed from {} but updating {}".format(clone, root), file=sys.stderr)
     old_commit = _commit(root)
     code, out = _git(["pull", "--ff-only"], root)
     if code != 0:
