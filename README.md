@@ -31,7 +31,7 @@ If you used the old npm version, run `install --force` once.
 python3 gda.py update
 ```
 
-This runs `git pull --ff-only`, then install again with the same `--gsm` choice as before. `main` only moves through PRs with green CI, so it is safe to pull. A skill we removed from the repo is deleted from your home, but only if you did not edit it.
+This runs `git pull --ff-only`, then install again with the same `--gsm` choice as before. Use only an owner-approved revision of protected `main`; see the review policy authority section below. The installer does not verify GitHub approval or branch protection. A skill we removed from the repo is deleted from your home, but only if you did not edit it.
 
 ## Uninstall
 
