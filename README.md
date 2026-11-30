@@ -118,6 +118,26 @@ It exits 0 when the block is intact. It exits 1 when the block was edited by han
 
 When the markers are broken, every `rules` command exits 1 and writes nothing.
 
+## Review policy authority and repository protection
+
+GeniusDevAgent is the canonical source of shared skills, agents and rules. Project-specific architecture belongs in the project's owner-approved architecture and instructions. Do not keep an independently editable copy of a shared review skill in a project. Where a tool needs a project-local reference, use a reference to the approved installed skill and verify the effective path and content against the approved GeniusDevAgent revision. Check the installed GSD/tool version before changing agent registrations; verify that planner, checker, executor and verifier actually load the trusted skill. Do not assume installation or an entry in a config file proves invocation.
+
+An implementation PR must not change the policy used to review itself. Submit review-policy changes separately for independent owner approval. Review implementation changes using the trusted base policy until the new policy has been approved and adopted. Record the policy and architecture revisions in each formal architecture review.
+
+### GitHub settings (repository administrator)
+
+`.github/CODEOWNERS` assigns the project owner to all files in this central policy repository, including the installer, CI, tests, instructions and the ownership file itself. CODEOWNERS requests review; it does not enforce approval unless branch protection or a ruleset requires code-owner reviews.
+
+In GitHub Settings > Rules > Rulesets (or Settings > Branches), protect `main`:
+
+- Require pull requests, independent code-owner approval, dismissal of stale approvals and approval of the most recent reviewable push by someone other than its pusher.
+- Require the existing CI matrix test checks and secrets check to pass; select their actual check names from a successful run.
+- Block direct pushes, force pushes and deletion; apply the rules to administrators too and avoid broad bypass privileges.
+- Ensure the designated code owner has write access. GitHub does not allow an author to approve their own PR. For owner-authored policy changes, arrange a separately authorized independent reviewer through an owner-approved governance decision; do not silently bypass the gate.
+- Verify enforcement on a test PR, including a change to CODEOWNERS, and check that an unauthorized account cannot merge it.
+
+These settings must be applied in GitHub. A repository file or the installer cannot activate them. For each consuming project, separately protect project architecture, shared-skill references, agent configuration, review workflows and CI checks. Use a required check from a trusted policy context to compare the resolved skill and governing rules against an approved revision and reject unauthorized overrides. A check controlled solely by the implementation PR cannot protect itself. Record the approved revision and loaded path; do not treat mutable branch names, local state hashes or the installer's ownership guard as proof of authorization.
+
 ## Adding a skill or agent
 
 Add a skill as `skills/<name>/SKILL.md`. The frontmatter needs `name` (the same as the folder) and `description`. Say in the description when to use it. An opt-in GSM skill goes in `gsm/skills/` instead.
