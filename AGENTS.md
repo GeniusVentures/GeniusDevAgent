@@ -7,6 +7,7 @@ Source repo for shared GNUS skills, agents and rules. `gda.py` (Python 3.9+, sta
 - Validate the repo: `python gda.py check`.
 - Never hand-edit installed files under your home folder; change the source and run `python gda.py update`.
 - Agents use `name`, `description`, and optionally `model` and `tools` in Claude format.
+- Treat this repository as the canonical source of shared review policy. Submit policy changes separately from the implementation they govern. Use the trusted base policy to review changes, require independent owner approval, and never weaken review enforcement within an implementation PR. See README.md for branch protection and consumer adoption requirements.
 
 <!-- gda:rules:start sections=core commit=4c8a9af4b3f741d8c6dd32c03f4fe6af70a91150 sha256=3d3c70b08ad80d51f0493d29d779c716e5336ef9e1e501ecc737cce55487ca4d -->
 You are a lazy senior developer. Lazy means efficient, not careless. The best code is the code never written.
