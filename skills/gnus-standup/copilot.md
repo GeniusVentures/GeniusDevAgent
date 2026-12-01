@@ -17,13 +17,20 @@ Code versions — re-probe before trusting anything below.
 - GSD slash-command sessions (/gsd-discuss-phase, /gsd-plan-phase,
   /gsd-complete-milestone, /gsd-milestone-summary) frequently index
   ONLY the opening command: created_at == updated_at, one turn. This
-  is an indexing artifact. A single-turn session is NOT evidence of a
-  short session — never report it as one, and never describe a
-  session as "single-turn" in the report.
-- Duration for such sessions = wall-clock from the opening command to
-  the user's next recorded activity in ANY workspace. Classify
-  /gsd-discuss* spans as interactive human+AI time with frequent user
-  input; attribute gray-area design decisions to the human.
+  can be an indexing artifact. An opening-only record establishes
+  the start, not the end, duration or level of participation. State
+  this limitation in the data-quality note when it affects reporting.
+- Treat the next recorded activity in any workspace only as a possible
+  boundary, never as proof that the session ended or work continued
+  until then. Sessions may overlap. Corroborate time estimates with
+  timestamped session, GSD or execution records that support the
+  actual activity, or ask the user to confirm. Do not bridge unobserved
+  gaps or count idle time, CI waits or overnight gaps as active work.
+  If duration, human participation or decision ownership cannot be
+  established, report it as unknown. A `/gsd-discuss-phase` command
+  alone proves neither ongoing human input nor who made a decision.
+  Example: an opening command at 18:00 and the next activity at
+  09:00 the next day do not establish 15 hours of human or AI work.
 - Terminal-notification echo turns ("[Terminal ... notification:
   command completed]") are machine noise, not user prompts.
 - Timestamps are UTC — convert to the user's local timezone before
@@ -35,9 +42,9 @@ Code versions — re-probe before trusting anything below.
   Never filter to the current workspace.
 - Corroborate delivery with git log per repo, tags, and `gh run list`
   before claiming anything was delivered.
-- Close the reporting window at the end of the last unattended
-  execution that spills past midnight, and state in the report that
-  you did.
+- Extend the reporting window past midnight only for unattended
+  execution with a verified or user-confirmed end time. State the
+  extended window and avoid counting that execution again the next day.
 
 ## What the store cannot see
 
@@ -46,6 +53,8 @@ Code versions — re-probe before trusting anything below.
   pushes. Absence of sessions is NOT absence of work — include the
   "Unlogged human work (self-reported):" line and ask the user to
   fill or confirm it.
-- Session spans include CI-watch waits and thinking gaps, so
-  span-derived hours are an upper bound: label them "estimated
-  (session span)" and invite correction.
+- Session spans can include CI-watch waits and thinking gaps. Even a
+  known start and end only bound elapsed time; they do not measure
+  active work. Report a supported estimate only after accounting for
+  idle and waiting periods, label its evidence, and invite correction.
+  Do not include an uncorroborated span in active-hour totals.
