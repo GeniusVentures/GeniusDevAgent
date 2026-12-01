@@ -612,7 +612,7 @@ GSD_SKILLS = {
 def gsd_configure(repo: Path, check_only: bool = False) -> int:
     path = repo / ".planning" / "config.json"
     try:
-        if not path.is_file() or not path.resolve().is_relative_to(repo):
+        if not path.is_file() or not path.resolve().is_relative_to(repo.resolve()):
             raise ValueError("expected an existing project-local .planning/config.json")
         original = path.read_text(encoding="utf-8")
         def unique_pairs(pairs):
