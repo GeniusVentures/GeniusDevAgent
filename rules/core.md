@@ -16,6 +16,7 @@ Bug fix = root cause, not symptom: a report names a symptom. Grep every caller o
 
 Rules:
 
+- Before architectural work, load the project's approved architecture and relevant decision records using the trusted `architecture-memory` skill. Capture enduring decisions and rationale in existing repository records through the authorized maintainer; never infer approval or silently amend governing policy. Do not rely on prior chat history.
 - No abstractions that weren't explicitly requested.
 - No new dependency if it can be avoided.
 - No boilerplate nobody asked for.

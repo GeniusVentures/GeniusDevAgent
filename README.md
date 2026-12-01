@@ -74,7 +74,7 @@ Install never overwrites or deletes a file it did not write, unless you pass `--
 
 Names we use today:
 
-- Skills: `architecture-review`, `gsd-consistency-review`, `codex-review`, `gnus-standup`, `history-export` (opt-in).
+- Skills: `architecture-memory`, `architecture-review`, `gsd-consistency-review`, `codex-review`, `gnus-standup`, `history-export` (opt-in).
 - Agents: none yet. The list will grow, so check `agents/`.
 
 ### Not yet verified in the real tools
@@ -139,6 +139,8 @@ In GitHub Settings > Rules > Rulesets (or Settings > Branches), protect `main`:
 These settings must be applied in GitHub. A repository file or the installer cannot activate them. For each consuming project, separately protect project architecture, shared-skill references, agent configuration, review workflows and CI checks. Use a required check from a trusted policy context to compare the resolved skill and governing rules against an approved revision and reject unauthorized overrides. A check controlled solely by the implementation PR cannot protect itself. Record the approved revision and loaded path; do not treat mutable branch names, local state hashes or the installer's ownership guard as proof of authorization.
 
 ## GSD review roles
+
+Use [architecture-memory](skills/architecture-memory/SKILL.md) to discover and maintain project-owned architectural decisions, rationale and approval evidence across fresh CLI sessions and GSD phases. Reviewers propose memory candidates; authorized maintainers record ratified decisions. Reuse existing project records and link them from the project entry point. Test retrieval in a fresh session without chat history. Adopt the updated shared rules through the existing approved rules workflow.
 
 Use `architecture-review` for engineering correctness and compliance with the approved project architecture. Use `gsd-consistency-review` for whole-phase alignment: reconcile parallel research and plans against one baseline, trace producer-consumer contracts across waves, derive the earliest safe parallel schedule from real dependencies and resource constraints, and verify integrated output before releasing dependent work. Use `codex-review` for independent review-engine routing (code review today; other stages require verified integration). Required routing must fail closed on missing skills, invalid or stale results, and unavailable reviewers. A one-run exception must be explicitly authorized, scoped and consumed atomically; it cannot waive other required gates. These roles complement one another; a code-review pass or an isolated plan approval is not a whole-plan or wave-handoff pass.
 

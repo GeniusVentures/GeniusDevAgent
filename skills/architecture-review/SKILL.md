@@ -37,6 +37,8 @@ Prefer the smallest sound design that meets the requirements. Optimize for corre
 
 ## Read before judging
 
+Load the approved sibling [architecture-memory](../architecture-memory/SKILL.md) workflow to resolve active project decisions and rationale. Report missing or conflicting decision evidence and propose durable memory updates; do not edit governing records during independent review.
+
 For GSD phases, also apply the independent [GSD consistency review](../gsd-consistency-review/SKILL.md) at the complete plan-set gate and at execution-wave handoffs. Verify the approved sibling skill before loading it. Architectural correctness alone does not establish alignment of plans produced by parallel agents; require evidence that each producer meets its consumers' contracts and that the integrated wave output satisfies the next wave's prerequisites.
 
 For any GSD document, plan-set, execution or phase-completion review, also read [the GSD review playbook](references/gsd-review-playbook.md) from this trusted skill directory. Verify its approved revision and content as part of review-policy provenance. Apply the relevant stage checks, preserve GSD's native output contract, and treat an unresolved required gate as blocking.

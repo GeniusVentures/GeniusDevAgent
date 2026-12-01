@@ -20,6 +20,8 @@ Act as the independent integrator. Architecture review determines whether the pr
 
 ## 1. Establish a common baseline before fan-out
 
+Apply the approved sibling [architecture-memory](../architecture-memory/SKILL.md) workflow. Include active decision IDs, approval evidence and memory revision/digest in the shared baseline. Reconcile decision candidates from parallel workers through the authorized maintainer before releasing affected successors; never let workers independently ratify conflicting architecture.
+
 Determine what every researcher, planner and executor is expected to share:
 
 | Baseline item | Required check |
