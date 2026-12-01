@@ -10,6 +10,7 @@ What lives here:
 - `skills/`: the shared skills. `gsm/skills/`: opt-in GSM skills (`history-export`).
 - `agents/`: the shared agents, one `.md` file each.
 - `rules/`: `core.md` for every repo, `cpp.md` for C++ repos.
+- `gsd/`: `config.json`, the shared GSD settings that project repos copy in.
 - `docs/tool-paths.md`: which folder each tool reads. `docs/rules-differences.md`: how existing repo rules differ from `core.md`.
 - `tests/`: unit tests. They use a temp home and a temp project, never yours.
 
@@ -117,6 +118,24 @@ python3 gda.py rules check <project>
 It exits 0 when the block is intact. It exits 1 when the block was edited by hand, or when the markers are broken (a start without an end, or two blocks). Add `--latest` to also fail when the block is older than your clone. It warns when `AGENTS.md` is over 32 KiB, because Codex stops reading project docs at that size. `rules add` and `rules update` give the same warning.
 
 When the markers are broken, every `rules` command exits 1 and writes nothing.
+
+## Sharing GSD settings
+
+`gsd/config.json` is a fragment of GSD settings (code reviewer, review models, review command). GSD reads only the project's own `.planning/config.json`, so each project gets a generated copy of these keys.
+
+```
+python3 gda.py gsd apply <project>
+```
+
+This merges the fragment into `<project>/.planning/config.json` and keeps every other key and the file's line endings. Commit the result. The project must already have GSD set up.
+
+```
+python3 gda.py gsd check <project>
+```
+
+This lists each key whose value differs from the fragment and exits 1 if any does.
+
+Keys named in the fragment are owned by GeniusDevAgent: a repo edit to them is overwritten by `apply` and fails `check`. Every other key stays per repo. `update` does not touch projects; run `gsd apply` in each one.
 
 ## Review policy authority and repository protection
 

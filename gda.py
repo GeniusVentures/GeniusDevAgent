@@ -88,6 +88,13 @@ def check(root: Path) -> List[str]:
         rule = root / "rules" / (section + ".md")
         if not rule.is_file() or not rule.read_text(encoding="utf-8").strip():
             errors.append("rules/{}.md: missing or empty rule section '{}'".format(section, section))
+    fragment = root / "gsd" / "config.json"
+    if fragment.is_file():
+        try:
+            if not isinstance(json.loads(fragment.read_text(encoding="utf-8")), dict):
+                errors.append("gsd/config.json: must be a JSON object")
+        except (OSError, ValueError) as exc:
+            errors.append("gsd/config.json: {}".format(exc))
     return errors
 
 
@@ -599,6 +606,104 @@ def rules_check(root: Path, repo: Path, latest: bool) -> int:
     return 0
 
 
+def _load_object(path: Path, label: str) -> Dict[str, object]:
+    text = _read_text(path)
+    if text is None:
+        raise ValueError("{} not found".format(label))
+    try:
+        data = json.loads(text)
+    except ValueError as exc:
+        raise ValueError("{}: {}".format(label, exc))
+    if not isinstance(data, dict):
+        raise ValueError("{}: must be a JSON object".format(label))
+    return data
+
+
+def _load_gsd(root: Path, repo: Path) -> Tuple[Path, Dict[str, object], Dict[str, object]]:
+    target = repo / ".planning" / "config.json"
+    if not target.is_file():
+        raise ValueError("{} not found; set up GSD in the repo first".format(target))
+    return target, _load_object(root / "gsd" / "config.json", "gsd/config.json"), _load_object(target, str(target))
+
+
+def _merge(base: Dict[str, object], fragment: Dict[str, object]) -> bool:
+    changed = False
+    for key, value in fragment.items():
+        if isinstance(value, dict):
+            if not isinstance(base.get(key), dict):
+                base[key] = {}
+                changed = True
+            changed = _merge(base[key], value) or changed  # type: ignore[arg-type]
+        elif key not in base or base[key] != value:
+            base[key] = value
+            changed = True
+    return changed
+
+
+def _leaves(fragment: Dict[str, object], prefix: Tuple[str, ...] = ()) -> List[Tuple[Tuple[str, ...], object]]:
+    out = []  # type: List[Tuple[Tuple[str, ...], object]]
+    for key, value in fragment.items():
+        if isinstance(value, dict):
+            out += _leaves(value, prefix + (key,))
+        else:
+            out.append((prefix + (key,), value))
+    return out
+
+
+def gsd_apply(root: Path, repo: Path) -> int:
+    try:
+        target, fragment, config = _load_gsd(root, repo)
+    except (OSError, ValueError) as exc:
+        print("gsd apply: {}".format(exc), file=sys.stderr)
+        return 1
+    if not _merge(config, fragment):
+        print("gsd apply: {} already matches".format(target))
+        return 0
+    newline = _newline_of(target.read_bytes())
+    text = json.dumps(config, indent=2, ensure_ascii=False) + "\n"
+    try:
+        _write(target, text.replace("\n", newline))
+    except OSError as exc:
+        print("gsd apply: {}".format(exc), file=sys.stderr)
+        return 1
+    print("gsd apply: wrote {}".format(target))
+    return 0
+
+
+def gsd_check(root: Path, repo: Path) -> int:
+    try:
+        _, fragment, config = _load_gsd(root, repo)
+    except (OSError, ValueError) as exc:
+        print("gsd check: {}".format(exc), file=sys.stderr)
+        return 1
+    missing = object()
+    bad = 0
+    for path, expected in _leaves(fragment):
+        node = config  # type: object
+        for key in path:
+            node = node.get(key, missing) if isinstance(node, dict) else missing
+        if node is missing or node != expected:
+            actual = "missing" if node is missing else json.dumps(node, ensure_ascii=False)
+            print("gsd check: {} is {}, expected {}".format(
+                ".".join(path), actual, json.dumps(expected, ensure_ascii=False)), file=sys.stderr)
+            bad += 1
+    if bad:
+        return 1
+    print("gsd check: ok")
+    return 0
+
+
+def _repo_arg(value: str) -> Optional[Path]:
+    repo = Path(value).resolve()
+    if not repo.is_dir():
+        print("not a folder: {}".format(repo), file=sys.stderr)
+        return None
+    if repo == Path.home().resolve():
+        print("refusing to use the home folder: {}".format(repo), file=sys.stderr)
+        return None
+    return repo
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="gda.py")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -611,6 +716,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             cmd.add_argument("--sections", required=True, help="comma list, e.g. core,cpp")
         if name == "check":
             cmd.add_argument("--latest", action="store_true", help="also fail when behind this clone")
+    gsd = sub.add_parser("gsd", help="share GSD settings with a project's .planning/config.json")
+    gsd_sub = gsd.add_subparsers(dest="gsd_command", required=True)
+    for name in ("apply", "check"):
+        gsd_sub.add_parser(name).add_argument("repo", help="project folder")
     sub.add_parser("check", help="validate this repo")
     inst = sub.add_parser("install", help="copy skills into your home")
     inst.add_argument("--gsm", action="store_true", help="include the GSM skills")
@@ -623,14 +732,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         for error in errors:
             print(error, file=sys.stderr)
         return 1 if errors else 0
-    if args.command == "rules":
-        repo = Path(args.repo).resolve()
-        if not repo.is_dir():
-            print("not a folder: {}".format(repo), file=sys.stderr)
+    if args.command in ("rules", "gsd"):
+        repo = _repo_arg(args.repo)
+        if repo is None:
             return 1
-        if repo == Path.home().resolve():
-            print("refusing to put rules in the home folder: {}".format(repo), file=sys.stderr)
-            return 1
+        if args.command == "gsd":
+            return (gsd_apply if args.gsd_command == "apply" else gsd_check)(ROOT, repo)
         if args.rules_command == "add":
             sections = [s.strip() for s in args.sections.split(",") if s.strip()]
             return rules_add(ROOT, repo, sections)

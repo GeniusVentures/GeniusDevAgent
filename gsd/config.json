@@ -1,0 +1,18 @@
+{
+  "agent_skills": {
+    "gsd-code-reviewer": [
+      "global:codex-review"
+    ]
+  },
+  "review": {
+    "models": {
+      "codex": "gpt-6.2-astra"
+    },
+    "default_reviewers": [
+      "codex"
+    ]
+  },
+  "workflow": {
+    "code_review_command": "codex exec --ephemeral -m gpt-6.2-astra -c model_reasoning_effort=low -s read-only -"
+  }
+}
