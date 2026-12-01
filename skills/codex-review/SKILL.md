@@ -5,6 +5,31 @@ description: Route independent GSD code, architecture, plan-set consistency and 
 
 # Codex review
 
+## Required procedure (gsd-code-reviewer)
+
+When this skill is loaded into gsd-code-reviewer, Codex writes the review. You do not review the code with your own model. Your own reading of the code is only for checking Codex's findings. Do these steps in order:
+
+1. Resolve the model: `node "$HOME/.claude/gsd-core/bin/gsd-tools.cjs" query config-get review.models.codex --raw`, or `gpt-6.2-astra` if that prints nothing.
+2. Preflight: `command -v codex && codex login status`. On failure go to step 6.
+3. Write the prompt file described under "Run the independent reviewer" (stage, files, diff base, criteria from CLAUDE.md and AGENTS.md, required output). Then run Codex from the repo root and wait for it (up to 10 minutes):
+
+   ```bash
+   OUT=$(mktemp)
+   codex -a never exec --ephemeral -m "$MODEL" -c model_reasoning_effort="$EFFORT" \
+     -s read-only --skip-git-repo-check -o "$OUT" - < "$PROMPT_FILE"
+   ```
+
+   `$EFFORT` is `low`, or the higher effort "Settings and preflight" requires for the review.
+
+   A nonzero exit, a timeout or an empty `$OUT` goes to step 6.
+4. Check each Codex finding against the source. Keep the ones that hold, record why you rejected the others.
+5. Write REVIEW.md in the native format. Its frontmatter must contain `reviewer: codex/<model>` and its footer must say `_Reviewer: Codex <model> via gsd-code-reviewer_`. Findings you add yourself go under `## Reviewer additions`.
+6. Blocked: write REVIEW.md with `status: blocked` and `reviewer: codex/<model>`, the failing command and its error, and start your reply with `CODEX_REVIEW_BLOCKED: <reason>`.
+
+A REVIEW.md without `reviewer: codex/<model>` is not a valid result of this skill. If you notice you are about to write findings without having run step 3, stop and run it.
+
+The sections below are the policy this procedure follows.
+
 Codex is a review engine, not the review policy or the GSD scheduler. The calling reviewer validates its findings and emits the native stage output. Never let a successful CLI exit substitute for a required gate.
 
 ## Scope and authority
