@@ -26,9 +26,9 @@ Codex writes the review. You run it, check each finding against the code and wri
 
    The prompt has these parts, in order:
    1. The files to review, one path per line, and `diff_base` when the config gives one.
-   2. "Read CLAUDE.md and AGENTS.md at the repo root first. Their architecture rules are review criteria."
+   2. "The engineering practices in AGENTS.md and the project rules in CLAUDE.md are the review criteria. Read both before the code."
    3. The review depth from the config.
-   4. "Output one finding per item: severity (critical, warning or info), file:line, the problem, the fix. Output nothing else."
+   4. "Output one finding per item: severity (critical, warning or info), file:line, the rule it breaks (the AGENTS.md or CLAUDE.md heading, or 'correctness'), the problem, the fix. Output nothing else."
 
    A non-zero exit, a timeout or an empty `$OUT` means blocked.
 4. **Write REVIEW.md.** Check every Codex finding against the code. Keep the ones that hold, in your normal REVIEW.md format, and drop the rest. Add `reviewer: codex/<model>` to the frontmatter. Findings you add yourself go under a `## Reviewer additions` heading.
@@ -49,7 +49,9 @@ Without a way to ask (a headless run or no AskUserQuestion tool), stop and repor
 
 ## Wiring a repo
 
-In the repo's `.planning/config.json`:
+First give the repo the shared practices: `gda.py rules add <repo> --sections core,cpp` (or `core` for a repo that is not C++). That writes them into `AGENTS.md`, which Codex reads on every run and Claude Code reads through `@AGENTS.md`, so planning, execution and this review use the same rules.
+
+Then, in the repo's `.planning/config.json`:
 
 ```json
 "agent_skills": { "gsd-code-reviewer": ["global:codex-review"] },
