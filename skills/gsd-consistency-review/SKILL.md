@@ -1,6 +1,6 @@
 ---
 name: gsd-consistency-review
-description: Review alignment of GSD research, specifications, implementation plans, parallel agents and execution waves. Use before plans are dispatched, after parallel research or planning joins, after plan revisions, at each wave handoff, and before phase verification or PR approval. Trace producer-consumer contracts, requirements, shared assumptions, dependencies, integration state, tests and actual handoff evidence across the complete affected plan set. Catch incompatible individually valid plans, hidden dependencies, missing work, duplicated responsibilities and drift between planned and delivered behavior. Complement architecture-review rather than replace it.
+description: Review alignment of GSD research, specifications, implementation plans, parallel agents and execution waves. Use before plans are dispatched, after parallel research or planning joins, after plan revisions, at each wave handoff, and before phase verification or PR approval. Trace producer-consumer contracts, requirements, shared assumptions, dependencies, integration state, tests and actual handoff evidence across the complete affected plan set. Catch incompatible individually valid plans, hidden or unnecessary dependencies, false parallelism, avoidable serialization, missing work, duplicated responsibilities and drift between planned and delivered behavior. Derive the earliest safe execution waves from verified dependencies and resource constraints. Complement architecture-review rather than replace it.
 ---
 
 # GSD consistency review
@@ -67,6 +67,71 @@ Cover all requirements and prohibited changes in both directions. The matrix is 
 - Check that test infrastructure, fixtures and required registration exist before behavioral migration or dependent tests run. Preserve old coverage until equivalent replacement coverage is registered and demonstrated.
 - Check that the final integration plan covers all cross-domain behavior. Two locally successful unit-test suites do not establish that their integration, real clients or cross-process interactions work.
 
+### Prove independence and maximize safe parallelism
+
+Treat execution order as a dependency graph, not a numbered list of tasks. Derive waves from verified dependencies. Find both missing dependencies (unsafe parallelism) and unnecessary dependencies (avoidable serial execution). Do this during planning and independently at the plan-set gate; repeat when actual output changes an assumption.
+
+For every plan, establish the following from its actions, read-first list, verification steps, actual callers and build graph:
+
+| Item | Evidence required |
+|---|---|
+| Inputs / reads | Existing baseline artifacts or named prerequisite outputs, including the exact contract version needed |
+| Outputs / writes | Created, modified, deleted, moved or regenerated files, symbols, contracts, storage state and configuration |
+| Indirect effects | Generator outputs, shared schema copies, build targets, registries, dependency locks, fixtures, environment and external state affected by the work |
+| Completion guarantee | What must be implemented, built, integrated, tested or approved before a consumer may start |
+| Exclusive resources | Shared worktree, build/output directories, mutable test data, device, deployment target, runner capacity or other resources that cannot safely be shared |
+
+Use the repository's existing plan metadata and the handoff matrix; do not establish a second scheduler configuration or require a new metadata schema when the current one is sufficient. Treat declared file lists as claims to verify, not exhaustive access sets. A read of unchanged baseline data does not depend on a sibling plan that merely reads the same data.
+
+Classify every material constraint:
+
+- **Hard prerequisite:** a consumer requires an artifact, API, generated type, migration, behavior, test substrate or approval supplied by another plan. Record the precise producer, consumer, required output and evidence of readiness.
+- **Ordering conflict:** plans write overlapping artifacts, or one changes/deletes an input that another needs. Resolve with the approved owner, an existing stable boundary, a compile-coupled plan, or an explicit ordering edge. A clean merge is not proof that the combined result is correct.
+- **Resource constraint:** plans compete for mutable execution resources or limited capacity, without a logical dependency. Prefer safe isolation (worktrees, separate build directories, isolated fixtures) where available; otherwise schedule resource access explicitly. Do not mislabel resource contention as an architectural dependency.
+- **Integration gate:** several branches must deliver verified compatible outputs before a join, dependent task, release or phase closure. Identify exactly which outputs the gate needs. Do not make every unrelated plan a prerequisite just because it appears in an earlier numbered wave.
+- **No dependency:** both plans consume available stable inputs, do not interfere with each other's behavior or mutable resources, and can satisfy their own completion contracts without waiting for the other. Preserve this independence.
+
+For each dependency edge, record the reason, affected artifact or invariant, source evidence, and the producer completion condition. Distinguish a direct dependency from one already enforced transitively; preserve the semantic handoff in the matrix even when a redundant scheduling edge is removed. Reject arbitrary edges added because a plan number is smaller, a task is in the same domain, agents share a read-only file, or an author wants all earlier work to finish. Require evidence for mandatory global gates.
+
+Two plans may run concurrently only if:
+
+1. Neither is a direct or transitive prerequisite of the other.
+2. Each required input is already available at the approved baseline or from an accepted predecessor.
+3. Their write/delete/rename and indirect effect sets do not interfere with each other's reads, writes, generation, validation or runtime assumptions. A shared write is allowed only with a demonstrated safe ownership/merge protocol and required integrated checks.
+4. Shared contracts are stable and available; neither depends on a contract or implementation the other has yet to decide or deliver. Independent components can be written against an already-approved contract only if their intermediate build/test guarantees hold and the real integration has its own gate.
+5. Concurrent execution cannot corrupt a shared resource, perform conflicting external side effects or compromise a required verification. Isolation must be real, not assumed from different filenames or branches.
+
+Use the following scheduling review:
+
+1. Construct the graph of all plans and required gates, using producer-to-consumer edges. Reject missing or ambiguous IDs, self-dependencies, cycles and unresolved access conflicts.
+2. Validate each declared edge against a concrete dependency or approved ordering reason. Add missing edges; remove unjustified or redundant scheduling edges when no other guarantee is lost. Never break a cycle by deleting a real dependency; resolve the contract or combine inseparable tasks.
+3. Compute ready sets by topological order. A plan is ready only after every required predecessor has delivered its accepted completion guarantee and needed resources can be safely allocated. Check all plans in each proposed concurrent set for conflicts, not merely adjacent plan numbers.
+4. For a barrier-based GSD executor, propose the earliest feasible wave for every plan under the actual verified constraints; group ready, compatible plans into the same wave. Flag plans held in later waves without a reason and avoid unnecessary full-wave waits. For a dependency-aware executor that supports asynchronous release, dispatch an eligible successor as soon as its own prerequisites and required handoff checks pass, even if unrelated branches from an earlier group remain active. Never pretend the installed GSD version supports this or bypass its actual barrier semantics.
+5. Identify the critical dependency path and explain what forces each serial section. If credible task durations exist, assess the time-weighted critical path; otherwise report structural depth and available parallelism, not invented speedup estimates. Report remaining capacity limits separately.
+6. Recheck the integrated build, contract handoffs, resource constraints and affected successors after changing the graph. Do not create speculative abstractions, duplicate logic, extra phases or unsafe intermediate commits simply to increase the number of parallel workers.
+
+Illustrative dependency graph (arrows mean must finish before):
+
+```text
+Approved baseline
+  ├─ A: shared contract ──┬─ C: service implementation ──┐
+  │                      └─ D: contract-based client ───┤
+  └─ B: independent tooling ────────────────────────────┤
+                                                       E: integration gate
+```
+
+A and B can run together if their actual effects are independent. C and D can run together after A only if D can build and test its promised scope without C's unfinished behavior; E must exercise the real service/client path. If D needs C's implemented response to satisfy its own completion contract, add C → D. B is not a prerequisite of C or D unless they actually consume it. With fixed wave barriers, a slow B may delay C/D; with supported dependency-aware scheduling, C/D need not wait for B. Do not weaken E or invent parallel execution support to remove a wait.
+
+Include an actionable scheduling result in the review record:
+
+- Verified direct prerequisites and reason for each material edge, with reference to the handoff matrix.
+- Missing, unnecessary or wrongly scoped dependencies and resource conflicts.
+- Proposed waves or ready sets, which plans can genuinely run together, serial sections and their reasons.
+- Critical dependency path, required joins, and the exact gate evidence that releases each successor.
+- Affected plan metadata and revised review status; update all relevant downstream plans together.
+
+Reject an unsafe schedule. Treat measurable or obvious avoidable serialization as a planning defect to correct before dispatch where a safe local change suffices. Preserve explicit owner-required gates and the installed orchestrator's supported execution model.
+
 ### Reconcile documents as one set
 
 Compare explicit decisions, research examples, UI interaction contracts, plan actions, must-haves, test descriptions, commands, and completion criteria. Detect semantic contradictions even if different terms express them. Detect differences between what was approved and what a parallel agent inferred.
@@ -104,7 +169,7 @@ Block when an incompatible or missing contract, unresolved material requirement,
 
 For direct review return APPROVED, CHANGES REQUIRED, or REVIEW INCOMPLETE, scoped to the reviewed gate. For a GSD checker/verifier invocation, preserve the installed workflow's native issue/output format; use its supported dimension or a documented consistency dimension where supported. Do not emit a global VERIFICATION PASSED when other required checks have not passed. A workflow iteration cap does not waive an issue.
 
-Record the baseline, complete reviewed artifact set, producer-consumer matrix, dependency and collision checks, actual integrated revision where applicable, findings, tests/evidence run and not run, successor release status and verdict in the established review record. Keep separate stage outcomes distinguishable even when one document records both architecture and consistency reviews. Invalidate only approvals affected by changed inputs, but re-evaluate all dependent contracts. Do not manufacture a parallel planning database.
+Record the baseline, complete reviewed artifact set, producer-consumer matrix, dependency, collision and safe-parallelism checks (including proposed ready sets and critical dependency path), actual integrated revision where applicable, findings, tests/evidence run and not run, successor release status and verdict in the established review record. Keep separate stage outcomes distinguishable even when one document records both architecture and consistency reviews. Invalidate only approvals affected by changed inputs, but re-evaluate all dependent contracts. Do not manufacture a parallel planning database.
 
 ## 5. Regression scenarios for reviewer evaluation
 
@@ -122,6 +187,12 @@ Record the baseline, complete reviewed artifact set, producer-consumer matrix, d
 | A revised upstream plan invalidates a plan already generated in parallel | Recheck the complete affected dependency closure, not just the edited plan. |
 | A documentation-only quick task is marked complete and the implementation plans are still absent | Wrong stage approval; do not execute the phase. |
 | Every worker reports completion but no plan covers a required cross-domain transition | Requirement/producer coverage gap; assign and verify the missing responsibility. |
+| A plan depends on an unrelated earlier plan only because of its number | Artificial serialization; remove the unsupported edge and place it in the earliest safe wave. |
+| Two plans use the same unchanged API definition and edit unrelated modules | Shared read-only input is not a conflict; retain parallel execution if all other checks pass. |
+| Two plans edit separate source files but configure the same mutable build directory concurrently | Resource conflict; isolate build directories or order resource access without inventing a logical dependency. |
+| A client implementation can build against a frozen generated contract, but its real integration test requires a later server implementation | Separate contract-ready from behavior-ready; parallelize compatible component work and gate the integration test on both producers. |
+| A long independent plan in an earlier wave blocks a ready successor that does not consume it | Flag avoidable waiting; use earliest safe waves or dependency-aware release only if the installed orchestrator supports it. |
+| A dependency cycle is 'fixed' by dropping a required edge | Invalid schedule; resolve the actual coupling or group inseparable tasks. |
 
 Use these examples to test future deterministic checkers and independent semantic reviewers. Add new examples only when a verified recurring failure warrants them. Keep the policy product-neutral.
 
