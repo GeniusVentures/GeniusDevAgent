@@ -138,6 +138,17 @@ In GitHub Settings > Rules > Rulesets (or Settings > Branches), protect `main`:
 
 These settings must be applied in GitHub. A repository file or the installer cannot activate them. For each consuming project, separately protect project architecture, shared-skill references, agent configuration, review workflows and CI checks. Use a required check from a trusted policy context to compare the resolved skill and governing rules against an approved revision and reject unauthorized overrides. A check controlled solely by the implementation PR cannot protect itself. Record the approved revision and loaded path; do not treat mutable branch names, local state hashes or the installer's ownership guard as proof of authorization.
 
+## Configure a GSD project
+
+After installing the approved skills, run from the consuming project:
+
+```sh
+python3 /path/to/GeniusDevAgent/gda.py gsd configure .
+python3 /path/to/GeniusDevAgent/gda.py gsd check .
+```
+
+This merges the native .planning/config.json agent_skills registrations for planner, plan checker, executor, verifier and code reviewer, using global: skill references. It enables research, plan checking, verification and code review, selects Codex as the default reviewer, preserves an existing Codex model selection, and removes the competing legacy workflow.code_review_command. Other project settings and unrelated skill registrations are preserved. Review the resulting diff before committing. Existing project-local aliases for these shared skills are replaced, not deleted from disk; check for shadowing copies. Run configure again after GSD configuration changes. The command requires an existing GSD project and does not install GSD or modify its workflows. Check verifies configuration only, not actual invocation. Discuss/research workers and wave barriers require runtime-specific integration; verify locally before relying on those gates.
+
 ## GSD review roles
 
 Use [architecture-memory](skills/architecture-memory/SKILL.md) to discover and maintain project-owned architectural decisions, rationale and approval evidence across fresh CLI sessions and GSD phases. Reviewers propose memory candidates; authorized maintainers record ratified decisions. Reuse existing project records and link them from the project entry point. Test retrieval in a fresh session without chat history. Adopt the updated shared rules through the existing approved rules workflow.

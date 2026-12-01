@@ -599,6 +599,72 @@ def rules_check(root: Path, repo: Path, latest: bool) -> int:
     return 0
 
 
+# Native GSD agent_skills registrations; keep project-specific settings intact.
+GSD_SKILLS = {
+    "gsd-planner": ("architecture-memory", "architecture-review", "gsd-consistency-review"),
+    "gsd-plan-checker": ("architecture-memory", "architecture-review", "gsd-consistency-review"),
+    "gsd-executor": ("architecture-memory", "architecture-review", "gsd-consistency-review"),
+    "gsd-verifier": ("architecture-memory", "architecture-review", "gsd-consistency-review"),
+    "gsd-code-reviewer": ("architecture-memory", "architecture-review", "gsd-consistency-review", "codex-review"),
+}
+
+
+def gsd_configure(repo: Path, check_only: bool = False) -> int:
+    path = repo / ".planning" / "config.json"
+    try:
+        if not path.is_file() or not path.resolve().is_relative_to(repo):
+            raise ValueError("expected an existing project-local .planning/config.json")
+        original = path.read_text(encoding="utf-8")
+        def unique_pairs(pairs):
+            result = {}
+            for key, value in pairs:
+                if key in result:
+                    raise ValueError("duplicate JSON key: " + key)
+                result[key] = value
+            return result
+        config = json.loads(original, object_pairs_hook=unique_pairs)
+        if not isinstance(config, dict):
+            raise ValueError("GSD config must be an object")
+        registrations = config.setdefault("agent_skills", {})
+        if not isinstance(registrations, dict):
+            raise ValueError("agent_skills must be an object")
+        for agent, names in GSD_SKILLS.items():
+            existing = registrations.setdefault(agent, [])
+            if not isinstance(existing, list) or any(not isinstance(x, str) for x in existing):
+                raise ValueError(agent + " skills must be a list of strings")
+            # Replace known project-local aliases, not unrelated custom skills.
+            aliases = {prefix + name for name in names for prefix in
+                       ("global:", ".claude/skills/", "./.claude/skills/", ".agents/skills/", "./.agents/skills/")}
+            registrations[agent] = [x for x in existing if x not in aliases] + [
+                "global:" + name for name in names]
+        workflow = config.setdefault("workflow", {})
+        review = config.setdefault("review", {})
+        if not isinstance(workflow, dict) or not isinstance(review, dict):
+            raise ValueError("workflow and review must be objects")
+        models = review.setdefault("models", {})
+        if not isinstance(models, dict):
+            raise ValueError("review.models must be an object")
+        models.setdefault("codex", "gpt-6.2-astra")
+        review["default_reviewers"] = ["codex"]
+        for key in ("research", "plan_check", "verifier", "code_review"):
+            workflow[key] = True
+        # Avoid a second external review route competing with the skill.
+        workflow.pop("code_review_command", None)
+        if config == json.loads(original):
+            print("gsd: configuration already current")
+            return 0
+        if check_only:
+            print("gsd: configuration differs; run gsd configure", file=sys.stderr)
+            return 1
+        _write(path, json.dumps(config, indent=2, ensure_ascii=False) + "\n")
+        print("gsd: configured {}".format(path))
+        print("gsd: verify actual skill resolution and invocation in your installed GSD runtime")
+        return 0
+    except (OSError, ValueError) as exc:
+        print("gsd: {}".format(exc), file=sys.stderr)
+        return 1
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="gda.py")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -611,6 +677,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             cmd.add_argument("--sections", required=True, help="comma list, e.g. core,cpp")
         if name == "check":
             cmd.add_argument("--latest", action="store_true", help="also fail when behind this clone")
+    gsd = sub.add_parser("gsd", help="configure native GSD project skill registrations")
+    gsd.add_argument("action", choices=("configure", "check"))
+    gsd.add_argument("repo", nargs="?", default=".")
     sub.add_parser("check", help="validate this repo")
     inst = sub.add_parser("install", help="copy skills into your home")
     inst.add_argument("--gsm", action="store_true", help="include the GSM skills")
@@ -618,6 +687,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("uninstall", help="remove what install wrote")
     sub.add_parser("update", help="git pull, then install")
     args = parser.parse_args(argv)
+    if args.command == "gsd":
+        repo = Path(args.repo).resolve()
+        if repo == Path.home().resolve():
+            print("refusing to configure the home folder", file=sys.stderr)
+            return 1
+        return gsd_configure(repo, args.action == "check")
     if args.command == "check":
         errors = check(ROOT)
         for error in errors:
