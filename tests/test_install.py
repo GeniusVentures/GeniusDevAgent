@@ -52,6 +52,17 @@ class InstallTests(unittest.TestCase):
         self.assertFalse((self.home / ".cursor").exists())
         self.assertIn(".claude/skills/alpha/SKILL.md", self.state()["files"])
 
+    def test_platform_adapter_files_install_as_siblings(self) -> None:
+        write(self.root / "skills" / "alpha" / "copilot.md", "# Copilot adapter\n")
+        write(self.root / "skills" / "alpha" / "claude.md", "# Claude adapter\n")
+        code, _ = self.install()
+        self.assertEqual(code, 0)
+        for folder in (".claude", ".agents"):
+            skill = self.home / folder / "skills" / "alpha"
+            self.assertEqual((skill / "copilot.md").read_text(encoding="utf-8"), "# Copilot adapter\n")
+            self.assertEqual((skill / "claude.md").read_text(encoding="utf-8"), "# Claude adapter\n")
+        self.assertIn(".agents/skills/alpha/copilot.md", self.state()["files"])
+
     def test_gsm_skills_only_with_flag(self) -> None:
         self.install()
         self.assertFalse((self.home / ".claude" / "skills" / "beta").exists())

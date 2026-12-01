@@ -53,6 +53,8 @@ Full detail and the reasons are in [docs/tool-paths.md](docs/tool-paths.md). In 
 | Agents for Codex | `~/.codex/agents/<name>.toml` |
 | Agents for Copilot | `~/.copilot/agents/<name>.agent.md` |
 
+A skill folder installs whole: every file in it lands beside `SKILL.md`, including per-host platform adapters such as gnus-standup's `copilot.md` and `claude.md`, which that skill tells the host to read as a sibling.
+
 Everything written under your home folder uses LF line endings. Install also keeps a record of what it wrote in `~/.gda/state.json`.
 
 Cursor is not a target and nothing is written for it. It reads skills from `~/.claude/skills` and `~/.agents/skills`, and agents from `~/.claude/agents`. Cursor CLI and Cloud Agents do not read home-folder agents; they need agents committed to a project's `.cursor/agents/`.
