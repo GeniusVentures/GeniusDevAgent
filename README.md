@@ -74,7 +74,7 @@ Install never overwrites or deletes a file it did not write, unless you pass `--
 
 Names we use today:
 
-- Skills: `architecture-review`, `gnus-standup`, `history-export` (opt-in).
+- Skills: `architecture-review`, `codex-review`, `gnus-standup`, `history-export` (opt-in).
 - Agents: none yet. The list will grow, so check `agents/`.
 
 ### Not yet verified in the real tools
