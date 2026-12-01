@@ -91,10 +91,19 @@ def check(root: Path) -> List[str]:
     fragment = root / "gsd" / "config.json"
     if fragment.is_file():
         try:
-            if not isinstance(json.loads(fragment.read_text(encoding="utf-8")), dict):
-                errors.append("gsd/config.json: must be a JSON object")
+            data = json.loads(fragment.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
+            data = None
             errors.append("gsd/config.json: {}".format(exc))
+        if data is not None and not isinstance(data, dict):
+            errors.append("gsd/config.json: must be a JSON object")
+        elif isinstance(data, dict):
+            ours = {p.name for p in skill_dirs(root, True)}
+            for agent, refs in (data.get("agent_skills") or {}).items():
+                for ref in refs if isinstance(refs, list) else [refs]:
+                    if isinstance(ref, str) and ref.startswith("global:") and ref[7:] not in ours:
+                        errors.append("gsd/config.json: agent_skills.{} names skill '{}', which is not in this repo"
+                                      .format(agent, ref[7:]))
     return errors
 
 

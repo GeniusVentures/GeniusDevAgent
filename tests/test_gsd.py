@@ -129,6 +129,17 @@ class GsdTests(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertIn("gsd/config.json", errors[0])
 
+    def test_check_flags_agent_skill_not_in_repo(self) -> None:
+        errors = gda.check(self.root)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("gsd-code-reviewer", errors[0])
+        self.assertIn("codex-review", errors[0])
+
+    def test_check_accepts_agent_skill_in_repo(self) -> None:
+        write(self.root / "gsd" / "config.json",
+              json.dumps({"agent_skills": {"gsd-verifier": ["global:alpha"]}}))
+        self.assertEqual(gda.check(self.root), [])
+
     def test_cli_refuses_home_folder(self) -> None:
         for sub in ("apply", "check"):
             with mock.patch.object(Path, "home", return_value=self.repo):

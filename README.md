@@ -121,7 +121,7 @@ When the markers are broken, every `rules` command exits 1 and writes nothing.
 
 ## Sharing GSD settings
 
-`gsd/config.json` is a fragment of GSD settings (code reviewer, review models, review command). GSD reads only the project's own `.planning/config.json`, so each project gets a generated copy of these keys.
+`gsd/config.json` is a fragment of GSD settings: which shared review skills each GSD agent loads (`architecture-review` and `gsd-consistency-review` for the plan checker, integration checker and verifier; `codex-review` and `architecture-review` for the code reviewer), the Codex review model and the ship review command. GSD reads only the project's own `.planning/config.json`, so each project gets a generated copy of these keys.
 
 ```
 python3 gda.py gsd apply <project>
@@ -178,4 +178,4 @@ python3 gda.py check
 python3 -m unittest discover -s tests -v
 ```
 
-`check` validates the frontmatter of every skill and agent and that each rule section exists. Never hand-edit installed files under your home folder; change the source and run `python3 gda.py update`.
+`check` validates the frontmatter of every skill and agent, that each rule section exists, and that every skill `gsd/config.json` names is in this repo. Never hand-edit installed files under your home folder; change the source and run `python3 gda.py update`.
