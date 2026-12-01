@@ -32,6 +32,15 @@ class GsdConfigTests(unittest.TestCase):
             self.assertEqual(gda.gsd_configure(repo, True), 0)
             self.assertEqual(path.read_bytes(), before)
 
+    def test_repo_path_with_another_spelling(self):
+        # CI temp folders have a second name (macOS /private/var, Windows 8.3 short names).
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "other").mkdir()
+            path = Path(tmp) / ".planning" / "config.json"
+            path.parent.mkdir()
+            path.write_text("{}")
+            self.assertEqual(gda.gsd_configure(Path(tmp) / "other" / ".."), 0)
+
     def test_invalid_config_unchanged(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
