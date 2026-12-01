@@ -74,7 +74,7 @@ Install never overwrites or deletes a file it did not write, unless you pass `--
 
 Names we use today:
 
-- Skills: `architecture-review`, `codex-review`, `gnus-standup`, `history-export` (opt-in).
+- Skills: `architecture-review`, `gsd-consistency-review`, `codex-review`, `gnus-standup`, `history-export` (opt-in).
 - Agents: none yet. The list will grow, so check `agents/`.
 
 ### Not yet verified in the real tools
@@ -137,6 +137,12 @@ In GitHub Settings > Rules > Rulesets (or Settings > Branches), protect `main`:
 - Verify enforcement on a test PR, including a change to CODEOWNERS, and check that an unauthorized account cannot merge it.
 
 These settings must be applied in GitHub. A repository file or the installer cannot activate them. For each consuming project, separately protect project architecture, shared-skill references, agent configuration, review workflows and CI checks. Use a required check from a trusted policy context to compare the resolved skill and governing rules against an approved revision and reject unauthorized overrides. A check controlled solely by the implementation PR cannot protect itself. Record the approved revision and loaded path; do not treat mutable branch names, local state hashes or the installer's ownership guard as proof of authorization.
+
+## GSD review roles
+
+Use `architecture-review` for engineering correctness and compliance with the approved project architecture. Use `gsd-consistency-review` for whole-phase alignment: reconcile parallel research and plans against one baseline, trace producer-consumer contracts across waves, and verify integrated output before releasing dependent work. Use `codex-review` for independent code-review routing. These roles complement one another; a code-review pass or an isolated plan approval is not a whole-plan or wave-handoff pass.
+
+Load the approved central skills at the relevant stages using the consuming project's installed GSD version and actual agent/workflow configuration. The consistency skill requires a complete plan-set review after parallel planning joins and a handoff review after each execution wave. Verify effective invocation and record gate evidence. Installation alone does not enable or enforce these gates; do not silently skip a required review when its skill is missing. See the [GSD consistency review](skills/gsd-consistency-review/SKILL.md) and [shared review playbook](skills/architecture-review/references/gsd-review-playbook.md).
 
 ## Adding a skill or agent
 
