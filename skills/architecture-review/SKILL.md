@@ -37,6 +37,8 @@ Prefer the smallest sound design that meets the requirements. Optimize for corre
 
 ## Read before judging
 
+For GSD phases, also apply the independent [GSD consistency review](../gsd-consistency-review/SKILL.md) at the complete plan-set gate and at execution-wave handoffs. Verify the approved sibling skill before loading it. Architectural correctness alone does not establish alignment of plans produced by parallel agents; require evidence that each producer meets its consumers' contracts and that the integrated wave output satisfies the next wave's prerequisites.
+
 For any GSD document, plan-set, execution or phase-completion review, also read [the GSD review playbook](references/gsd-review-playbook.md) from this trusted skill directory. Verify its approved revision and content as part of review-policy provenance. Apply the relevant stage checks, preserve GSD's native output contract, and treat an unresolved required gate as blocking.
 
 1. Resolve the requested phase or diff and record the current revision. Read applicable CLAUDE.md/AGENTS.md, project architecture, roadmap, requirements, phase CONTEXT, RESEARCH, and every relevant PLAN file. Honor locked user decisions. If they require a poor design, flag the conflict and request an explicit decision instead of overriding it.
