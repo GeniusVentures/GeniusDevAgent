@@ -37,6 +37,8 @@ Prefer the smallest sound design that meets the requirements. Optimize for corre
 
 ## Read before judging
 
+For any GSD document, plan-set, execution or phase-completion review, also read [the GSD review playbook](references/gsd-review-playbook.md) from this trusted skill directory. Verify its approved revision and content as part of review-policy provenance. Apply the relevant stage checks, preserve GSD's native output contract, and treat an unresolved required gate as blocking.
+
 1. Resolve the requested phase or diff and record the current revision. Read applicable CLAUDE.md/AGENTS.md, project architecture, roadmap, requirements, phase CONTEXT, RESEARCH, and every relevant PLAN file. Honor locked user decisions. If they require a poor design, flag the conflict and request an explicit decision instead of overriding it.
 2. Read the real source, interfaces, callers, tests, generator inputs, CMake targets, dependency definitions, submodule refs, and relevant storage or protocol contracts. Search for equivalent logic and existing reusable components. Verify proposed names and paths exist or are planned. Trace data and control flow across file boundaries, including build/configure order and supported platform variants. Scope searches to the phase and its dependencies; avoid reading unrelated projects.
 3. Identify the smallest viable change. Compare it with the proposed design. Prefer reusing or extracting a real existing implementation over creating a new abstraction, wrapper, duplicate, scanner, or framework.
