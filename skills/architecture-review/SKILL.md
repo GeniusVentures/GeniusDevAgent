@@ -97,3 +97,7 @@ For a formal phase or PR architecture gate, require a durable review record befo
 Invalidate approval when relevant plans, source, dependencies, contracts, architecture or review policy change. Missing required evidence or unresolved material blockers prevent approval. Do not mark a phase approved, execute affected work or approve a merge on the basis of an incomplete review.
 
 Only accept an exception when the responsible human owner explicitly approves the concrete tradeoff, technical evidence, alternatives, consequences and defined scope. If it conflicts with a binding architectural mandate, require an explicit owner-approved amendment to that mandate first. Record the decision and approval reference in the existing planning or architecture records. Never infer approval or use vague permission to bypass unrelated checks.
+
+## PR evidence handoff
+
+At the PR gate, including quick tasks, preserve actual stage evidence in the existing project planning/review records. Follow the committed PR review evidence contract in [codex-review](../codex-review/SKILL.md). Record applicable decision IDs, trusted policy and source revisions, actual invocation, findings, dispositions and limitations; do not mark a required gate passed when evidence is missing. Reconcile affected decisions and inputs before the final independent review, and invalidate stale approvals. Do not create another review database.

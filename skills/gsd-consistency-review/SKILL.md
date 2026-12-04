@@ -203,3 +203,7 @@ Use these examples to test future deterministic checkers and independent semanti
 Use this skill alongside architecture-review, not as a replacement for it or for GSD's built-in checks. Route it to the integration/planning checker and wave coordinator or verification stages supported by the installed GSD version. An independent model may perform the semantic consistency review; the existing code-review routing alone does not establish this gate.
 
 Prefer deterministic checks for baseline hashes, dependency graphs, references, test inventories and declared file conflicts. Use semantic review to trace implicit dependencies, incompatible assumptions and whether actual behavior matches the cross-wave contract. Record effective invocation and require the relevant gates at dispatch and release. A skill installation or a configuration entry alone does not demonstrate that a workflow enforced them.
+
+## PR evidence handoff
+
+At the PR gate, including quick tasks, preserve actual stage evidence in the existing project planning/review records. Follow the committed PR review evidence contract in [codex-review](../codex-review/SKILL.md). Record applicable decision IDs, trusted policy and source revisions, actual invocation, findings, dispositions and limitations; do not mark a required gate passed when evidence is missing. Reconcile affected decisions and inputs before the final independent review, and invalidate stale approvals. Do not create another review database.
