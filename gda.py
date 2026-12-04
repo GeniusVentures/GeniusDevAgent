@@ -665,6 +665,83 @@ def gsd_configure(repo: Path, check_only: bool = False) -> int:
         return 1
 
 
+
+def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
+    """Check committed PR evidence from Git objects, without executing candidate code."""
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=str(repo),
+                                       stderr=subprocess.PIPE).decode("utf-8")
+
+    def revision(value):
+        if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", value):
+            raise ValueError("expected full commit SHA: " + value)
+        return git("rev-parse", "--verify", value + "^{commit}").strip()
+
+    def paths(*args):
+        return set(git(*args).rstrip("\0").split("\0")) - {""}
+
+    def read(rev, path):
+        return git("show", rev + ":" + path)
+
+    def task(path):
+        parts = path.split("/")
+        if len(parts) >= 4 and parts[0] == ".planning" and parts[1] in ("quick", "phases"):
+            return "/".join(parts[:3])
+        return None
+
+    try:
+        base, head = revision(base), revision(head)
+        if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", policy):
+            raise ValueError("expected full approved policy SHA")
+        changed = paths("diff", "--no-renames", "--name-only", "-z", base + "..." + head)
+        if not changed:
+            raise ValueError("empty PR diff")
+        dirs = {task(p) for p in changed if task(p)}
+        reviews = {p for p in changed if task(p) and
+                   (p.endswith("-REVIEW.md") or p.endswith("/REVIEW.md"))}
+        if not dirs or not reviews:
+            raise ValueError("no committed GSD task review evidence in PR")
+        for directory in sorted(dirs):
+            tracked = paths("ls-tree", "-r", "--name-only", "-z", head, "--", directory)
+            plan = {p for p in tracked if p.endswith("-PLAN.md") or p.endswith("/PLAN.md")}
+            summary = {p for p in tracked if p.endswith("-SUMMARY.md") or p.endswith("/SUMMARY.md")}
+            candidates = sorted(p for p in reviews & tracked if task(p) == directory)
+            if not plan or not summary or not candidates:
+                raise ValueError(directory + ": missing PLAN, SUMMARY or changed REVIEW")
+            if not all(read(head, p).strip() for p in plan | summary):
+                raise ValueError(directory + ": empty PLAN or SUMMARY")
+            for record in candidates:
+                raw = read(head, record)
+                meta, body = parse_frontmatter(raw)
+                if not meta.get("reviewer", "").startswith("codex/") or not meta["reviewer"][6:]:
+                    raise ValueError(record + ": missing Codex reviewer provenance")
+                if meta.get("gate_verdict") != "APPROVED" or meta.get("status") in ("blocked", "issues_found"):
+                    raise ValueError(record + ": review gate not approved")
+                if meta.get("reviewed_base") != base or meta.get("policy_revision") != policy:
+                    raise ValueError(record + ": stale base or policy")
+                if meta.get("reasoning_effort") not in ("low", "medium", "high", "xhigh"):
+                    raise ValueError(record + ": missing/invalid reasoning effort")
+                for field in ("architecture_memory", "architecture_review", "consistency_review",
+                              "invocation_evidence"):
+                    if not meta.get(field, "").strip():
+                        raise ValueError(record + ": missing " + field + " evidence reference")
+                if not body.strip():
+                    raise ValueError(record + ": empty review body")
+                reviewed = revision(meta.get("reviewed_revision", ""))
+                if subprocess.call(["git", "merge-base", "--is-ancestor", reviewed, head],
+                                   cwd=str(repo), stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL) != 0:
+                    raise ValueError(record + ": reviewed revision not an ancestor of head")
+                after = paths("diff", "--no-renames", "--name-only", "-z", reviewed, head)
+                if after - reviews:
+                    raise ValueError(record + ": reviewed content changed after approval")
+        print("gsd evidence: committed review records present and revision-bound; semantic/independent review still required")
+        return 0
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        print("gsd evidence: {}".format(exc), file=sys.stderr)
+        return 1
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="gda.py")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -678,8 +755,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         if name == "check":
             cmd.add_argument("--latest", action="store_true", help="also fail when behind this clone")
     gsd = sub.add_parser("gsd", help="configure native GSD project skill registrations")
-    gsd.add_argument("action", choices=("configure", "check"))
+    gsd.add_argument("action", choices=("configure", "check", "evidence"))
     gsd.add_argument("repo", nargs="?", default=".")
+    gsd.add_argument("--base", help="full target commit SHA for evidence check")
+    gsd.add_argument("--head", help="full PR head SHA for evidence check")
+    gsd.add_argument("--policy", help="full approved GeniusDevAgent policy SHA")
     sub.add_parser("check", help="validate this repo")
     inst = sub.add_parser("install", help="copy skills into your home")
     inst.add_argument("--gsm", action="store_true", help="include the GSM skills")
@@ -692,6 +772,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         if repo == Path.home().resolve():
             print("refusing to configure the home folder", file=sys.stderr)
             return 1
+        if args.action == "evidence":
+            if not all((args.base, args.head, args.policy)):
+                parser.error("gsd evidence requires --base, --head and --policy")
+            return gsd_evidence(repo, args.base, args.head, args.policy)
         return gsd_configure(repo, args.action == "check")
     if args.command == "check":
         errors = check(ROOT)

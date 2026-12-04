@@ -78,6 +78,24 @@ Apply the approved sibling [architecture-memory](../architecture-memory/SKILL.md
 - For gsd-code-reviewer, write REVIEW.md in its native format, adding reviewer provenance where supported. For other stages use the established stage record. Record model, effort, CLI version, policy revision/hashes, input digest, invocation result, inspected scope, verification limits, dispositions and gate verdict. Never mark unrun tests as passed.
 - On failure write the native blocked/incomplete result (for code review, status: blocked and reviewer: codex/<model> in REVIEW.md). State that finding counts are unavailable, or use zero only if required by the native schema and explicitly label it as no review performed. Start the reply with CODEX_REVIEW_BLOCKED: <sanitized reason>. Do not self-review as fallback.
 
+
+## Committed PR review evidence (including quick tasks)
+
+Before requesting merge review, run the required architecture-memory, architecture, consistency and independent Codex gates on the actual final candidate using trusted base policy. If required runtime integrations are unavailable, stop and record blocked; never fabricate invocation or approval. A PLAN/SUMMARY, green build or author self-review cannot replace independent evidence.
+
+Keep the native GSD review output in the existing `.planning/quick/<task>/` or `.planning/phases/<phase>/` directory alongside PLAN and SUMMARY. Preserve native REVIEW.md fields and append the following frontmatter fields for the PR gate:
+
+- `gate_verdict: APPROVED` only after the required independent reviewer approves the final candidate and all applicable gates pass.
+- `reviewed_revision`: full committed candidate SHA, including plans, summaries, architecture decisions, tests and submodule pins.
+- `reviewed_base`: full target SHA supplied to the review; re-evaluate after target changes.
+- `policy_revision`: full approved GeniusDevAgent SHA.
+- `reasoning_effort`: actual Codex effort, never an inferred default.
+- `architecture_memory`, `architecture_review`, `consistency_review`, `invocation_evidence`: references to actual evidence within the native review body or committed supporting planning records. Include consulted decision IDs, loaded paths and hashes, commands, CLI version, exit status, sanitized independent outputs, findings, disposition and limitations. Record explicit justified non-applicability only when permitted by governing policy.
+
+Commit supporting planning evidence, plan and summary before the final independent review. Preserve the final review output in REVIEW.md (or the native phase-prefixed REVIEW.md), then commit only the final review record(s). The review record cannot contain its own commit hash; bind it to the reviewed parent/ancestor and reject changes to any other reviewed input after that revision. Do not put credentials or private transcripts in evidence. Re-review after material changes; do not rewrite an approval to make stale evidence appear current.
+
+Use the installed approved `gda.py gsd evidence` check before submitting a PR. It verifies committed record presence, basic provenance and revision freshness, not truth, independence or completeness of claimed coverage. A trusted CI check and independent GitHub reviewer must inspect the records and diff; an implementation branch must not control its own gate. No silent bypass for quick/fast mode.
+
 ## Failure and explicit one-run exception
 
 The main session offers fix and retry, stop, or an explicitly authorized one-run default-model review only when governing policy permits that exception. Unattended runs stop. A bypass never waives architecture, consistency, verification or independent human approval requirements; if independent model review is mandatory with no exception, omit the bypass option.

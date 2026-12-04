@@ -175,3 +175,18 @@ python3 -m unittest discover -s tests -v
 ```
 
 `check` validates the frontmatter of every skill and agent and that each rule section exists. Never hand-edit installed files under your home folder; change the source and run `python3 gda.py update`.
+
+## Required GSD PR evidence check
+
+After adopting the approved policy and generating native GSD planning and review records, run:
+
+```sh
+python3 /trusted/GeniusDevAgent/gda.py gsd check /path/to/project
+python3 /trusted/GeniusDevAgent/gda.py gsd evidence /path/to/project --base BASE_SHA --head HEAD_SHA --policy APPROVED_GDA_SHA
+```
+
+Use full commit SHAs and a checkout with the required Git history. The evidence check expects changed native REVIEW records under the existing quick/phase directory and committed PLAN/SUMMARY files. It verifies basic review provenance and revision freshness (only the final review records may change after the reviewed revision). See the [Codex review skill](skills/codex-review/SKILL.md) for frontmatter and evidence requirements. It does not verify that a claimed invocation really happened, that every change is covered, or that the author is independent; those remain separate gates.
+
+For each opted-in GSD project, add a lightweight required PR check using the trusted, owner-approved GeniusDevAgent revision, not a script supplied by the candidate. Obtain target/head SHA from GitHub event metadata, fetch both histories without running candidate code, run the check with the approved policy SHA, and require its status in branch protection. Use a least-privilege read-only credential if the private central repository must be fetched. Do not expose credentials to candidate code or execute candidate scripts from a privileged workflow. Run the check before expensive builds where the project workflow permits. Policy/config-only, planning-only or documentation-only exceptions require an explicit trusted owner-approved workflow; never infer an exception from candidate labels or filenames. Do not enable a mandatory check until the consuming project's native GSD artifact conventions and real invocation have been tested. The installer distributes skills; it cannot activate GitHub rulesets.
+
+A GitHub Codex reviewer may independently inspect the committed planning artifacts, actual diff and trusted architecture baseline, challenge the findings and flag missing/stale/false evidence. Its review is supplemental, not a substitute for the deterministic required check or a verified independent approval. Verify the app is enabled for the repository and its actual trigger/identity before relying on it.

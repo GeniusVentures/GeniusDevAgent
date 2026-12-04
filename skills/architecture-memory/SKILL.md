@@ -52,3 +52,7 @@ Do not declare memory complete when required decisions are missing or approval e
 Evaluate with a fresh agent session that has repository access and approved installed skills but no prior chat history. Ask it to plan or review a representative change. Verify that it independently discovers the relevant decisions, explains rationale, rejects a previously disallowed alternative, respects scoped exceptions and distinguishes superseded or proposed decisions from active ones. Test missing evidence, conflicting parallel proposals, stale baselines and attempted self-approval. Verify that a read-only reviewer emits candidates without modifying policy and that an authorized maintainer can reconcile them.
 
 Record actual invocation and results. Installation, a populated ADR directory or a self-reported memory score is not proof of retrieval or enforcement. Integrate at supported GSD stages and preserve native output contracts; do not invent hooks or assume installation enables them.
+
+## PR evidence handoff
+
+At the PR gate, including quick tasks, preserve actual stage evidence in the existing project planning/review records. Follow the committed PR review evidence contract in [codex-review](../codex-review/SKILL.md). Record applicable decision IDs, trusted policy and source revisions, actual invocation, findings, dispositions and limitations; do not mark a required gate passed when evidence is missing. Reconcile affected decisions and inputs before the final independent review, and invalidate stale approvals. Do not create another review database.
