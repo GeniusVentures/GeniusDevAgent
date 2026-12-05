@@ -14,7 +14,7 @@ class GsdConfigTests(unittest.TestCase):
             path.parent.mkdir()
             path.write_text(json.dumps({"parallelization": True,
                 "agent_skills": {"gsd-planner": ["custom", ".claude/skills/architecture-review"]},
-                "workflow": {"code_review_command": "old", "tdd_mode": True},
+                "workflow": {"code_review_command": "old", "code_review_depth": "thorough", "tdd_mode": True},
                 "review": {"models": {"codex": "custom-model"}}}))
             self.assertEqual(gda.gsd_configure(repo, True), 1)
             self.assertEqual(gda.gsd_configure(repo), 0)
@@ -22,6 +22,7 @@ class GsdConfigTests(unittest.TestCase):
             self.assertTrue(result["parallelization"])
             self.assertTrue(result["workflow"]["tdd_mode"])
             self.assertNotIn("code_review_command", result["workflow"])
+            self.assertEqual(result["workflow"]["code_review_depth"], "deep")
             self.assertEqual(result["review"]["models"]["codex"], "custom-model")
             self.assertIn("custom", result["agent_skills"]["gsd-planner"])
             for agent, names in gda.GSD_SKILLS.items():

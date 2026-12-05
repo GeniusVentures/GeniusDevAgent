@@ -648,6 +648,9 @@ def gsd_configure(repo: Path, check_only: bool = False) -> int:
         review["default_reviewers"] = ["codex"]
         for key in ("research", "plan_check", "verifier", "code_review"):
             workflow[key] = True
+        # GSD accepts quick|standard|deep; force deep to also replace invalid
+        # legacy values like "thorough" that silently fall back to standard.
+        workflow["code_review_depth"] = "deep"
         # Avoid a second external review route competing with the skill.
         workflow.pop("code_review_command", None)
         if config == json.loads(original):
