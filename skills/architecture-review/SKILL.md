@@ -75,6 +75,12 @@ For any GSD document, plan-set, execution or phase-completion review, also read 
 - Avoid unrelated refactors, arbitrary line-count limits, and cosmetic churn. Identify inherited debt separately; block only if it compromises the phase's correctness, architecture, or required guarantees. Propose a follow-up for unrelated debt.
 - Do not run CI as a probe. Use static inspection first and focused local checks only as needed. Never blindly rerun failed CI; verify the fix is in the exact ref to be built. Do not trigger remote builds during pre-execution review without approval.
 
+### Human-verify scope (automation first)
+- A human-verify checkpoint is reserved for what genuinely cannot be automated: authorizing restricted or production-affecting operations, providing access or credentials unavailable to automation, physical intervention, and final business acceptance of outcomes.
+- Any repeatable, deterministic verification — regression suites, deployment postures, evidence collection, scripted procedures, end-to-end flows — must be executed by automation. A plan or task that assigns routine execution, manual test scripts, or evidence gathering to a human is a defect: automation performs the operation and gathers the evidence; the human authorizes the operation and accepts the outcome.
+- Where evidence requires owner-only access, scope the human role to granting that access or authorizing the operation — never to performing the collection or the tests. Name the specific unavailable access or credential for any remaining manual item; do not delegate an entire procedure because one step needs it.
+- Reviewers at every stage — planning, plan-checking, execution, verification, audit — must challenge manual procedures that a tool, test, or generated client could perform. Missing test infrastructure is a defect to fix, not a reason to transfer engineering work to the owner.
+
 ## Findings and decision
 
 Return a concise, prioritized report. For each material finding include severity, plan/task or diff location, source evidence, why it matters, smallest viable correction, and verification needed. Classify as:
