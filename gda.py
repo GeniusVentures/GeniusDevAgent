@@ -692,6 +692,23 @@ def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
             return "/".join(parts[:3])
         return None
 
+    def is_final_review(path):
+        parts = path.split("/")
+        if len(parts) != 4 or task(path) is None:
+            return False
+        _, kind, directory, name = parts
+        if name == "REVIEW.md":
+            return True
+        # Match the task's native ID, not supporting *-REVIEW.md records.
+        if kind == "quick":
+            quick_id = re.match(r"([0-9]{6}-[0-9a-z]{3}|[0-9]+)(?:-|$)", directory)
+            return bool(quick_id and name == quick_id[1] + "-REVIEW.md")
+        phase_id = re.match(r"([0-9]+(?:\.[0-9]+)?)(?:-|$)", directory)
+        if phase_id is None:
+            return False
+        major, dot, minor = phase_id[1].partition(".")
+        return name in (phase_id[1] + "-REVIEW.md", major.zfill(2) + dot + minor + "-REVIEW.md")
+
     try:
         base, head = revision(base), revision(head)
         if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", policy):
@@ -700,8 +717,7 @@ def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
         if not changed:
             raise ValueError("empty PR diff")
         dirs = {task(p) for p in changed if task(p)}
-        reviews = {p for p in changed if task(p) and
-                   (p.endswith("-REVIEW.md") or p.endswith("/REVIEW.md"))}
+        reviews = {p for p in changed if is_final_review(p)}
         if not dirs or not reviews:
             raise ValueError("no committed GSD task review evidence in PR")
         for directory in sorted(dirs):
