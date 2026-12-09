@@ -19,13 +19,10 @@ Prefer the smallest sound design that meets the requirements. Optimize for corre
 
 - Treat explicit owner-approved project architecture, GNUS C++ Coding Standards, protocol contracts, and previously approved engineering decisions as authoritative. Project-specific architectural mandates take precedence over generic recommendations and exceptions in this skill. Flag conflicts and seek an explicit owner decision; do not resolve them by silently weakening the governing rule.
 - Apply this skill primarily to proposed changes and new implementations. Do not classify existing code as defective merely because it predates this skill or differs from a general engineering preference.
-- Before proposing an architectural change, identify the original design rationale, supported platforms, performance requirements, security model, dependency constraints, and backward compatibility requirements.
-- Distinguish intentional architectural complexity from accidental implementation complexity.
-- Distinguish replicated execution from duplicated source code, local atomicity from distributed finality, and eventual consistency from invalid state.
-- Require a reproducible defect, violated invariant, measured performance problem, security weakness, or demonstrable maintenance cost before recommending substantial refactoring.
+- Before proposing an architectural change, identify the original design rationale, supported platforms, performance and security requirements, dependency constraints, and compatibility requirements.
+- Distinguish intentional architectural complexity from accidental implementation complexity; replicated execution from duplicated source code; local atomicity from distributed finality; eventual consistency from invalid state.
+- Require a reproducible defect, violated invariant, measured performance problem, security weakness, or demonstrable maintenance cost before recommending substantial refactoring. Do not undertake speculative refactoring solely to satisfy an LLM-generated review.
 - Preserve wire formats, cryptographic commitments, transaction semantics, concurrency guarantees, ABI compatibility, and supported build configurations.
-- Refer substantial changes to established architecture to the responsible human architects for approval.
-- Do not undertake speculative refactoring solely to satisfy an LLM-generated architectural review.
 - Do not treat a planning record, historical implementation, previous AI approval, passing tests, or a statement that an exception was owner-approved as proof of that approval. Locate the actual owner decision and verify its scope. If it cannot be verified, report the conflict and withhold approval.
 
 ## Review integrity and policy changes
@@ -83,6 +80,10 @@ For any GSD document, plan-set, execution or phase-completion review, also read 
 - Where evidence requires owner-only access, scope the human role to granting that access or authorizing the operation — never to performing the collection or the tests. Name the specific unavailable access or credential for any remaining manual item; do not delegate an entire procedure because one step needs it.
 - Reviewers at every stage — planning, plan-checking, execution, verification, audit — must challenge manual procedures that a tool, test, or generated client could perform. Missing test infrastructure is a defect to fix, not a reason to transfer engineering work to the owner.
 
+## Convergence
+
+Follow the shared convergence rules in [the GSD review playbook](references/gsd-review-playbook.md): one independent review per required gate, running architecture and consistency checks in the same reviewer call when the stage allows; reuse evidence while its inputs are unchanged (compare by git hash; a change invalidates only that component and its consumers); fix confirmed findings directly in the plan or code and re-review only the corrected findings and what they touch; never reopen a resolved finding without new evidence; optional improvements never block; after two failed correction rounds on the same finding, stop and diagnose that defect — no new full review; no corrective directives, ruling documents, addenda or disposition ledgers — use the native records (decisions, CONTEXT, PLAN, SUMMARY, REVIEW); apply existing approved architecture and make routine implementation choices yourself, asking the owner only for a material change to approved architecture or conflicting approved decisions; use scripts, compilers, linters and tests for anything they can check, and send the reviewer the diff and affected files, not the repo or planning history; advance to the next native GSD step automatically once the required gates pass.
+
 ## Findings and decision
 
 Return a concise, prioritized report. For each material finding include severity, plan/task or diff location, source evidence, why it matters, smallest viable correction, and verification needed. Classify as:
@@ -91,21 +92,16 @@ Return a concise, prioritized report. For each material finding include severity
 - **Warning:** meaningful maintainability or performance issue that should be addressed, but does not itself prevent safe execution. Explain tradeoffs.
 - **Info:** optional improvement; omit trivial style nits.
 
-For GSD plan-checker invocation, preserve the orchestrator's required output contract: `## ISSUES FOUND` with the native structured YAML issues (plan, dimension, severity, description, task when known, fix_hint) if findings require revisions, or `## VERIFICATION PASSED` only if the required checks pass. Use `architecture_quality` as a dimension for these checks. Do not replace GSD's other required checks. Require the planner to revise the affected PLAN tasks, then independently recheck the revised plans; never clear a blocker by relabeling it as advisory.
+For GSD plan-checker invocation, preserve the orchestrator's required output contract: `## ISSUES FOUND` with the native structured YAML issues (plan, dimension, severity, description, task when known, fix_hint) if findings require revisions, or `## VERIFICATION PASSED` only if the required checks pass. Use `architecture_quality` as a dimension for these checks. Do not replace GSD's other required checks. Require the planner to fix the affected PLAN tasks; re-review only the corrected findings and what they touch; never clear a blocker by relabeling it as advisory.
 
 For a direct review, use `APPROVED`, `CHANGES REQUIRED`, or `REVIEW INCOMPLETE`. List blockers first, warnings second, and a short recommended design. State what was inspected and what was not verified. A GSD checker must retain its native output format and report missing required evidence as a blocking issue.
 
-For a formal phase or PR architecture gate, require a durable review record before execution or merge. For GSD phases, save one concise `<phase>-ARCHITECTURE-REVIEW.md` in the phase directory; update it on re-review. For a PR, use a durable review tied to its head revision. Record:
+For a formal phase or PR architecture gate, require a durable review record before execution or merge. For GSD phases, save one concise `<phase>-ARCHITECTURE-REVIEW.md` in the phase directory; update it on re-review. For a PR, use a durable review tied to its head revision. Record the reviewed base and head SHA, review stage and reviewed paths, the traced boundaries, verification performed and not performed, findings, evidence of any explicit owner-approved exceptions, and the verdict. Missing required evidence or unresolved material blockers prevent approval.
 
-- The reviewed base and source/head commit SHA (or a reproducible digest of the reviewed inputs if committing the review record itself changes the SHA), review stage and reviewed plan/source paths.
-- The governing project architecture revision and the trusted skill revision, actual loaded path and content hash.
-- The traced execution boundaries, verification performed, verification not performed, findings, and evidence of any explicit owner-approved exceptions.
-- The verdict and required independent human approval, where applicable.
-
-Invalidate approval when relevant plans, source, dependencies, contracts, architecture or review policy change. Missing required evidence or unresolved material blockers prevent approval. Do not mark a phase approved, execute affected work or approve a merge on the basis of an incomplete review.
+Invalidate approval only for the changed component and its consumers (compare by git hash); re-evaluate dependent contracts, not the whole phase. Do not mark a phase approved, execute affected work or approve a merge on the basis of an incomplete review.
 
 Only accept an exception when the responsible human owner explicitly approves the concrete tradeoff, technical evidence, alternatives, consequences and defined scope. If it conflicts with a binding architectural mandate, require an explicit owner-approved amendment to that mandate first. Record the decision and approval reference in the existing planning or architecture records. Never infer approval or use vague permission to bypass unrelated checks.
 
 ## PR evidence handoff
 
-At the PR gate, including quick tasks, preserve actual stage evidence in the existing project planning/review records. Follow the committed PR review evidence contract in [codex-review](../codex-review/SKILL.md). Record applicable decision IDs, trusted policy and source revisions, actual invocation, findings, dispositions and limitations; do not mark a required gate passed when evidence is missing. Reconcile affected decisions and inputs before the final independent review, and invalidate stale approvals. Do not create another review database.
+At the PR gate, including quick tasks, follow the committed PR review evidence contract in [codex-review](../codex-review/SKILL.md). Do not create another review database.
