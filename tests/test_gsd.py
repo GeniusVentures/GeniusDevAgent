@@ -98,7 +98,9 @@ class GsdConfigTests(unittest.TestCase):
         self.assertEqual(gda.gsd_configure(self.repo / "other" / ".."), 0)
 
     def test_invalid_config_unchanged(self):
-        for bad in ('{', '{"agent_skills": []}', '{"workflow": false}', '{"review": {}, "review": {}}'):
+        for bad in ('{', '{"agent_skills": []}', '{"workflow": false}', '{"review": {}, "review": {}}',
+                    '{"agent_skills": {"gsd-executor": "custom"}}'):
             path = self.write(bad)
             self.assertEqual(gda.gsd_configure(self.repo), 1)
+            self.assertEqual(gda.gsd_configure(self.repo, False, True), 1)
             self.assertEqual(path.read_text(), bad)

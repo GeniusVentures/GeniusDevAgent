@@ -128,6 +128,23 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("reviewer must be", err)
 
+    def test_padded_implementer_engine_still_counts_as_self_review(self):
+        base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md")
+        self.write_record("REVIEW.md", reviewed, base, reviewer="codex/x", implementer="codex /y")
+        head = self.commit("review")
+        code, err = self.evidence(base, head)
+        self.assertEqual(code, 1)
+        self.assertIn("equals implementer engine", err)
+
+    def test_malformed_base_default_reviewers_fails_closed(self):
+        # A dict (or null/string) at the base revision must authorize nothing, not its keys.
+        base, reviewed = self.make_repo("quick/test", {"gemini": False}, "ARCHITECTURE-REVIEW.md")
+        self.write_record("REVIEW.md", reviewed, base, reviewer="gemini/x")
+        head = self.commit("review")
+        code, err = self.evidence(base, head)
+        self.assertEqual(code, 1)
+        self.assertIn("not in base review.default_reviewers", err)
+
     def test_supporting_doc_edited_after_approval_fails(self):
         base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md")
         self.write_record("REVIEW.md", reviewed, base)
