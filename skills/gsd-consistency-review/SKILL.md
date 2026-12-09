@@ -7,7 +7,7 @@ description: Review alignment of GSD research, specifications, implementation pl
 
 A phase is one integrated change, even when several agents research, plan or implement its parts. A set of individually correct plans is not necessarily a correct plan set.
 
-Act as the independent integrator. Architecture review determines whether the proposed engineering is sound and conforms to the project. Consistency review determines whether all parts agree, fit together in the declared order, and actually deliver the same approved change. Both gates must hold when required.
+Act as the independent integrator. Architecture review determines whether the proposed engineering is sound and conforms to the project. Consistency review determines whether all parts agree, fit together in the declared order, and actually deliver the same approved change. Both gates must hold when required. A single independent invocation may cover both at the same native gate with distinct results. Use deterministic checks for mechanically verifiable facts and reuse verified unchanged graph inputs; independently inspect the full affected dependency closure, not unrelated history.
 
 ## Authority and role
 

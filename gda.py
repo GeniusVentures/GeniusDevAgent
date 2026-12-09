@@ -609,7 +609,8 @@ GSD_SKILLS = {
 }
 
 
-def gsd_configure(repo: Path, check_only: bool = False) -> int:
+def gsd_configure(repo: Path, check_only: bool = False,
+                  review_depth: Optional[str] = None) -> int:
     path = repo / ".planning" / "config.json"
     try:
         if not path.is_file() or not path.resolve().is_relative_to(repo.resolve()):
@@ -644,15 +645,25 @@ def gsd_configure(repo: Path, check_only: bool = False) -> int:
         models = review.setdefault("models", {})
         if not isinstance(models, dict):
             raise ValueError("review.models must be an object")
-        models.setdefault("codex", "gpt-6.2-astra")
-        review["default_reviewers"] = ["codex"]
-        for key in ("research", "plan_check", "verifier", "code_review"):
-            workflow[key] = True
-        # GSD accepts quick|standard|deep; force deep to also replace invalid
-        # legacy values like "thorough" that silently fall back to standard.
-        workflow["code_review_depth"] = "deep"
-        # Avoid a second external review route competing with the skill.
-        workflow.pop("code_review_command", None)
+        if models.get("codex") is None:
+            models["codex"] = "gpt-6.2-astra"
+        # Native peer review runs all detected reviewers when unset/null.
+        if review.get("default_reviewers") is None:
+            review["default_reviewers"] = ["codex"]
+        workflow.setdefault("research", True)
+        for key in ("plan_check", "verifier", "code_review"):
+            if workflow.setdefault(key, True) is not True:
+                raise ValueError("workflow." + key + " is disabled or invalid; resolve required gate routing explicitly")
+        # Native GSD depth is independent of Codex reasoning effort.
+        depths = ("quick", "standard", "deep")
+        if review_depth is not None:
+            if review_depth not in depths:
+                raise ValueError("invalid review depth: " + str(review_depth))
+            workflow["code_review_depth"] = review_depth
+        elif workflow.get("code_review_depth") in (None, "thorough"):
+            workflow["code_review_depth"] = "standard"
+        elif workflow["code_review_depth"] not in depths:
+            raise ValueError("invalid workflow.code_review_depth; choose an explicit review depth")
         if config == json.loads(original):
             print("gsd: configuration already current")
             return 0
@@ -776,6 +787,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     gsd = sub.add_parser("gsd", help="configure native GSD project skill registrations")
     gsd.add_argument("action", choices=("configure", "check", "evidence"))
     gsd.add_argument("repo", nargs="?", default=".")
+    gsd.add_argument("--review-depth", choices=("quick", "standard", "deep"),
+                     help="explicitly set native GSD review depth (configure only)")
     gsd.add_argument("--base", help="full target commit SHA for evidence check")
     gsd.add_argument("--head", help="full PR head SHA for evidence check")
     gsd.add_argument("--policy", help="full approved GeniusDevAgent policy SHA")
@@ -787,6 +800,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("update", help="git pull, then install")
     args = parser.parse_args(argv)
     if args.command == "gsd":
+        if args.review_depth is not None and args.action != "configure":
+            parser.error("--review-depth requires gsd configure")
         repo = Path(args.repo).resolve()
         if repo == Path.home().resolve():
             print("refusing to configure the home folder", file=sys.stderr)
@@ -795,7 +810,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             if not all((args.base, args.head, args.policy)):
                 parser.error("gsd evidence requires --base, --head and --policy")
             return gsd_evidence(repo, args.base, args.head, args.policy)
-        return gsd_configure(repo, args.action == "check")
+        return gsd_configure(repo, args.action == "check", args.review_depth)
     if args.command == "check":
         errors = check(ROOT)
         for error in errors:

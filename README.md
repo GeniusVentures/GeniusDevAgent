@@ -149,7 +149,15 @@ python3 /path/to/GeniusDevAgent/gda.py gsd configure .
 python3 /path/to/GeniusDevAgent/gda.py gsd check .
 ```
 
-This merges the native .planning/config.json agent_skills registrations for planner, plan checker, executor, verifier and code reviewer, using global: skill references. It enables research, plan checking, verification and code review, sets workflow.code_review_depth to deep (replacing invalid legacy values such as thorough, which GSD treats as standard), selects Codex as the default reviewer, preserves an existing Codex model selection, and removes the competing legacy workflow.code_review_command. Other project settings and unrelated skill registrations are preserved. Review the resulting diff before committing. Existing project-local aliases for these shared skills are replaced, not deleted from disk; check for shadowing copies. Run configure again after GSD configuration changes. The command requires an existing GSD project and does not install GSD or modify its workflows. Check verifies configuration only, not actual invocation. Discuss/research workers and wave barriers require runtime-specific integration; verify locally before relying on those gates.
+This merges the native .planning/config.json agent_skills registrations for planner, plan checker, executor, verifier and code reviewer, using global: skill references. It defaults missing research and required gate switches to true; a disabled or invalid required gate switch reports a conflict without rewriting the project. Native code-review depth defaults to standard (including the obsolete thorough value), and valid explicit quick/standard/deep choices survive. Missing/null peer-review selection defaults to Codex alone rather than native GSD's all-detected-reviewers behavior. Existing explicit reviewer/model selections, research and auto-advance preferences, external ship review commands and unrelated settings are preserved. Configuration does not approve alternative routing or waive independent review evidence. An external ship command is a separate check, not a substitute for required review; do not invoke redundant optional reviews. Review the resulting diff before committing. Existing project-local aliases for these shared skills are replaced, not deleted from disk; check for shadowing copies. Run configure again after GSD configuration changes. The command requires an existing GSD project and does not install GSD or modify its workflows. Check verifies configuration only, not actual invocation. Discuss/research workers and wave barriers require runtime-specific integration; verify locally before relying on those gates.
+
+To migrate a project that was previously forced to deep, explicitly choose its desired depth (do not infer whether deep was owner-selected):
+
+```sh
+python3 /path/to/GeniusDevAgent/gda.py gsd configure . --review-depth standard
+```
+
+For an authorized discuss/plan/execute chain use the installed GSD's native `--auto` or `--chain` option, or its supported `workflow.auto_advance` preference. Do not enable unattended execution or alter confirmation/safety gates for a project without its authorization. Verify the installed runtime before relying on automatic transitions. Code-review depth controls inspection scope; Codex reasoning effort is separate (routine low, higher for concrete risks).
 
 ## GSD review roles
 

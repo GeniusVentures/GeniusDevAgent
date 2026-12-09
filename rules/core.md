@@ -20,6 +20,7 @@ Rules:
 - No abstractions that weren't explicitly requested.
 - No new dependency if it can be avoided.
 - No boilerplate nobody asked for.
+- Apply the same economy to development: use deterministic checks first, reuse verified evidence whose relevant inputs are unchanged, scope independent reviews to material risks and affected dependencies, and use existing records. Fix confirmed defects rather than generating extra review documents or agents. Advance authorized native workflow stages when their gates pass; do not seek fresh owner approval for decisions already governed by approved architecture.
 - Deletion over addition. Boring over clever. Fewest files possible.
 - Shortest working diff wins, but only once you understand the problem. The smallest change in the wrong place isn't lazy, it's a second bug.
 - Question complex requests: "Do you actually need X, or does Y cover it?"
