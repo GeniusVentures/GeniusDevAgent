@@ -4,19 +4,6 @@ Purpose: preserve the lessons from repeated human and independent AI reviews of 
 
 These are reusable engineering checks, not a product architecture. Do not copy a particular project's language, database, state machine, payment provider, deployment model, phase numbers or dependencies into another project. Apply the checks that match the actual requirements and risk. A small change does not need a large review ceremony.
 
-## Contents
-
-1. Authority, evidence and independence
-2. Review gates throughout GSD
-3. Cross-document consistency
-4. Implementation-plan and dependency checks
-5. Domain ownership and distributed correctness
-6. Verification and regression preservation
-7. Correction loops and owner decisions
-8. Findings, readiness and durable evidence
-9. Automation and adoption
-10. Regression examples for future checkers
-
 ## 1. Authority, evidence and independence
 
 - Resolve the repository, target ref, base/head commits, phase, workstream and current task. Inspect the exact revision being reviewed, including relevant submodule revisions and generated contract inputs. Do not mix evidence from different branches or superseded phases.
@@ -140,15 +127,21 @@ The test substrate is a prerequisite, not an afterthought. Verify the verifier.
 - Use explicit manual scenarios when automation cannot prove hardware, deployment, accessibility, outage or visual behavior. Record the actual platform, setup, expected result, observed result and evidence. Required manual rows must be completed or the phase remains blocked/incomplete; do not silently convert them to optional follow-ups.
 - Record commands, revision, relevant configuration, exit status, test counts/names, failures and what was not run. Distinguish structural checks from executed tests. No blind CI reruns: find the cause and verify the fix is in the exact ref before rerunning. Do not use costly remote CI as an exploratory probe.
 
-## 7. Correction loops and owner decisions
+## 7. Convergence rules
 
-- A GSD iteration cap is a workflow limit, not an authorization to proceed with a known blocker. After the cap, report the remaining findings and take the supported targeted correction path or stop affected work. Never force execution by changing severity, removing an assertion or suppressing required evidence.
-- Correct the smallest affected document and plan set. Preserve approved decisions and unaffected scope. Recheck corrections independently and inspect the consequences for neighboring tasks and invariants, not just the original issues.
-- Separate mechanical fixes from architectural decisions. Automatically fix clear mechanical defects when the workflow grants edit authority; reviewers otherwise return findings for the planner to fix. Require explicit owner approval for substantial changes to established architecture or phase scope.
-- Batch genuine unresolved owner choices. Explain concrete consequences, existing alternatives and a recommended option in plain language. Do not ask the owner to choose between two artificial options when the architecture requires a third. Do not reopen settled questions without new evidence.
-- Record the owner decision with date, source and scope in the current context/decision table. Append historical discussion. Propagate the ruling through research, specification, plans and validation. A checked box or AI recommendation does not establish authority on its own.
-- Avoid endless review churn. Once required gates pass, proceed; defer unrelated debt and optional improvements to their proper phase. Do not chase a theoretical score of 10 at the cost of expanding the phase.
-- If a configured independent reviewer cannot run, record blocked status and follow the approved recovery procedure. A one-run authorized model-routing bypass, if policy permits one, is not a waiver of architectural correctness, required evidence or independent human approval. Unattended runs must not silently fall back.
+These rules govern every review gate and correction loop.
+
+1. One independent review per required gate. Run architecture and consistency checks in the same reviewer call when the stage allows.
+2. Reuse evidence while its inputs (files, requirements, decisions, policy) are unchanged; compare by git hash. A change invalidates evidence only for that component and its consumers.
+3. Fix confirmed findings directly in the plan or code. Re-review only the corrected findings and what they touch. Never reopen a resolved finding without new evidence.
+4. Optional improvements never block.
+5. After two failed correction rounds on the same finding, stop and diagnose that defect. No new full review.
+6. No corrective directives, ruling documents, addenda or disposition ledgers. Use the native records: decisions, CONTEXT, PLAN, SUMMARY, REVIEW.
+7. Decision authority: apply existing approved architecture; make routine implementation choices yourself; respect rejected approaches; ask the owner only for a material change to approved architecture or conflicting approved decisions.
+8. Use scripts, compilers, linters and tests for anything they can check. Send the reviewer the diff and affected files, not the repo or planning history.
+9. When the required gates pass, advance to the next native GSD step automatically.
+
+A GSD iteration cap is a workflow limit, not an authorization to proceed with a known blocker; after the cap, take the targeted correction path or stop affected work — never force execution by changing severity, removing an assertion or suppressing evidence. Automatically fix clear mechanical defects when the workflow grants edit authority; return architectural decisions to the planner. Batch genuine unresolved owner choices with concrete consequences, real alternatives and a recommended option in plain language; do not reopen settled questions without new evidence. Record an owner decision with date, source and scope in the current context/decision record and propagate it through research, specification, plans and validation; a checked box or AI recommendation does not establish authority on its own. If a configured independent reviewer cannot run, follow the recovery procedure in codex-review: next engine in review.default_reviewers, then blocked merge gate only — never a silent fallback or self-review.
 
 ## 8. Findings, readiness and durable evidence
 
@@ -171,7 +164,7 @@ Maintain a durable review record at the established phase path or PR review surf
 - Traceability/coverage result, dependency graph result, prioritized findings, corrections and explicit owner decisions.
 - Verification performed and not performed; required manual evidence, deferred scope, residual risks, and the verdict for this specific gate.
 
-Re-review relevant changes to source, plans, requirements, dependencies, build/test gates or review policy. An earlier approval is not a blanket authorization for a later revision. Never claim a phase, PR or release is complete merely because its planning artifacts are approved.
+Re-review only the changed component and its consumers (source, plans, requirements, dependencies, build/test gates or review policy; compare by git hash). An earlier approval is not a blanket authorization for a later revision. Never claim a phase, PR or release is complete merely because its planning artifacts are approved.
 
 ## 9. Automation and adoption
 

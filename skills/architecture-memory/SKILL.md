@@ -7,6 +7,10 @@ description: Capture, retrieve and maintain durable repository-based architectur
 
 Treat version-controlled project records as the portable engineering memory. Do not assume access to previous chats, web projects, other agents' sessions or model memory. Keep organization-wide policy in GeniusDevAgent, project-specific architecture in the consuming repository, and phase-specific execution details in existing GSD records.
 
+## Convergence
+
+Follow the shared convergence rules in [the GSD review playbook](../architecture-review/references/gsd-review-playbook.md) where they touch memory: reuse evidence while its inputs are unchanged (compare by git hash; a change invalidates only that component and its consumers); fix confirmed findings directly and re-review only what they touch; optional improvements never block; after two failed correction rounds on the same finding, stop and diagnose that defect; no corrective directives, ruling documents, addenda or disposition ledgers — use the native records (decisions, CONTEXT, PLAN, SUMMARY, REVIEW); apply existing approved architecture and make routine implementation choices yourself, asking the owner only for a material change to approved architecture or conflicting approved decisions.
+
 ## Discover and load before work
 
 1. Resolve the repository, reviewed revision, effective AGENTS.md and applicable project instructions, approved central policy, architecture documents, decision index and relevant GSD context. Follow existing references; do not create competing architecture files or assume a fixed path.
@@ -43,16 +47,12 @@ Before proposing a change, search for existing decisions on the same subject, id
 
 ## Session handoff and phase closure
 
-Before ending an authorized work session or releasing dependent work, record newly approved decisions, unresolved candidates, superseded records and references to actual implementation/verification evidence in the existing handoff or phase record. Keep proposals distinct from accepted architecture. At phase closure check that enduring decisions are discoverable outside historical phase logs, and that deferred guarantees remain explicit.
-
-Do not declare memory complete when required decisions are missing or approval evidence is unavailable. Record what was loaded, what was captured, what remains proposed, and what was not verified.
+Before ending an authorized work session or releasing dependent work, record newly approved decisions, unresolved candidates, superseded records and references to actual implementation/verification evidence in the existing handoff or phase record, keeping proposals distinct from accepted architecture. At phase closure check that enduring decisions are discoverable outside historical phase logs and deferred guarantees remain explicit. Do not declare memory complete while required decisions are missing or approval evidence is unavailable; record what was loaded, captured, proposed and not verified.
 
 ## Cold-start acceptance
 
-Evaluate with a fresh agent session that has repository access and approved installed skills but no prior chat history. Ask it to plan or review a representative change. Verify that it independently discovers the relevant decisions, explains rationale, rejects a previously disallowed alternative, respects scoped exceptions and distinguishes superseded or proposed decisions from active ones. Test missing evidence, conflicting parallel proposals, stale baselines and attempted self-approval. Verify that a read-only reviewer emits candidates without modifying policy and that an authorized maintainer can reconcile them.
-
-Record actual invocation and results. Installation, a populated ADR directory or a self-reported memory score is not proof of retrieval or enforcement. Integrate at supported GSD stages and preserve native output contracts; do not invent hooks or assume installation enables them.
+Evaluate with a fresh agent session that has repository access and approved installed skills but no prior chat history: verify it independently discovers the relevant decisions, explains rationale, rejects a previously disallowed alternative, and distinguishes superseded or proposed decisions from active ones. Record actual invocation and results — installation or a populated ADR directory is not proof of retrieval or enforcement. Integrate at supported GSD stages and preserve native output contracts; do not invent hooks or assume installation enables them.
 
 ## PR evidence handoff
 
-At the PR gate, including quick tasks, preserve actual stage evidence in the existing project planning/review records. Follow the committed PR review evidence contract in [codex-review](../codex-review/SKILL.md). Record applicable decision IDs, trusted policy and source revisions, actual invocation, findings, dispositions and limitations; do not mark a required gate passed when evidence is missing. Reconcile affected decisions and inputs before the final independent review, and invalidate stale approvals. Do not create another review database.
+At the PR gate, including quick tasks, follow the committed PR review evidence contract in [codex-review](../codex-review/SKILL.md). Do not create another review database.
