@@ -635,15 +635,14 @@ def gsd_configure(repo: Path, check_only: bool = False, migrate: bool = False) -
         registrations = config.setdefault("agent_skills", {})
         if not isinstance(registrations, dict):
             raise ValueError("agent_skills must be an object")
-        if migrate:
-            # Undo what the old forced configure added to the executor.
-            executor = registrations.setdefault("gsd-executor", [])
-            registrations["gsd-executor"] = [
-                x for x in executor if x not in _skill_aliases(("architecture-review", "gsd-consistency-review"))]
         for agent, names in GSD_SKILLS.items():
             existing = registrations.setdefault(agent, [])
             if not isinstance(existing, list) or any(not isinstance(x, str) for x in existing):
                 raise ValueError(agent + " skills must be a list of strings")
+            if migrate and agent == "gsd-executor":
+                # Undo what the old forced configure added; the executor does not review.
+                existing = [x for x in existing
+                            if x not in _skill_aliases(("architecture-review", "gsd-consistency-review"))]
             # Normalize known project-local aliases to global:; keep unrelated custom skills.
             kept = [x for x in existing if x not in _skill_aliases(names)]
             registrations[agent] = kept + ["global:" + name for name in names if "global:" + name not in kept]
@@ -719,7 +718,7 @@ def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
         return name in (phase_id[1] + "-REVIEW.md", major.zfill(2) + dot + minor + "-REVIEW.md")
 
     def engine(value, field):
-        parts = value.split("/")
+        parts = [part.strip() for part in value.split("/")]
         if len(parts) != 2 or not all(parts):
             raise ValueError(field + " must be <engine>/<model>")
         return parts[0].lower()
@@ -734,7 +733,9 @@ def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
             listed = json.loads(proc.stdout.decode("utf-8"))["review"]["default_reviewers"]
         except (ValueError, KeyError, TypeError):
             return set()
-        return {x.lower() for x in listed if isinstance(x, str)}
+        if not isinstance(listed, list):
+            return set()
+        return {x.strip().lower() for x in listed if isinstance(x, str) and x.strip()}
 
     try:
         base, head = revision(base), revision(head)
@@ -826,6 +827,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             print("refusing to configure the home folder", file=sys.stderr)
             return 1
         if args.action == "evidence":
+            if args.migrate:
+                parser.error("--migrate applies only to gsd configure and gsd check")
             if not all((args.base, args.head, args.policy)):
                 parser.error("gsd evidence requires --base, --head and --policy")
             return gsd_evidence(repo, args.base, args.head, args.policy)
