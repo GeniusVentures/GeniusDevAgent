@@ -9,13 +9,13 @@ A phase is one integrated change, even when several agents research, plan or imp
 
 ## Authority
 
-- Use the trusted GeniusDevAgent policy and the approved project architecture, requirements and decisions. Resolve the effective installed paths, revision and hashes of this skill and any referenced shared policy before relying on them; an implementation branch must not supply or relax its own review policy. Missing required policy or artifacts means REVIEW INCOMPLETE.
+- Use the trusted GeniusDevAgent policy and the approved project architecture, requirements and decisions. Review-policy provenance is `gda.py`'s job, not the reviewer's: `gda.py rules check` verifies the project's AGENTS.md rules block against its recorded content hash and pinned GeniusDevAgent commit. Do not compute revisions or hashes of loaded skills, and do not accept review policy introduced by the change under review. Missing required artifacts means REVIEW INCOMPLETE.
 - Resolve the actual GSD version, phase/workstream, base commit, complete plan set, wave/dependency metadata and current integration revision. Review the entire affected set — predecessors, successors and parallel workstreams that share contracts — reading actual artifacts and source, not summaries, agent reports or prior pass flags.
 - Do not serialize independent work merely to simplify review. Identify real coupling, then define stable interfaces, add missing dependencies or combine compile-coupled changes.
 
 ## Convergence
 
-Follow the shared convergence rules in [the GSD review playbook](../architecture-review/references/gsd-review-playbook.md): one independent review per required gate, running architecture and consistency checks in the same reviewer call when the stage allows; reuse evidence while its inputs are unchanged (compare by git hash; a change invalidates only that component and its consumers); fix confirmed findings directly in the plan or code and re-review only the corrected findings and what they touch; never reopen a resolved finding without new evidence; optional improvements never block; after two failed correction rounds on the same finding, stop and diagnose that defect — no new full review; no corrective directives, ruling documents, addenda or disposition ledgers — use the native records (decisions, CONTEXT, PLAN, SUMMARY, REVIEW); apply existing approved architecture and make routine implementation choices yourself, asking the owner only for a material change to approved architecture or conflicting approved decisions; use scripts, compilers, linters and tests for anything they can check, and send the reviewer the affected files and diffs, not the repo or planning history; advance to the next native GSD step automatically once the required gates pass.
+Follow the shared convergence rules in the Workflow cost section of the AGENTS.md rules block (`rules/core.md` in GeniusDevAgent): one independent review per required gate, evidence reuse compared by git hash, targeted re-review, stop-and-diagnose after two failed correction rounds, native records only, automatic advance once the required gates pass.
 
 ## 1. Establish a common baseline before fan-out
 

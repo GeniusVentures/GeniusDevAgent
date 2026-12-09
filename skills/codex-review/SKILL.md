@@ -34,7 +34,7 @@ Routine effort is `low`. Use `medium` only for a concrete trigger: auth/security
 
 ## Convergence
 
-Follow the shared convergence rules in [the GSD review playbook](../architecture-review/references/gsd-review-playbook.md): one independent review per required gate; reuse evidence while its inputs are unchanged (compare by git hash; a change invalidates only that component and its consumers); fix confirmed findings directly and re-review only the corrected findings and what they touch; never reopen a resolved finding without new evidence; optional improvements never block; after two failed correction rounds on the same finding, stop and diagnose that defect — no new full review; no corrective directives, ruling documents, addenda or disposition ledgers — use the native records (decisions, CONTEXT, PLAN, SUMMARY, REVIEW); make routine implementation choices yourself and ask the owner only for a material change to approved architecture; send the reviewer the diff and affected files, not the repo or planning history; advance to the next native GSD step automatically once the required gates pass.
+Follow the shared convergence rules in the Workflow cost section of the AGENTS.md rules block (`rules/core.md` in GeniusDevAgent): one independent review per required gate, evidence reuse compared by git hash, targeted re-review, stop-and-diagnose after two failed correction rounds, native records only, automatic advance once the required gates pass.
 
 ## Committed PR review evidence (including quick tasks)
 
