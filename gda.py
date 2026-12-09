@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Dict, List, Mapping, Optional, Tuple
+from typing import Dict, List, Mapping, Optional, Set, Tuple
 
 ROOT = Path(__file__).resolve().parent
 RULE_SECTIONS = ("core", "cpp")
@@ -603,13 +603,20 @@ def rules_check(root: Path, repo: Path, latest: bool) -> int:
 GSD_SKILLS = {
     "gsd-planner": ("architecture-memory", "architecture-review", "gsd-consistency-review"),
     "gsd-plan-checker": ("architecture-memory", "architecture-review", "gsd-consistency-review"),
-    "gsd-executor": ("architecture-memory", "architecture-review", "gsd-consistency-review"),
+    # The executor builds; it does not review.
+    "gsd-executor": ("architecture-memory",),
     "gsd-verifier": ("architecture-memory", "architecture-review", "gsd-consistency-review"),
     "gsd-code-reviewer": ("architecture-memory", "architecture-review", "gsd-consistency-review", "codex-review"),
 }
 
+_SKILL_PREFIXES = ("global:", ".claude/skills/", "./.claude/skills/", ".agents/skills/", "./.agents/skills/")
 
-def gsd_configure(repo: Path, check_only: bool = False) -> int:
+
+def _skill_aliases(names: Tuple[str, ...]) -> Set[str]:
+    return {prefix + name for name in names for prefix in _SKILL_PREFIXES}
+
+
+def gsd_configure(repo: Path, check_only: bool = False, migrate: bool = False) -> int:
     path = repo / ".planning" / "config.json"
     try:
         if not path.is_file() or not path.resolve().is_relative_to(repo.resolve()):
@@ -628,15 +635,18 @@ def gsd_configure(repo: Path, check_only: bool = False) -> int:
         registrations = config.setdefault("agent_skills", {})
         if not isinstance(registrations, dict):
             raise ValueError("agent_skills must be an object")
+        if migrate:
+            # Undo what the old forced configure added to the executor.
+            executor = registrations.setdefault("gsd-executor", [])
+            registrations["gsd-executor"] = [
+                x for x in executor if x not in _skill_aliases(("architecture-review", "gsd-consistency-review"))]
         for agent, names in GSD_SKILLS.items():
             existing = registrations.setdefault(agent, [])
             if not isinstance(existing, list) or any(not isinstance(x, str) for x in existing):
                 raise ValueError(agent + " skills must be a list of strings")
-            # Replace known project-local aliases, not unrelated custom skills.
-            aliases = {prefix + name for name in names for prefix in
-                       ("global:", ".claude/skills/", "./.claude/skills/", ".agents/skills/", "./.agents/skills/")}
-            registrations[agent] = [x for x in existing if x not in aliases] + [
-                "global:" + name for name in names]
+            # Normalize known project-local aliases to global:; keep unrelated custom skills.
+            kept = [x for x in existing if x not in _skill_aliases(names)]
+            registrations[agent] = kept + ["global:" + name for name in names if "global:" + name not in kept]
         workflow = config.setdefault("workflow", {})
         review = config.setdefault("review", {})
         if not isinstance(workflow, dict) or not isinstance(review, dict):
@@ -644,20 +654,19 @@ def gsd_configure(repo: Path, check_only: bool = False) -> int:
         models = review.setdefault("models", {})
         if not isinstance(models, dict):
             raise ValueError("review.models must be an object")
+        # Fill missing keys only; explicit project settings win. GSD reads
+        # workflow.code_review_depth as quick|standard|deep (default standard).
         models.setdefault("codex", "gpt-6.2-astra")
-        review["default_reviewers"] = ["codex"]
-        for key in ("research", "plan_check", "verifier", "code_review"):
-            workflow[key] = True
-        # GSD accepts quick|standard|deep; force deep to also replace invalid
-        # legacy values like "thorough" that silently fall back to standard.
-        workflow["code_review_depth"] = "deep"
-        # Avoid a second external review route competing with the skill.
-        workflow.pop("code_review_command", None)
+        review.setdefault("default_reviewers", ["codex"])
+        depth = workflow.get("code_review_depth")
+        if depth not in ("quick", "standard", "deep") or (migrate and depth == "deep"):
+            workflow["code_review_depth"] = "standard"
         if config == json.loads(original):
             print("gsd: configuration already current")
             return 0
         if check_only:
-            print("gsd: configuration differs; run gsd configure", file=sys.stderr)
+            print("gsd: configuration differs; run gsd configure" +
+                  (" --migrate" if migrate else ""), file=sys.stderr)
             return 1
         _write(path, json.dumps(config, indent=2, ensure_ascii=False) + "\n")
         print("gsd: configured {}".format(path))
@@ -709,8 +718,27 @@ def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
         major, dot, minor = phase_id[1].partition(".")
         return name in (phase_id[1] + "-REVIEW.md", major.zfill(2) + dot + minor + "-REVIEW.md")
 
+    def engine(value, field):
+        parts = value.split("/")
+        if len(parts) != 2 or not all(parts):
+            raise ValueError(field + " must be <engine>/<model>")
+        return parts[0].lower()
+
+    def base_reviewers(rev):
+        # Independence is granted by the trusted base config, never by the head under review.
+        proc = subprocess.run(["git", "show", rev + ":.planning/config.json"],
+                              cwd=str(repo), capture_output=True)
+        if proc.returncode != 0:
+            return set()
+        try:
+            listed = json.loads(proc.stdout.decode("utf-8"))["review"]["default_reviewers"]
+        except (ValueError, KeyError, TypeError):
+            return set()
+        return {x.lower() for x in listed if isinstance(x, str)}
+
     try:
         base, head = revision(base), revision(head)
+        allowed = base_reviewers(base)
         if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", policy):
             raise ValueError("expected full approved policy SHA")
         changed = paths("diff", "--no-renames", "--name-only", "-z", base + "..." + head)
@@ -732,8 +760,12 @@ def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
             for record in candidates:
                 raw = read(head, record)
                 meta, body = parse_frontmatter(raw)
-                if not meta.get("reviewer", "").startswith("codex/") or not meta["reviewer"][6:]:
-                    raise ValueError(record + ": missing Codex reviewer provenance")
+                reviewer = engine(meta.get("reviewer", ""), record + ": reviewer")
+                implementer = engine(meta.get("implementer", ""), record + ": implementer")
+                if reviewer not in allowed:
+                    raise ValueError(record + ": reviewer engine not in base review.default_reviewers")
+                if reviewer == implementer:
+                    raise ValueError(record + ": reviewer engine equals implementer engine")
                 if meta.get("gate_verdict") != "APPROVED" or meta.get("status") in ("blocked", "issues_found"):
                     raise ValueError(record + ": review gate not approved")
                 if meta.get("reviewed_base") != base or meta.get("policy_revision") != policy:
@@ -776,6 +808,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     gsd = sub.add_parser("gsd", help="configure native GSD project skill registrations")
     gsd.add_argument("action", choices=("configure", "check", "evidence"))
     gsd.add_argument("repo", nargs="?", default=".")
+    gsd.add_argument("--migrate", action="store_true",
+                     help="also undo forced settings from the old configure (deep depth, executor review skills)")
     gsd.add_argument("--base", help="full target commit SHA for evidence check")
     gsd.add_argument("--head", help="full PR head SHA for evidence check")
     gsd.add_argument("--policy", help="full approved GeniusDevAgent policy SHA")
@@ -795,7 +829,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             if not all((args.base, args.head, args.policy)):
                 parser.error("gsd evidence requires --base, --head and --policy")
             return gsd_evidence(repo, args.base, args.head, args.policy)
-        return gsd_configure(repo, args.action == "check")
+        return gsd_configure(repo, args.action == "check", args.migrate)
     if args.command == "check":
         errors = check(ROOT)
         for error in errors:
