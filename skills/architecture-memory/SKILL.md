@@ -9,7 +9,7 @@ Treat version-controlled project records as the portable engineering memory. Do 
 
 ## Convergence
 
-Follow the shared convergence rules in [the GSD review playbook](../architecture-review/references/gsd-review-playbook.md) where they touch memory: reuse evidence while its inputs are unchanged (compare by git hash; a change invalidates only that component and its consumers); fix confirmed findings directly and re-review only what they touch; optional improvements never block; after two failed correction rounds on the same finding, stop and diagnose that defect; no corrective directives, ruling documents, addenda or disposition ledgers — use the native records (decisions, CONTEXT, PLAN, SUMMARY, REVIEW); apply existing approved architecture and make routine implementation choices yourself, asking the owner only for a material change to approved architecture or conflicting approved decisions.
+Follow the shared convergence rules in the Workflow cost section of the AGENTS.md rules block (`rules/core.md` in GeniusDevAgent) where they touch memory and decision records: evidence reuse compared by git hash, targeted re-review, stop-and-diagnose after two failed correction rounds, native records only.
 
 ## Discover and load before work
 
