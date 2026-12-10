@@ -14,11 +14,20 @@ PUSHABLE_FILES = {"AGENTS.md"}
 
 
 def run(args, cwd, check=True):
-    # errors="replace" is required by the NUL-split -z parsing in classify():
-    # undecodable bytes would raise UnicodeDecodeError (a ValueError), which
-    # main() does not catch.
+    # Invariant: the updater must analyze exactly the objects it publishes.
+    # refs/replace/* would decouple them — log/diff/merge-base would judge
+    # sanitized commits while the push sends the real ones — so every git
+    # process (and every child, including worktree checkouts and gda.py)
+    # runs with replace refs inert. With real-object ancestry a
+    # lease-satisfied push is always a genuine fast-forward: local is a
+    # verified descendant of the leased tip, so the lease can only reject
+    # a moved remote, never authorize a rewind. errors="replace" is
+    # required by the NUL-split -z parsing in classify(): undecodable
+    # bytes would raise UnicodeDecodeError (a ValueError), which main()
+    # does not catch.
     result = subprocess.run(args, cwd=cwd, capture_output=True, text=True,
-                            errors="replace")
+                            errors="replace",
+                            env=dict(os.environ, GIT_NO_REPLACE_OBJECTS="1"))
     if check and result.returncode:
         raise RuntimeError((result.stderr or result.stdout).strip() or str(args))
     return result
