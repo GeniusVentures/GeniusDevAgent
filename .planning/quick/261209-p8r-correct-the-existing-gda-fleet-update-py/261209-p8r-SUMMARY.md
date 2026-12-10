@@ -144,3 +144,29 @@ Both bare origins run `git symbolic-ref HEAD refs/heads/main` right after `git i
 - `python3 gda.py check` — OK
 - `git diff --quiet -- gda_fleet_update.sh gda_fleet_update.bat` — clean
 - Nothing pushed (orchestrator pushes after independent verification); `.idea/` untouched
+
+## Fix round 4
+
+### Defect — pattern-matched ls-remote adopted a sibling branch's sha (owner-directed, verified)
+
+Reproduced before coding: with `main` and `feature/main` both on a bare origin, `git ls-remote --exit-code --heads origin main` returns TWO lines — `refs/heads/feature/main` FIRST — so the first-field parse at all three probe sites introduced by this PR (classify(), catch_up(), main()'s root gate) adopted `feature/main`'s sha: wrong classification, wrong lease expectation, wrong ff target, wrong root-gate approval. The fully qualified form returns exactly one line, with identical exit-code semantics (2 absent / 0 present, verified).
+
+### 9ea2dfb — fix(fleet): exact refs/heads lookups for remote state
+
+One consolidated helper `remote_head(repo, branch)` (DRY — one home per rule): queries `git ls-remote --exit-code origin refs/heads/<branch>` (check=False) and returns `(probe, sha)` where sha is taken ONLY from the line whose reference-name field equals `refs/heads/<branch>` exactly; line order is never trusted; sha is None when no such line. classify() maps rc 2 -> remote-absent, other nonzero -> fetch-failed (stderr-backed detail preserved via the probe), sha None with rc 0 -> fetch-failed; catch_up() skips on any falsy result; the root gate parser.errors unless the sha is found and equals `rev-parse HEAD`. Behavior otherwise identical. Intermediate gate: fleet suite 22/22, gda.py check OK, wrappers diff-quiet on the fix commit alone.
+
+### 5981019 — test(fleet): pin exact-ref lookup with feature/main present
+
+Three scenarios with `refs/heads/feature/main` on the origin at a different revision: (a) stale rules on main -> "main: pushed" against main's true sha, feature/main untouched; (b) root gate PASSES while root HEAD equals origin main's sha (a first-line parse would compare against feature/main's sha and wrongly refuse); (c) behind-branch catch_up fast-forwards onto main's advanced base and the pushed main never contains the sibling's sibling.txt. Pin demonstrated: all three fail on the pre-fix code (2 failures + 1 SystemExit error). Notably, the test suite's own `remote_sha()` helper carried the same pattern-match blind spot and was fixed with the fully qualified ref in the same commit.
+
+### docs(quick-261209-p8r): final review status
+
+REVIEW.md: round-4 finding appended verbatim-in-substance, attributed "Owner-forwarded independent verification, 2026-12-10", disposition 9ea2dfb/5981019; a Final status section records every finding's resolution commit, states exactly what was verified locally, and explicitly claims no CI results (orchestrator pushes after independent verification). SUMMARY: this section.
+
+### Fix round 4 verification
+
+- `python3 -m unittest discover -s tests -p test_fleet_update.py -v` — **25/25 pass** (22 -> 25 scenarios)
+- `python3 -m unittest discover -s tests` — **Ran 99 tests, OK**
+- `python3 gda.py check` — OK
+- `git diff --quiet -- gda_fleet_update.sh gda_fleet_update.bat` — clean
+- Nothing pushed; `.idea/` untouched

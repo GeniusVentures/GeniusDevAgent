@@ -151,3 +151,13 @@ Five findings from the independent review of the PR head, recorded verbatim-in-s
 **D5 — review evidence reconciliation.** The committed review record predated fix rounds 1-3 and carried no dispositions. **Disposition: this commit** — earlier findings (CR-01, WR-01/02, IN-01..05) annotated with their resolution commits above; this section records the round-3 findings.
 
 **Round-3 verification (executor):** fleet suite `python3 -m unittest discover -s tests -p test_fleet_update.py -v` 22/22; full suite `python3 -m unittest discover -s tests` green; `python3 gda.py check` OK; `git diff --quiet -- gda_fleet_update.sh gda_fleet_update.bat` clean. See the "Fix round 3" section of 261209-p8r-SUMMARY.md for per-commit detail.
+
+### Owner-directed round 4 (verified defect)
+
+**Pattern-matched ls-remote adopted a sibling branch's sha.** `git ls-remote --exit-code --heads origin <branch>` pattern-matches and also returns `refs/heads/feature/<branch>` — verified: with both refs present it returns two lines, `feature/main` first, so the first-field parse at all three probe sites (classify(), catch_up(), main()'s root gate — all new code from this PR) adopted `feature/main`'s sha, producing wrong classification, wrong lease expectations, wrong ff targets, and wrong root-gate approval/refusal. — _Owner-forwarded independent verification, 2026-12-10._
+
+**Disposition: fixed in 9ea2dfb** — one `remote_head(repo, branch)` helper (DRY, one home per rule) queries the fully qualified `refs/heads/<branch>` and takes the sha only from the line whose reference name matches exactly; line order is never trusted. Pinned in 5981019 by three `feature/main`-present scenarios (classification/push, root gate pass, catch_up ff target); all three fail on the pre-fix code. The test helper `remote_sha()` carried the same blind spot and was fixed with it.
+
+## Final status
+
+All recorded findings are resolved: CR-01, WR-01/02, IN-01..05 (rounds 1-2: 236916b, 2122084, b56267c, 73e3582), the replace-ref root cause (round 2), D1-D5 of the PR #14 re-review (round 3: d31340f, 520e0be, 579ce6c, cac6f5f), and the round-4 exact-ref defect (9ea2dfb, 5981019). Verified locally by the executor on the fixed revision: fleet suite `python3 -m unittest discover -s tests -p test_fleet_update.py -v` 25/25; full suite `python3 -m unittest discover -s tests` Ran 99 tests, OK; `python3 gda.py check` OK; `git diff --quiet -- gda_fleet_update.sh gda_fleet_update.bat` clean; wrappers byte-identical. CI on the corrected revision is expected to pass but has not been run by the executor — no CI results are claimed here; the orchestrator pushes after independent verification.
