@@ -399,6 +399,32 @@ class FleetUpdateTests(unittest.TestCase):
         self.assertIn("main: failed", out)
         self.assertIn("develop: failed", out)
 
+    def test_replace_refs_never_defeat_predicate(self):
+        # main really ends at A (adds evil.py); refs/replace/A->B makes the
+        # sanitized view show an AGENTS.md-only sibling instead. The updater
+        # must judge the real objects, so the push stays blocked.
+        base = self.rev("main")
+        write(self.repo / "evil.py", "evil\n")
+        self.git(self.repo, "add", ".")
+        self.git(self.repo, "commit", "-m", "A adds evil")
+        a_sha = self.rev("main")
+        self.git(self.repo, "checkout", "--quiet", "-b", "sibling", base)
+        with open(str(self.repo / "AGENTS.md"), "ab") as handle:
+            handle.write(b"\nsibling note outside the block\n")
+        self.git(self.repo, "add", "AGENTS.md")
+        self.git(self.repo, "commit", "-m", "B touches AGENTS.md only")
+        b_sha = self.rev("sibling")
+        self.git(self.repo, "replace", a_sha, b_sha)
+        self.git(self.repo, "checkout", "--quiet", "-b", "feature", base)
+        before = self.remote_sha("main")
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("main: divergent", out)
+        self.assertIn("evil.py", out)
+        # Nothing was published, so no rewind of origin/main either.
+        self.assertEqual(self.remote_sha("main"), before)
+        self.assertNotIn("refs/heads/feature", self.remote_refs())
+
 
 if __name__ == "__main__":
     unittest.main()
