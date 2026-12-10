@@ -42,6 +42,24 @@ def gda(root, repo, action, *args, check=True):
                 str(repo), *args], root, check=check)
 
 
+def remote_head(repo, branch):
+    """Return (probe, sha) for origin's refs/heads/<branch>, exactly.
+
+    A bare <branch> pattern would also match siblings such as
+    refs/heads/feature/<branch> and list them first, so the probe uses
+    the fully qualified ref and the sha is taken only from the line
+    whose reference name equals refs/heads/<branch> exactly; line order
+    is never trusted. sha is None when no such line was listed.
+    """
+    probe = git(repo, "ls-remote", "--exit-code", "origin", "refs/heads/" + branch, check=False)
+    sha = None
+    for line in probe.stdout.splitlines():
+        fields = line.split()
+        if len(fields) == 2 and fields[1] == "refs/heads/" + branch:
+            sha = fields[0]
+    return probe, sha
+
+
 def repos_under(root):
     for path, dirs, files in os.walk(root):
         repo = Path(path)
@@ -87,11 +105,10 @@ def catch_up(repo, branch):
     An ff that cannot complete raises and lands in the existing error
     path; ahead or diverged branches proceed unchanged.
     """
-    probe = git(repo, "ls-remote", "--exit-code", "--heads", "origin", branch, check=False)
-    fields = probe.stdout.split() if not probe.returncode else []
-    if not fields or git(repo, "fetch", "origin", branch, check=False).returncode:
+    probe, remote_sha = remote_head(repo, branch)
+    if probe.returncode or not remote_sha or git(repo, "fetch", "origin", branch,
+                                                 check=False).returncode:
         return
-    remote_sha = fields[0]
     local_sha = git(repo, "rev-parse", "HEAD").stdout.strip()
     if local_sha != remote_sha and not git(repo, "merge-base", "--is-ancestor", local_sha,
                                            remote_sha, check=False).returncode:
@@ -142,15 +159,13 @@ def classify(repo, branch):
     refspec leaves stale — and local_sha the validated local commit;
     either is None when unknown.
     """
-    probe = git(repo, "ls-remote", "--exit-code", "--heads", "origin", branch, check=False)
+    probe, remote_sha = remote_head(repo, branch)
     if probe.returncode == 2:
         return "remote-absent", None, None, None
     if probe.returncode:
         return "fetch-failed", probe.stderr.strip(), None, None
-    fields = probe.stdout.split()
-    if not fields:
-        return "fetch-failed", probe.stderr.strip() or "ls-remote listed no ref", None, None
-    remote_sha = fields[0]
+    if remote_sha is None:
+        return "fetch-failed", probe.stderr.strip() or "ls-remote listed no exact ref", None, None
     fetch = git(repo, "fetch", "origin", branch, check=False)
     if fetch.returncode:
         return "fetch-failed", (fetch.stderr or fetch.stdout).strip(), remote_sha, None
@@ -283,8 +298,7 @@ def main():
         parser.error("use the approved GeniusDevAgent main checkout")
     if git(root, "status", "--porcelain", "--", "gda.py", "rules").stdout.strip():
         parser.error("GeniusDevAgent gda.py or rules/ has uncommitted changes")
-    root_tip = git(root, "ls-remote", "--exit-code", "--heads", "origin", "main", check=False)
-    root_sha = root_tip.stdout.split()[0] if root_tip.stdout.split() else ""
+    root_tip, root_sha = remote_head(root, "main")
     if root_tip.returncode or not root_sha or \
             git(root, "rev-parse", "HEAD").stdout.strip() != root_sha:
         parser.error("GeniusDevAgent main is not at origin/main; "
