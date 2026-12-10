@@ -86,7 +86,8 @@ class FleetUpdateTests(unittest.TestCase):
         return {line.split("\t")[1] for line in out.splitlines() if line}
 
     def remote_sha(self, branch):
-        out = self.git(self.repo, "ls-remote", "--heads", "origin", branch).stdout
+        out = self.git(self.repo, "ls-remote", "--heads", "origin",
+                       "refs/heads/" + branch).stdout
         return out.split("\t")[0].strip() if out.strip() else None
 
     def advance_root(self):
@@ -453,6 +454,58 @@ class FleetUpdateTests(unittest.TestCase):
         self.assertEqual(self.git(self.repo, "merge-base", "--is-ancestor",
                                   advanced, "main", check=False).returncode, 0)
         self.assertNotEqual(self.rev("main"), advanced)
+
+    def add_sibling_branch(self, name="remote-sibling"):
+        """Push feature/main (a different revision) onto the bare origin."""
+        remote = Path(self.tmp.name) / name
+        self.git(Path(self.tmp.name), "clone", str(self.origin), str(remote))
+        self.git(remote, "config", "user.name", "Test")
+        self.git(remote, "config", "user.email", "test@example.invalid")
+        self.git(remote, "checkout", "--quiet", "-b", "feature/main")
+        write(remote / "sibling.txt", "feature work\n")
+        self.git(remote, "add", ".")
+        self.git(remote, "commit", "-m", "advance feature/main")
+        self.git(remote, "push", "origin", "feature/main")
+        return self.remote_sha("feature/main")
+
+    def test_exact_ref_lookup_classifies_true_main(self):
+        sibling = self.add_sibling_branch()
+        self.advance_root()
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("main: pushed", out)
+        self.assertEqual(self.remote_sha("main"), self.rev("main"))
+        self.assertEqual(self.remote_sha("feature/main"), sibling)
+
+    def test_root_gate_exact_ref_with_sibling_branch(self):
+        # feature/main lives on the root's origin at a different revision;
+        # an exact-match gate on refs/heads/main must still pass.
+        remote = Path(self.tmp.name) / "root-sibling"
+        self.git(Path(self.tmp.name), "clone", str(self.gda_origin), str(remote))
+        self.git(remote, "config", "user.name", "Test")
+        self.git(remote, "config", "user.email", "test@example.invalid")
+        self.git(remote, "checkout", "--quiet", "-b", "feature/main")
+        write(remote / "sibling.txt", "root sibling work\n")
+        self.git(remote, "add", ".")
+        self.git(remote, "commit", "-m", "root feature/main")
+        self.git(remote, "push", "origin", "feature/main")
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+
+    def test_catch_up_exact_ref_with_sibling_branch(self):
+        self.add_sibling_branch()
+        self.advance_bare(self.origin, "main", "remote-adv")
+        advanced = self.remote_sha("main")
+        self.advance_root()
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("main: pushed", out)
+        self.assertEqual(self.remote_sha("main"), self.rev("main"))
+        self.assertEqual(self.git(self.repo, "merge-base", "--is-ancestor",
+                                  advanced, "main", check=False).returncode, 0)
+        self.assertNotEqual(self.git(self.repo, "cat-file", "-e",
+                                     self.rev("main") + ":sibling.txt",
+                                     check=False).returncode, 0)
 
     def test_claude_md_only_commit_blocks_push(self):
         write(self.repo / "CLAUDE.md", "@AGENTS.md\n\nproject claude notes\n")
