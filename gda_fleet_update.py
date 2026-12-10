@@ -109,38 +109,41 @@ def update_target(root, repo, branch, source):
 
 
 def classify(repo, branch):
-    """Return (state, detail, tip) for branch against its origin counterpart.
+    """Return (state, detail, remote_sha, local_sha) for branch vs origin.
 
     state is one of "remote-absent", "fetch-failed", "enumerate-failed",
     "current", "ahead", "behind" or "diverged". detail is the sorted list
     of files touched by unpushed commits for "ahead", the git error text
-    for "fetch-failed" and "enumerate-failed", and None otherwise. tip is
-    the fetched origin sha the classification is based on, None when the
-    remote state could not be fetched.
+    for "fetch-failed" and "enumerate-failed", and None otherwise.
+    remote_sha is the authoritative origin sha from ls-remote — never the
+    refs/remotes/* tracking ref, which a restricted remote.origin.fetch
+    refspec leaves stale — and local_sha the validated local commit;
+    either is None when unknown.
     """
     probe = git(repo, "ls-remote", "--exit-code", "--heads", "origin", branch, check=False)
     if probe.returncode == 2:
-        return "remote-absent", None, None
+        return "remote-absent", None, None, None
     if probe.returncode:
-        return "fetch-failed", probe.stderr.strip(), None
+        return "fetch-failed", probe.stderr.strip(), None, None
+    fields = probe.stdout.split()
+    if not fields:
+        return "fetch-failed", probe.stderr.strip() or "ls-remote listed no ref", None, None
+    remote_sha = fields[0]
     fetch = git(repo, "fetch", "origin", branch, check=False)
     if fetch.returncode:
-        return "fetch-failed", (fetch.stderr or fetch.stdout).strip(), None
-    remote = "refs/remotes/origin/" + branch
+        return "fetch-failed", (fetch.stderr or fetch.stdout).strip(), remote_sha, None
     if git(repo, "show-ref", "--verify", "--quiet", "refs/heads/" + branch,
-           check=False).returncode or git(repo, "rev-parse", "--verify", "--quiet",
-                                          remote, check=False).returncode:
-        return "diverged", None, None
-    local = git(repo, "rev-parse", "refs/heads/" + branch).stdout.strip()
-    tip = git(repo, "rev-parse", remote).stdout.strip()
-    if local == tip:
-        return "current", None, tip
-    ahead = not git(repo, "merge-base", "--is-ancestor", remote, "refs/heads/" + branch,
+           check=False).returncode:
+        return "diverged", None, remote_sha, None
+    local_sha = git(repo, "rev-parse", "refs/heads/" + branch).stdout.strip()
+    if local_sha == remote_sha:
+        return "current", None, remote_sha, local_sha
+    ahead = not git(repo, "merge-base", "--is-ancestor", remote_sha, local_sha,
                    check=False).returncode
-    behind = not git(repo, "merge-base", "--is-ancestor", "refs/heads/" + branch, remote,
+    behind = not git(repo, "merge-base", "--is-ancestor", local_sha, remote_sha,
                      check=False).returncode
     if ahead and not behind:
-        span = remote + "..refs/heads/" + branch
+        span = remote_sha + ".." + local_sha
         # --no-renames: rename detection would hide the source path of a
         # git mv into AGENTS.md. --diff-merges=first-parent (git >= 2.31):
         # list each merge's diff against its first parent so paired merges
@@ -150,18 +153,18 @@ def classify(repo, branch):
         aggregate = git(repo, "diff", "--name-only", "--no-renames", span, check=False)
         if names.returncode or aggregate.returncode:
             reason = (names.stderr or aggregate.stderr).strip() or "enumeration failed"
-            return "enumerate-failed", reason, tip
+            return "enumerate-failed", reason, remote_sha, local_sha
         touched = set(names.stdout.split("\0"))
         touched |= set(aggregate.stdout.splitlines())
-        return "ahead", sorted(path for path in touched if path), tip
+        return "ahead", sorted(path for path in touched if path), remote_sha, local_sha
     if behind and not ahead:
-        return "behind", None, tip
-    return "diverged", None, tip
+        return "behind", None, remote_sha, local_sha
+    return "diverged", None, remote_sha, local_sha
 
 
 def publish(repo, branch, report):
     """Push branch to origin when it is provably safe to publish."""
-    state, detail, tip = classify(repo, branch)
+    state, detail, remote_sha, local_sha = classify(repo, branch)
     if state == "current":
         report["current"].append((repo, branch))
         print("  {}: current (nothing to push)".format(branch), flush=True)
@@ -169,12 +172,14 @@ def publish(repo, branch, report):
     if state == "ahead":
         others = sorted(set(detail) - PUSHABLE_FILES)
         if not others:
-            # --force-with-lease pins the push to the analyzed tip: a
-            # compare-and-swap, not a force push. It refuses when origin
-            # moved after the fetch, so never-analyzed commits cannot be
-            # re-published over a rewind.
-            push = git(repo, "push", "--force-with-lease=refs/heads/" + branch + ":" + tip,
-                       "origin", "refs/heads/" + branch + ":refs/heads/" + branch, check=False)
+            # Publish exactly the validated object: the src refspec is the
+            # local_sha classify enumerated, not the mutable branch ref, so
+            # commits added after validation stay local. The lease is a
+            # compare-and-swap on the analyzed remote sha, not a force
+            # push: it refuses when origin moved after ls-remote, so
+            # never-analyzed commits cannot be published over a rewind.
+            push = git(repo, "push", "--force-with-lease=refs/heads/" + branch + ":" + remote_sha,
+                       "origin", local_sha + ":refs/heads/" + branch, check=False)
             if push.returncode:
                 reason = (push.stderr or push.stdout).strip().splitlines()
                 reason = reason[0] if reason else "push rejected"
@@ -255,10 +260,10 @@ def main():
         parser.error("use the approved GeniusDevAgent main checkout")
     if git(root, "status", "--porcelain", "--", "gda.py", "rules").stdout.strip():
         parser.error("GeniusDevAgent gda.py or rules/ has uncommitted changes")
-    fetched = git(root, "fetch", "origin", "main", check=False)
-    root_tip = git(root, "rev-parse", "refs/remotes/origin/main", check=False)
-    if fetched.returncode or root_tip.returncode or \
-            git(root, "rev-parse", "HEAD").stdout.strip() != root_tip.stdout.strip():
+    root_tip = git(root, "ls-remote", "--exit-code", "--heads", "origin", "main", check=False)
+    root_sha = root_tip.stdout.split()[0] if root_tip.stdout.split() else ""
+    if root_tip.returncode or not root_sha or \
+            git(root, "rev-parse", "HEAD").stdout.strip() != root_sha:
         parser.error("GeniusDevAgent main is not at origin/main; "
                      "update the approved checkout first")
     report = {"committed": [], "pushed": [], "current": [], "divergent": [], "failed": []}
