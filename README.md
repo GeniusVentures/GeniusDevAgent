@@ -110,6 +110,24 @@ python3 gda.py rules update <project>
 
 `update` pulls this clone. `rules update` rewrites only the block, using the sections the block already lists. Commit the result.
 
+## Updating a fleet of local repositories
+
+From the approved GeniusDevAgent `main` checkout, update the installed skills and then roll out shared rules:
+
+```sh
+python3 gda.py update
+bash gda_fleet_update.sh
+```
+
+On Windows:
+
+```bat
+py -3 gda.py update
+gda_fleet_update.bat
+```
+
+Both launchers call `gda_fleet_update.py`. Pass a scan folder as the first argument; the default is `../` relative to the current working directory. The updater recursively finds existing managed project checkouts, commits only the updated `AGENTS.md` on the current branch, and propagates that change to existing local `develop` and `main` branches using temporary Git worktrees. If a cherry-pick cannot produce exactly the canonical update for the target branch, it regenerates that branch's managed block instead. It skips unmanaged projects and submodules, refuses dirty or hand-edited rules, reports failures (including branches checked out in other worktrees), and never pushes. It does not configure GSD or fetch consuming repository branches. Review the resulting local commits before publishing through each project's approved PR workflow.
+
 ## Checking the rules block
 
 ```
