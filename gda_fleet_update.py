@@ -9,6 +9,8 @@ import tempfile
 
 MESSAGE = "chore: update shared GeniusDevAgent rules"
 MARKER = b"<!-- gda:rules:start"
+SUCCESS_STATES = {"current", "committed", "cherry-picked", "updated directly"}
+PUSHABLE_FILES = {"AGENTS.md"}
 
 
 def run(args, cwd, check=True):
@@ -93,7 +95,86 @@ def update_target(root, repo, branch, source):
             git(repo, "worktree", "remove", "--force", str(wt))
 
 
-def update_repo(root, repo):
+def classify(repo, branch):
+    """Return (state, detail) for branch against its origin counterpart.
+
+    state is one of "remote-absent", "fetch-failed", "current", "ahead",
+    "behind" or "diverged". detail is the sorted list of files touched by
+    unpushed commits for "ahead", the git error text for "fetch-failed",
+    and None otherwise.
+    """
+    probe = git(repo, "ls-remote", "--exit-code", "--heads", "origin", branch, check=False)
+    if probe.returncode == 2:
+        return "remote-absent", None
+    if probe.returncode:
+        return "fetch-failed", probe.stderr.strip()
+    fetch = git(repo, "fetch", "origin", branch, check=False)
+    if fetch.returncode:
+        return "fetch-failed", (fetch.stderr or fetch.stdout).strip()
+    remote = "refs/remotes/origin/" + branch
+    if git(repo, "show-ref", "--verify", "--quiet", "refs/heads/" + branch,
+           check=False).returncode or git(repo, "rev-parse", "--verify", "--quiet",
+                                          remote, check=False).returncode:
+        return "diverged", None
+    local = git(repo, "rev-parse", "refs/heads/" + branch).stdout.strip()
+    tip = git(repo, "rev-parse", remote).stdout.strip()
+    if local == tip:
+        return "current", None
+    ahead = not git(repo, "merge-base", "--is-ancestor", remote, "refs/heads/" + branch,
+                   check=False).returncode
+    behind = not git(repo, "merge-base", "--is-ancestor", "refs/heads/" + branch, remote,
+                     check=False).returncode
+    if ahead and not behind:
+        span = remote + "..refs/heads/" + branch
+        touched = set(git(repo, "log", "-z", "--format=", "--name-only", span,
+                          check=False).stdout.split("\0"))
+        touched |= set(git(repo, "diff", "--name-only", span, check=False).stdout.splitlines())
+        return "ahead", sorted(path for path in touched if path)
+    if behind and not ahead:
+        return "behind", None
+    return "diverged", None
+
+
+def publish(repo, branch, report):
+    """Push branch to origin when it is provably safe to publish."""
+    state, detail = classify(repo, branch)
+    if state == "current":
+        report["current"].append((repo, branch))
+        print("  {}: current (nothing to push)".format(branch), flush=True)
+        return
+    if state == "ahead":
+        others = sorted(set(detail) - PUSHABLE_FILES)
+        if not others:
+            push = git(repo, "push", "origin", "refs/heads/" + branch + ":refs/heads/" + branch,
+                       check=False)
+            if push.returncode:
+                reason = (push.stderr or push.stdout).strip().splitlines()
+                reason = reason[0] if reason else "push rejected"
+                report["failed"].append((repo, branch, reason))
+                print("  {}: failed ({})".format(branch, reason), file=sys.stderr, flush=True)
+            else:
+                report["pushed"].append((repo, branch))
+                print("  {}: pushed".format(branch), flush=True)
+            return
+        report["divergent"].append((repo, branch))
+        print("  {}: divergent (unpushed commits touch: {})".format(branch, ", ".join(others)),
+              flush=True)
+        return
+    if state == "fetch-failed":
+        report["failed"].append((repo, branch, detail or "fetch failed"))
+        print("  {}: failed ({})".format(branch, detail), file=sys.stderr, flush=True)
+        return
+    report["divergent"].append((repo, branch))
+    if state == "remote-absent":
+        reason = "origin has no such branch; not publishing full history"
+    elif state == "behind":
+        reason = "behind origin"
+    else:
+        reason = "diverged from origin"
+    print("  {}: divergent ({})".format(branch, reason), flush=True)
+
+
+def update_repo(root, repo, report):
     if not managed(root, repo):
         return
     branch = git(repo, "symbolic-ref", "--quiet", "--short", "HEAD").stdout.strip()
@@ -108,13 +189,26 @@ def update_repo(root, repo):
         gda(root, repo, "check", "--latest")
         source = commit_rules(repo)
     print("  {}: {}".format(branch, source[:12] if source else "current"), flush=True)
+    states = {}
+    if branch in ("main", "develop"):
+        states[branch] = "committed" if source else "current"
+        if source:
+            report["committed"].append((repo, branch, source[:12]))
     errors = []
     for target in ("develop", "main"):
         if target != branch:
             try:
-                print("  {}: {}".format(target, update_target(root, repo, target, source)), flush=True)
+                state = update_target(root, repo, target, source)
+                states[target] = state
+                print("  {}: {}".format(target, state), flush=True)
+                if state in ("cherry-picked", "updated directly"):
+                    sha = git(repo, "rev-parse", target).stdout.strip()
+                    report["committed"].append((repo, target, sha[:12]))
             except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
                 errors.append("{}: {}".format(target, exc))
+    for target in ("main", "develop"):
+        if states.get(target) in SUCCESS_STATES:
+            publish(repo, target, report)
     if errors:
         raise RuntimeError("; ".join(errors))
 
@@ -132,16 +226,28 @@ def main():
         parser.error("use the approved GeniusDevAgent main checkout")
     if git(root, "status", "--porcelain", "--", "gda.py", "rules").stdout.strip():
         parser.error("GeniusDevAgent gda.py or rules/ has uncommitted changes")
+    if git(root, "fetch", "origin", "main", check=False).returncode or \
+            git(root, "rev-parse", "HEAD").stdout.strip() != \
+            git(root, "rev-parse", "refs/remotes/origin/main").stdout.strip():
+        parser.error("GeniusDevAgent main is not at origin/main; "
+                     "update the approved checkout first")
+    report = {"committed": [], "pushed": [], "current": [], "divergent": [], "failed": []}
     failures = 0
     for repo in repos_under(fleet):
         if repo.resolve() == root:
             continue
         try:
-            update_repo(root, repo)
+            update_repo(root, repo, report)
         except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
             print("SKIPPED/FAILED {}: {}".format(repo, exc), file=sys.stderr, flush=True)
             failures += 1
-    print("\nFinished. {} repo(s) skipped/failed. No pushes performed.".format(failures))
+    failures += len(report["failed"])
+    print("\nFinished. {} repo(s) skipped/failed; commits: {}, pushed: {}, current: {}, "
+          "divergent: {}, failed: {}.".format(failures, len(report["committed"]),
+                                              len(report["pushed"]), len(report["current"]),
+                                              len(report["divergent"]), len(report["failed"])))
+    for repo, branch, reason in report["failed"]:
+        print("failed push {}: {}: {}".format(repo, branch, reason), file=sys.stderr, flush=True)
     return int(failures != 0)
 
 
