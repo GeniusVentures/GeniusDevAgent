@@ -1,0 +1,269 @@
+import contextlib
+import io
+import subprocess
+import sys
+import tempfile
+import unittest
+import shutil
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import gda  # noqa: E402
+import gda_fleet_update  # noqa: E402
+from test_check import make_tree, write  # noqa: E402
+
+
+class FleetUpdateTests(unittest.TestCase):
+    """Offline end-to-end runs of gda_fleet_update against bare file-path origins."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        base = Path(self.tmp.name)
+        # GeniusDevAgent fixture root: real gda.py, valid tree, HEAD == origin/main.
+        self.gda_root = base / "gda"
+        self.gda_root.mkdir()
+        shutil.copyfile(str(gda.ROOT / "gda.py"), str(self.gda_root / "gda.py"))
+        make_tree(self.gda_root)
+        self.git(self.gda_root, "init")
+        self.git(self.gda_root, "config", "user.name", "Test")
+        self.git(self.gda_root, "config", "user.email", "test@example.invalid")
+        self.git(self.gda_root, "add", ".")
+        self.git(self.gda_root, "commit", "-m", "root base")
+        self.git(self.gda_root, "branch", "-M", "main")
+        self.gda_origin = base / "gda-origin.git"
+        self.git(base, "init", "--bare", str(self.gda_origin))
+        self.git(self.gda_root, "remote", "add", "origin", str(self.gda_origin))
+        self.git(self.gda_root, "push", "-u", "origin", "main")
+        # Fleet bare origin plus the managed project clone under the scan folder.
+        self.origin = base / "origin.git"
+        self.git(base, "init", "--bare", str(self.origin))
+        self.fleet = base / "fleet"
+        self.fleet.mkdir()
+        self.repo = self.fleet / "project"
+        self.git(base, "clone", str(self.origin), str(self.repo))
+        self.git(self.repo, "config", "user.name", "Test")
+        self.git(self.repo, "config", "user.email", "test@example.invalid")
+        write(self.repo / "README.md", "project\n")
+        self.git(self.repo, "add", ".")
+        self.git(self.repo, "commit", "-m", "initial commit")
+        self.git(self.repo, "branch", "-M", "main")
+        self.gda_rules("add", "--sections", "core")
+        self.git(self.repo, "add", "AGENTS.md", "CLAUDE.md")
+        self.git(self.repo, "commit", "-m", "adopt shared rules")
+        self.git(self.repo, "push", "-u", "origin", "main")
+
+    def git(self, cwd, *args, check=True):
+        result = subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True)
+        if check and result.returncode:
+            raise AssertionError("git {} failed: {}".format(" ".join(args), result.stderr))
+        return result
+
+    def gda_rules(self, action, *args):
+        result = subprocess.run(
+            [sys.executable, str(self.gda_root / "gda.py"), "rules", action, str(self.repo)]
+            + list(args), cwd=str(self.gda_root), capture_output=True, text=True)
+        if result.returncode:
+            raise AssertionError("gda rules {} failed: {}".format(action, result.stderr))
+        return result
+
+    def run_fleet(self):
+        out, err = io.StringIO(), io.StringIO()
+        argv = ["gda_fleet_update.py", str(self.fleet), "--gda", str(self.gda_root)]
+        with mock.patch.object(sys, "argv", argv), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = gda_fleet_update.main()
+        return code, out.getvalue() + err.getvalue()
+
+    def rev(self, ref):
+        return self.git(self.repo, "rev-parse", ref).stdout.strip()
+
+    def remote_refs(self):
+        out = self.git(self.repo, "ls-remote", "--heads", "origin").stdout
+        return {line.split("\t")[1] for line in out.splitlines() if line}
+
+    def remote_sha(self, branch):
+        out = self.git(self.repo, "ls-remote", "--heads", "origin", branch).stdout
+        return out.split("\t")[0].strip() if out.strip() else None
+
+    def advance_root(self):
+        """Move the rules source forward and publish it (blocks become stale)."""
+        write(self.gda_root / "rules" / "core.md", "core text v2\n")
+        self.git(self.gda_root, "add", ".")
+        self.git(self.gda_root, "commit", "-m", "rules v2")
+        self.git(self.gda_root, "push", "origin", "main")
+
+    def add_develop(self):
+        self.git(self.repo, "branch", "develop")
+        self.git(self.repo, "push", "-u", "origin", "develop")
+
+    def test_stale_rules_updates_and_pushes(self):
+        self.add_develop()
+        self.advance_root()
+        before = self.rev("main")
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("pushed", out)
+        self.assertNotEqual(self.rev("main"), before)
+        self.assertEqual(self.remote_sha("main"), self.rev("main"))
+        self.assertEqual(self.remote_sha("develop"), self.rev("develop"))
+
+    def test_unpushed_prior_update_pushed_when_current(self):
+        self.add_develop()
+        self.advance_root()
+        self.git(self.repo, "checkout", "--quiet", "develop")
+        self.gda_rules("update")
+        self.git(self.repo, "add", "AGENTS.md")
+        self.git(self.repo, "commit", "-m", "rules v2 on develop")
+        self.git(self.repo, "push", "origin", "develop")
+        self.git(self.repo, "checkout", "--quiet", "main")
+        self.gda_rules("update")
+        self.git(self.repo, "add", "AGENTS.md")
+        self.git(self.repo, "commit", "-m", "rules v2 on main")
+        before = self.rev("main")
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("current", out)
+        self.assertEqual(self.rev("main"), before)
+        self.assertEqual(self.remote_sha("main"), self.rev("main"))
+        self.assertEqual(self.remote_sha("develop"), self.rev("develop"))
+
+    def test_working_branch_never_pushed(self):
+        self.add_develop()
+        self.git(self.repo, "checkout", "-b", "feature")
+        self.advance_root()
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("pushed", out)
+        self.assertEqual(self.remote_refs(), {"refs/heads/main", "refs/heads/develop"})
+        self.assertEqual(self.remote_sha("main"), self.rev("main"))
+        self.assertEqual(self.remote_sha("develop"), self.rev("develop"))
+        subject = self.git(self.repo, "log", "-1", "--format=%s", "feature").stdout.strip()
+        self.assertEqual(subject, gda_fleet_update.MESSAGE)
+
+    def test_divergent_branch_not_pushed_no_force(self):
+        self.add_develop()
+        remote = Path(self.tmp.name) / "remote2"
+        self.git(Path(self.tmp.name), "clone", str(self.origin), str(remote))
+        self.git(remote, "config", "user.name", "Test")
+        self.git(remote, "config", "user.email", "test@example.invalid")
+        write(remote / "remote-note.txt", "remote work\n")
+        self.git(remote, "add", ".")
+        self.git(remote, "commit", "-m", "remote work")
+        self.git(remote, "push", "origin", "main")
+        advanced = self.remote_sha("main")
+        write(self.repo / "notes.txt", "local work\n")
+        self.git(self.repo, "add", ".")
+        self.git(self.repo, "commit", "-m", "local work")
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("divergent", out)
+        self.assertEqual(self.remote_sha("main"), advanced)
+
+    def test_push_rejection_reported_as_failure(self):
+        self.add_develop()
+        hook = self.origin / "hooks" / "pre-receive"
+        hook.write_bytes(b"#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        before_main = self.remote_sha("main")
+        before_develop = self.remote_sha("develop")
+        self.advance_root()
+        code, out = self.run_fleet()
+        self.assertEqual(code, 1)
+        self.assertIn("failed", out)
+        self.assertEqual(self.remote_sha("main"), before_main)
+        self.assertEqual(self.remote_sha("develop"), before_develop)
+
+    def test_reverted_change_blocks_push(self):
+        agents = self.repo / "AGENTS.md"
+        with open(str(agents), "ab") as handle:
+            handle.write(b"\nlocal note outside the block\n")
+        self.git(self.repo, "add", "AGENTS.md")
+        self.git(self.repo, "commit", "-m", "note")
+        write(self.repo / "app.py", "print('app')\n")
+        self.git(self.repo, "add", ".")
+        self.git(self.repo, "commit", "-m", "touch app")
+        self.git(self.repo, "rm", "--quiet", "app.py")
+        self.git(self.repo, "commit", "-m", "revert app")
+        before = self.remote_sha("main")
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("divergent", out)
+        self.assertIn("app.py", out)
+        self.assertEqual(self.remote_sha("main"), before)
+
+    def test_remote_absent_branch_not_published(self):
+        self.git(self.repo, "branch", "develop")
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("divergent", out)
+        self.assertEqual(self.remote_refs(), {"refs/heads/main"})
+
+    def test_root_not_at_origin_main_refuses(self):
+        write(self.gda_root / "rules" / "cpp.md", "cpp text v2\n")
+        self.git(self.gda_root, "add", ".")
+        self.git(self.gda_root, "commit", "-m", "unapproved root change")
+        before = self.rev("main")
+        before_refs = self.remote_refs()
+        out, err = io.StringIO(), io.StringIO()
+        argv = ["gda_fleet_update.py", str(self.fleet), "--gda", str(self.gda_root)]
+        with mock.patch.object(sys, "argv", argv), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            with self.assertRaises(SystemExit) as raised:
+                gda_fleet_update.main()
+        self.assertEqual(raised.exception.code, 2)
+        self.assertEqual(self.rev("main"), before)
+        self.assertEqual(self.remote_refs(), before_refs)
+
+    def test_merge_resolution_smuggle_blocks_push(self):
+        agents = self.repo / "AGENTS.md"
+        base = agents.read_bytes()
+        with open(str(agents), "wb") as handle:
+            handle.write(base + b"\nnote A\n")
+        self.git(self.repo, "add", "AGENTS.md")
+        self.git(self.repo, "commit", "-m", "note A")
+        self.git(self.repo, "branch", "side", "origin/main")
+        self.git(self.repo, "checkout", "--quiet", "side")
+        with open(str(agents), "wb") as handle:
+            handle.write(base + b"\nnote B\n")
+        self.git(self.repo, "add", "AGENTS.md")
+        self.git(self.repo, "commit", "-m", "note B")
+        self.git(self.repo, "checkout", "--quiet", "main")
+        self.git(self.repo, "merge", "--no-commit", "--no-ff", "side", check=False)
+        with open(str(agents), "wb") as handle:
+            handle.write(base + b"\nnote A\nnote B\n")
+        write(self.repo / "smuggled.txt", "smuggled\n")
+        self.git(self.repo, "add", "AGENTS.md", "smuggled.txt")
+        self.git(self.repo, "commit", "-m", "merge side")
+        before = self.remote_sha("main")
+        # Per-commit enumeration misses the merge-resolution content...
+        log_files = self.git(self.repo, "log", "--format=", "--name-only",
+                             "origin/main..main").stdout.split()
+        self.assertNotIn("smuggled.txt", log_files)
+        # ...so only the union predicate catches it.
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("divergent", out)
+        self.assertIn("smuggled.txt", out)
+        self.assertEqual(self.remote_sha("main"), before)
+
+    def test_main_in_other_worktree_not_pushed_repo_fails(self):
+        self.add_develop()
+        self.git(self.repo, "checkout", "-b", "feature")
+        self.advance_root()
+        wt = Path(self.tmp.name) / "wt-main"
+        self.git(self.repo, "worktree", "add", str(wt), "main")
+        self.addCleanup(self.git, self.repo, "worktree", "remove", "--force", str(wt))
+        before_main = self.remote_sha("main")
+        code, out = self.run_fleet()
+        self.assertEqual(code, 1)
+        self.assertIn("SKIPPED/FAILED", out)
+        self.assertIn("failed", out)
+        self.assertEqual(self.remote_sha("main"), before_main)
+        self.assertEqual(self.remote_sha("develop"), self.rev("develop"))
+        self.assertNotIn("refs/heads/feature", self.remote_refs())
+
+
+if __name__ == "__main__":
+    unittest.main()
