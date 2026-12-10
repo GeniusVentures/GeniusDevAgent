@@ -113,3 +113,34 @@ T8 test_replace_refs_never_defeat_predicate: base = pushed rules-add commit on o
 - `python3 gda.py check` — OK
 - `git diff --quiet -- gda_fleet_update.sh gda_fleet_update.bat` — clean
 - Nothing pushed; no planning artifacts in the repo; `.idea/` untouched
+
+## Fix round 3
+
+Independent re-review of PR #14 @ 9e18dd2 (owner-forwarded) found five defects; all fixed root-cause in the suggested order. Premises verified experimentally before coding: restricted refspec leaves refs/remotes stale despite a command-line fetch (fetch exit 0, tracking ref unchanged, ls-remote showing the moved tip); pushing `<validated-sha>:refs/heads/main` publishes exactly the validated object after the branch moves; Apple's system gitconfig sets init.defaultBranch=main locally, explaining why CI (default `master`) failed while local runs passed.
+
+### d31340f — test(fleet): explicit branch initialization in fixtures (D1)
+
+Both bare origins run `git symbolic-ref HEAD refs/heads/main` right after `git init --bare`; origin-advancing clones use an explicit `checkout -B <branch> origin/<branch>` (new `advance_bare` helper, also deduplicating the divergent test's second clone). No production change. Verified under simulated CI: full fleet suite green with `init.defaultBranch=master` forced via `GIT_CONFIG_COUNT` env overrides — the exact failure mode CI hit at tests/test_fleet_update.py:157.
+
+### 520e0be — fix(fleet): validate immutable objects, publish exactly that (D2+D3, one SHA-based redesign)
+
+- classify() returns (state, detail, remote_sha, local_sha) and never reads refs/remotes/*: ls-remote supplies the authoritative remote sha; `git fetch origin <branch>` downloads objects only; local_sha is captured once; ancestry tests and the hardened enumeration (unchanged flags) run over the sha span `remote_sha..local_sha`.
+- publish() pushes `local_sha:refs/heads/<branch>` under `--force-with-lease=refs/heads/<branch>:<remote_sha>` — the validated object, not the mutable ref; commits added after validation stay local.
+- Root gate: `git rev-parse HEAD` compared against the ls-remote sha of origin/main (no fetch, no tracking ref); nonzero/empty ls-remote or mismatch -> parser.error (SystemExit 2).
+- Tests added: `test_push_publishes_validated_sha_not_moved_ref` (interposed push-time branch movement; origin receives the pre-movement sha, moved tip with evil2.py stays local — demonstrated to FAIL with the old ref-name refspec restored), `test_restricted_refspec_stale_tracking_ref` (develop divergent per ls-remote truth, never misreported current, nothing pushed), `test_root_gate_ignores_stale_tracking_ref` (stale tracking ref at the pushed base while real origin/main moved -> SystemExit 2). The lease-rewind interposition moved to the push call (between analysis and publication) so it keeps testing the compare-and-swap under the new call sequence.
+
+### 579ce6c — fix(fleet): fast-forward behind branches before rule commits (D4)
+
+`catch_up()` runs in update_target's temp worktree (after managed(), before the cherry-pick/update flow) and on the current-branch path in update_repo (before gda update/commit): ls-remote sha + fetch, then `merge --ff-only <remote_sha>` when the local tip is strictly behind, so rule commits land on the current remote base instead of manufacturing divergence. Unreachable/absent remotes are left to publish()'s failure reporting; ff failures raise into the existing error paths; ahead/diverged branches proceed unchanged; every push-safety restriction untouched. Pinned by `test_behind_origin_ff_then_pushed` (local main behind advanced origin, rules stale -> ff, rule commit on the new base, "main: pushed", origin == local). All existing divergent/lease/replace-ref tests unchanged and green.
+
+### docs(quick-261209-p8r): reconcile review evidence (D5)
+
+261209-p8r-REVIEW.md: earlier findings (CR-01, WR-01/02, IN-01..05) annotated with resolution commits (236916b / 2122084 / 520e0be for IN-01's supersession); appended "Independent re-review of PR #14 @ 9e18dd2 (owner-forwarded, 2026-12-10)" recording D1-D5 verbatim-in-substance with dispositions and shas. Original reviewer attribution and content preserved.
+
+### Fix round 3 verification
+
+- `python3 -m unittest discover -s tests -p test_fleet_update.py -v` — **22/22 pass** (18 -> 22 scenarios)
+- `python3 -m unittest discover -s tests` — green (final count below)
+- `python3 gda.py check` — OK
+- `git diff --quiet -- gda_fleet_update.sh gda_fleet_update.bat` — clean
+- Nothing pushed (orchestrator pushes after independent verification); `.idea/` untouched
