@@ -14,7 +14,11 @@ PUSHABLE_FILES = {"AGENTS.md"}
 
 
 def run(args, cwd, check=True):
-    result = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    # errors="replace" is required by the NUL-split -z parsing in classify():
+    # undecodable bytes would raise UnicodeDecodeError (a ValueError), which
+    # main() does not catch.
+    result = subprocess.run(args, cwd=cwd, capture_output=True, text=True,
+                            errors="replace")
     if check and result.returncode:
         raise RuntimeError((result.stderr or result.stdout).strip() or str(args))
     return result
@@ -96,48 +100,59 @@ def update_target(root, repo, branch, source):
 
 
 def classify(repo, branch):
-    """Return (state, detail) for branch against its origin counterpart.
+    """Return (state, detail, tip) for branch against its origin counterpart.
 
-    state is one of "remote-absent", "fetch-failed", "current", "ahead",
-    "behind" or "diverged". detail is the sorted list of files touched by
-    unpushed commits for "ahead", the git error text for "fetch-failed",
-    and None otherwise.
+    state is one of "remote-absent", "fetch-failed", "enumerate-failed",
+    "current", "ahead", "behind" or "diverged". detail is the sorted list
+    of files touched by unpushed commits for "ahead", the git error text
+    for "fetch-failed" and "enumerate-failed", and None otherwise. tip is
+    the fetched origin sha the classification is based on, None when the
+    remote state could not be fetched.
     """
     probe = git(repo, "ls-remote", "--exit-code", "--heads", "origin", branch, check=False)
     if probe.returncode == 2:
-        return "remote-absent", None
+        return "remote-absent", None, None
     if probe.returncode:
-        return "fetch-failed", probe.stderr.strip()
+        return "fetch-failed", probe.stderr.strip(), None
     fetch = git(repo, "fetch", "origin", branch, check=False)
     if fetch.returncode:
-        return "fetch-failed", (fetch.stderr or fetch.stdout).strip()
+        return "fetch-failed", (fetch.stderr or fetch.stdout).strip(), None
     remote = "refs/remotes/origin/" + branch
     if git(repo, "show-ref", "--verify", "--quiet", "refs/heads/" + branch,
            check=False).returncode or git(repo, "rev-parse", "--verify", "--quiet",
                                           remote, check=False).returncode:
-        return "diverged", None
+        return "diverged", None, None
     local = git(repo, "rev-parse", "refs/heads/" + branch).stdout.strip()
     tip = git(repo, "rev-parse", remote).stdout.strip()
     if local == tip:
-        return "current", None
+        return "current", None, tip
     ahead = not git(repo, "merge-base", "--is-ancestor", remote, "refs/heads/" + branch,
                    check=False).returncode
     behind = not git(repo, "merge-base", "--is-ancestor", "refs/heads/" + branch, remote,
                      check=False).returncode
     if ahead and not behind:
         span = remote + "..refs/heads/" + branch
-        touched = set(git(repo, "log", "-z", "--format=", "--name-only", span,
-                          check=False).stdout.split("\0"))
-        touched |= set(git(repo, "diff", "--name-only", span, check=False).stdout.splitlines())
-        return "ahead", sorted(path for path in touched if path)
+        # --no-renames: rename detection would hide the source path of a
+        # git mv into AGENTS.md. --diff-merges=first-parent (git >= 2.31):
+        # list each merge's diff against its first parent so paired merges
+        # that add and remove a file cannot net out of the per-commit half.
+        names = git(repo, "log", "-z", "--format=", "--name-only", "--no-renames",
+                    "--diff-merges=first-parent", span, check=False)
+        aggregate = git(repo, "diff", "--name-only", "--no-renames", span, check=False)
+        if names.returncode or aggregate.returncode:
+            reason = (names.stderr or aggregate.stderr).strip() or "enumeration failed"
+            return "enumerate-failed", reason, tip
+        touched = set(names.stdout.split("\0"))
+        touched |= set(aggregate.stdout.splitlines())
+        return "ahead", sorted(path for path in touched if path), tip
     if behind and not ahead:
-        return "behind", None
-    return "diverged", None
+        return "behind", None, tip
+    return "diverged", None, tip
 
 
 def publish(repo, branch, report):
     """Push branch to origin when it is provably safe to publish."""
-    state, detail = classify(repo, branch)
+    state, detail, tip = classify(repo, branch)
     if state == "current":
         report["current"].append((repo, branch))
         print("  {}: current (nothing to push)".format(branch), flush=True)
@@ -145,8 +160,12 @@ def publish(repo, branch, report):
     if state == "ahead":
         others = sorted(set(detail) - PUSHABLE_FILES)
         if not others:
-            push = git(repo, "push", "origin", "refs/heads/" + branch + ":refs/heads/" + branch,
-                       check=False)
+            # --force-with-lease pins the push to the analyzed tip: a
+            # compare-and-swap, not a force push. It refuses when origin
+            # moved after the fetch, so never-analyzed commits cannot be
+            # re-published over a rewind.
+            push = git(repo, "push", "--force-with-lease=refs/heads/" + branch + ":" + tip,
+                       "origin", "refs/heads/" + branch + ":refs/heads/" + branch, check=False)
             if push.returncode:
                 reason = (push.stderr or push.stdout).strip().splitlines()
                 reason = reason[0] if reason else "push rejected"
@@ -160,9 +179,10 @@ def publish(repo, branch, report):
         print("  {}: divergent (unpushed commits touch: {})".format(branch, ", ".join(others)),
               flush=True)
         return
-    if state == "fetch-failed":
-        report["failed"].append((repo, branch, detail or "fetch failed"))
-        print("  {}: failed ({})".format(branch, detail), file=sys.stderr, flush=True)
+    if state in ("fetch-failed", "enumerate-failed"):
+        reason = detail or state.replace("-", " ")
+        report["failed"].append((repo, branch, reason))
+        print("  {}: failed ({})".format(branch, reason), file=sys.stderr, flush=True)
         return
     report["divergent"].append((repo, branch))
     if state == "remote-absent":
@@ -190,10 +210,10 @@ def update_repo(root, repo, report):
         source = commit_rules(repo)
     print("  {}: {}".format(branch, source[:12] if source else "current"), flush=True)
     states = {}
+    if source:
+        report["committed"].append((repo, branch, source[:12]))
     if branch in ("main", "develop"):
         states[branch] = "committed" if source else "current"
-        if source:
-            report["committed"].append((repo, branch, source[:12]))
     errors = []
     for target in ("develop", "main"):
         if target != branch:
@@ -226,13 +246,14 @@ def main():
         parser.error("use the approved GeniusDevAgent main checkout")
     if git(root, "status", "--porcelain", "--", "gda.py", "rules").stdout.strip():
         parser.error("GeniusDevAgent gda.py or rules/ has uncommitted changes")
-    if git(root, "fetch", "origin", "main", check=False).returncode or \
-            git(root, "rev-parse", "HEAD").stdout.strip() != \
-            git(root, "rev-parse", "refs/remotes/origin/main").stdout.strip():
+    fetched = git(root, "fetch", "origin", "main", check=False)
+    root_tip = git(root, "rev-parse", "refs/remotes/origin/main", check=False)
+    if fetched.returncode or root_tip.returncode or \
+            git(root, "rev-parse", "HEAD").stdout.strip() != root_tip.stdout.strip():
         parser.error("GeniusDevAgent main is not at origin/main; "
                      "update the approved checkout first")
     report = {"committed": [], "pushed": [], "current": [], "divergent": [], "failed": []}
-    failures = 0
+    repo_failures = 0
     for repo in repos_under(fleet):
         if repo.resolve() == root:
             continue
@@ -240,15 +261,14 @@ def main():
             update_repo(root, repo, report)
         except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
             print("SKIPPED/FAILED {}: {}".format(repo, exc), file=sys.stderr, flush=True)
-            failures += 1
-    failures += len(report["failed"])
+            repo_failures += 1
     print("\nFinished. {} repo(s) skipped/failed; commits: {}, pushed: {}, current: {}, "
-          "divergent: {}, failed: {}.".format(failures, len(report["committed"]),
-                                              len(report["pushed"]), len(report["current"]),
-                                              len(report["divergent"]), len(report["failed"])))
+          "divergent: {}, failed branches: {}.".format(
+              repo_failures, len(report["committed"]), len(report["pushed"]),
+              len(report["current"]), len(report["divergent"]), len(report["failed"])))
     for repo, branch, reason in report["failed"]:
         print("failed push {}: {}: {}".format(repo, branch, reason), file=sys.stderr, flush=True)
-    return int(failures != 0)
+    return int(repo_failures + len(report["failed"]) != 0)
 
 
 if __name__ == "__main__":
