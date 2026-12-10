@@ -129,7 +129,7 @@ The test substrate is a prerequisite, not an afterthought. Verify the verifier.
 
 ## 7. Convergence rules
 
-The full convergence rule set lives in the Workflow cost section of the AGENTS.md rules block (`rules/core.md` in GeniusDevAgent) — one independent review per required gate, evidence reuse compared by git hash, targeted re-review, no addenda or disposition ledgers, stop-and-diagnose after two failed correction rounds, automatic advance once the required gates pass, and the iteration-cap and owner-decision rules. Apply them at every gate and correction loop described in this playbook; this section intentionally holds no second copy.
+The full convergence rule set lives in the Workflow cost section of the AGENTS.md rules block (`rules/core.md` in GeniusDevAgent), including the iteration-cap and owner-decision rules; that section is the single full copy. Apply it at every gate and correction loop described in this playbook.
 
 ## 8. Findings, readiness and durable evidence
 

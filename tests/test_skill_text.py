@@ -28,6 +28,20 @@ class SkillTextTests(unittest.TestCase):
         self.assertIn("keep going with implementation, tests and unrelated tasks", text)
         self.assertIn("Never self-review as fallback", text)
         self.assertIn("explicit owner decision recorded in the review", text)
+        # Absent key vs failed lookup must stay distinct; a failed lookup is an engine failure.
+        self.assertIn("Only a query that succeeds and prints nothing establishes the key is absent",
+                      text)
+        # Blocked-gate scope and one-run exception binding.
+        self.assertIn("at earlier integration gates, block the affected successors", text)
+        self.assertIn("bind any exception to the exact revision, stage and gate", text)
+
+    def test_effective_skill_verification_is_fail_closed(self):
+        text = self.read(SKILLS / "architecture-review" / "SKILL.md")
+        # gda.py's checks are stated precisely, and the loaded-skill gap is
+        # closed by trusted verification, not dropped.
+        self.assertIn("do not verify the effective resolution or content of the loaded skills",
+                      text.lower())
+        self.assertIn("return REVIEW INCOMPLETE when that verification is unavailable", text)
 
     def test_convergence_rules_have_one_home(self):
         home = self.read(CONVERGENCE_HOME)
@@ -42,9 +56,16 @@ class SkillTextTests(unittest.TestCase):
                 text = self.read(path)
                 self.assertIn("Workflow cost", text)
                 self.assertIn("rules/core.md", text)
-                # No skill or the playbook keeps a second full copy.
-                self.assertNotIn("never reopen a resolved finding without new evidence",
-                                 text.lower())
+                # No skill or the playbook keeps a second copy, not even a
+                # summarized restatement of the directives.
+                for phrase in ("never reopen a resolved finding without new evidence",
+                               "one independent review per required gate",
+                               "evidence reuse compared by git hash",
+                               "targeted re-review",
+                               "stop-and-diagnose after two failed correction rounds",
+                               "native records only",
+                               "automatic advance"):
+                    self.assertNotIn(phrase, text.lower())
 
     def test_architecture_review_references_the_playbook_on_demand(self):
         text = self.read(SKILLS / "architecture-review" / "SKILL.md")

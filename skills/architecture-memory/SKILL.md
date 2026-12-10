@@ -9,7 +9,7 @@ Treat version-controlled project records as the portable engineering memory. Do 
 
 ## Convergence
 
-Follow the shared convergence rules in the Workflow cost section of the AGENTS.md rules block (`rules/core.md` in GeniusDevAgent) where they touch memory and decision records: evidence reuse compared by git hash, targeted re-review, stop-and-diagnose after two failed correction rounds, native records only.
+Follow the shared convergence rules in the Workflow cost section of the AGENTS.md rules block (`rules/core.md` in GeniusDevAgent) where they touch memory and decision records; that section is the single full copy.
 
 ## Discover and load before work
 
