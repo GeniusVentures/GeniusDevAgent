@@ -441,6 +441,19 @@ class FleetUpdateTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, 2)
         self.assertEqual(self.remote_sha("main"), before)
 
+    def test_behind_origin_ff_then_pushed(self):
+        self.advance_bare(self.origin, "main", "remote-adv")
+        advanced = self.remote_sha("main")
+        self.advance_root()
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("main: pushed", out)
+        # The rule commit landed on the advanced remote base and shipped.
+        self.assertEqual(self.remote_sha("main"), self.rev("main"))
+        self.assertEqual(self.git(self.repo, "merge-base", "--is-ancestor",
+                                  advanced, "main", check=False).returncode, 0)
+        self.assertNotEqual(self.rev("main"), advanced)
+
     def test_claude_md_only_commit_blocks_push(self):
         write(self.repo / "CLAUDE.md", "@AGENTS.md\n\nproject claude notes\n")
         self.git(self.repo, "add", "CLAUDE.md")

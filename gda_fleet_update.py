@@ -77,6 +77,27 @@ def commit_rules(repo, source=None):
     return git(repo, "rev-parse", "HEAD").stdout.strip()
 
 
+def catch_up(repo, branch):
+    """Fast-forward branch to origin's tip when it is strictly behind.
+
+    Runs in a checkout of branch, before any rule commit is created, so
+    the commit lands on the current remote base instead of manufacturing
+    divergence. The remote tip comes from ls-remote by sha (never the
+    tracking ref); an unreachable or absent remote is left to publish().
+    An ff that cannot complete raises and lands in the existing error
+    path; ahead or diverged branches proceed unchanged.
+    """
+    probe = git(repo, "ls-remote", "--exit-code", "--heads", "origin", branch, check=False)
+    fields = probe.stdout.split() if not probe.returncode else []
+    if not fields or git(repo, "fetch", "origin", branch, check=False).returncode:
+        return
+    remote_sha = fields[0]
+    local_sha = git(repo, "rev-parse", "HEAD").stdout.strip()
+    if local_sha != remote_sha and not git(repo, "merge-base", "--is-ancestor", local_sha,
+                                           remote_sha, check=False).returncode:
+        git(repo, "merge", "--ff-only", remote_sha)
+
+
 def update_target(root, repo, branch, source):
     if git(repo, "show-ref", "--verify", "--quiet", "refs/heads/" + branch,
            check=False).returncode:
@@ -87,6 +108,7 @@ def update_target(root, repo, branch, source):
         try:
             if not managed(root, wt):
                 return "no managed rules"
+            catch_up(wt, branch)
             if gda(root, wt, "check", "--latest", check=False).returncode == 0:
                 return "current"
             gda(root, wt, "update")
@@ -217,6 +239,7 @@ def update_repo(root, repo, report):
         if (repo / git(repo, "rev-parse", "--git-path", state).stdout.strip()).exists():
             raise RuntimeError("Git operation in progress: " + state)
     print("\n{} [{}]".format(repo, branch), flush=True)
+    catch_up(repo, branch)
     source = None
     if gda(root, repo, "check", "--latest", check=False).returncode:
         gda(root, repo, "update")
