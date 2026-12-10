@@ -31,13 +31,14 @@ class GsdEvidenceTests(unittest.TestCase):
         self.git("commit", "-m", message)
         return self.git("rev-parse", "HEAD")
 
-    def make_repo(self, directory, base_reviewers, stage_name, head_reviewers=None):
+    def make_repo(self, directory, base_reviewers, stage_name, head_reviewers=None, raw=None):
         self.git("init")
         self.git("config", "user.name", "Test")
         self.git("config", "user.email", "test@example.invalid")
         config = self.repo / ".planning" / "config.json"
         config.parent.mkdir(parents=True, exist_ok=True)
-        config.write_text(json.dumps({"review": {"default_reviewers": base_reviewers}}))
+        config.write_text(raw if raw is not None
+                          else json.dumps({"review": {"default_reviewers": base_reviewers}}))
         (self.repo / "source.txt").write_text("base\n")
         base = self.commit("base")
         if head_reviewers is not None:
@@ -137,13 +138,37 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assertIn("equals implementer engine", err)
 
     def test_malformed_base_default_reviewers_fails_closed(self):
-        # A dict (or null/string) at the base revision must authorize nothing, not its keys.
+        # A dict (or null/string) at the base revision is malformed configuration,
+        # reported distinctly from an unlisted reviewer, and authorizes nothing.
         base, reviewed = self.make_repo("quick/test", {"gemini": False}, "ARCHITECTURE-REVIEW.md")
         self.write_record("REVIEW.md", reviewed, base, reviewer="gemini/x")
         head = self.commit("review")
         code, err = self.evidence(base, head)
         self.assertEqual(code, 1)
-        self.assertIn("not in base review.default_reviewers", err)
+        self.assertIn("malformed base reviewer configuration", err)
+
+    def test_duplicate_base_reviewer_key_fails(self):
+        # Plain json.loads would keep the last duplicate key and authorize it.
+        raw = ('{"review": {"default_reviewers": ["codex"], '
+               '"default_reviewers": ["gemini"]}}')
+        base, reviewed = self.make_repo("quick/test", None, "ARCHITECTURE-REVIEW.md", raw=raw)
+        self.write_record("REVIEW.md", reviewed, base, reviewer="gemini/x")
+        head = self.commit("review")
+        code, err = self.evidence(base, head)
+        self.assertEqual(code, 1)
+        self.assertIn("malformed base reviewer configuration", err)
+        self.assertNotIn("not in base review.default_reviewers", err)
+
+    def test_null_member_in_base_reviewers_fails(self):
+        # A malformed member must invalidate the whole list, not be filtered
+        # out while the valid strings still authorize.
+        base, reviewed = self.make_repo("quick/test", ["codex", None], "ARCHITECTURE-REVIEW.md")
+        self.write_record("REVIEW.md", reviewed, base, reviewer="codex/x")
+        head = self.commit("review")
+        code, err = self.evidence(base, head)
+        self.assertEqual(code, 1)
+        self.assertIn("malformed base reviewer configuration", err)
+        self.assertNotIn("not in base review.default_reviewers", err)
 
     def test_supporting_doc_edited_after_approval_fails(self):
         base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md")
