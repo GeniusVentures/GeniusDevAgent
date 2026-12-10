@@ -15,7 +15,7 @@ A phase is one integrated change, even when several agents research, plan or imp
 
 ## Convergence
 
-Follow the shared convergence rules in the Workflow cost section of the AGENTS.md rules block (`rules/core.md` in GeniusDevAgent): one independent review per required gate, evidence reuse compared by git hash, targeted re-review, stop-and-diagnose after two failed correction rounds, native records only, automatic advance once the required gates pass.
+Follow the shared convergence rules in the Workflow cost section of the AGENTS.md rules block (`rules/core.md` in GeniusDevAgent); that section is the single full copy.
 
 ## 1. Establish a common baseline before fan-out
 
