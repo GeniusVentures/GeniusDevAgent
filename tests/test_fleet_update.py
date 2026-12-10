@@ -34,11 +34,13 @@ class FleetUpdateTests(unittest.TestCase):
         self.git(self.gda_root, "branch", "-M", "main")
         self.gda_origin = base / "gda-origin.git"
         self.git(base, "init", "--bare", str(self.gda_origin))
+        self.git(self.gda_origin, "symbolic-ref", "HEAD", "refs/heads/main")
         self.git(self.gda_root, "remote", "add", "origin", str(self.gda_origin))
         self.git(self.gda_root, "push", "-u", "origin", "main")
         # Fleet bare origin plus the managed project clone under the scan folder.
         self.origin = base / "origin.git"
         self.git(base, "init", "--bare", str(self.origin))
+        self.git(self.origin, "symbolic-ref", "HEAD", "refs/heads/main")
         self.fleet = base / "fleet"
         self.fleet.mkdir()
         self.repo = self.fleet / "project"
@@ -98,6 +100,19 @@ class FleetUpdateTests(unittest.TestCase):
         self.git(self.repo, "branch", "develop")
         self.git(self.repo, "push", "-u", "origin", "develop")
 
+    def advance_bare(self, bare, branch, name):
+        """Advance <branch> on a bare origin from an explicit-branch clone."""
+        remote = Path(self.tmp.name) / name
+        self.git(Path(self.tmp.name), "clone", str(bare), str(remote))
+        self.git(remote, "config", "user.name", "Test")
+        self.git(remote, "config", "user.email", "test@example.invalid")
+        self.git(remote, "checkout", "--quiet", "-B", branch, "origin/" + branch)
+        write(remote / "remote-note.txt", "remote work\n")
+        self.git(remote, "add", ".")
+        self.git(remote, "commit", "-m", "remote work on " + branch)
+        self.git(remote, "push", "origin", branch)
+        return remote
+
     def test_stale_rules_updates_and_pushes(self):
         self.add_develop()
         self.advance_root()
@@ -147,14 +162,7 @@ class FleetUpdateTests(unittest.TestCase):
 
     def test_divergent_branch_not_pushed_no_force(self):
         self.add_develop()
-        remote = Path(self.tmp.name) / "remote2"
-        self.git(Path(self.tmp.name), "clone", str(self.origin), str(remote))
-        self.git(remote, "config", "user.name", "Test")
-        self.git(remote, "config", "user.email", "test@example.invalid")
-        write(remote / "remote-note.txt", "remote work\n")
-        self.git(remote, "add", ".")
-        self.git(remote, "commit", "-m", "remote work")
-        self.git(remote, "push", "origin", "main")
+        self.advance_bare(self.origin, "main", "remote2")
         advanced = self.remote_sha("main")
         write(self.repo / "notes.txt", "local work\n")
         self.git(self.repo, "add", ".")
