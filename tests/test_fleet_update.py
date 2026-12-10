@@ -104,7 +104,8 @@ class FleetUpdateTests(unittest.TestCase):
         before = self.rev("main")
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
-        self.assertIn("pushed", out)
+        self.assertIn("main: pushed", out)
+        self.assertIn("develop: pushed", out)
         self.assertNotEqual(self.rev("main"), before)
         self.assertEqual(self.remote_sha("main"), self.rev("main"))
         self.assertEqual(self.remote_sha("develop"), self.rev("develop"))
@@ -124,7 +125,8 @@ class FleetUpdateTests(unittest.TestCase):
         before = self.rev("main")
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
-        self.assertIn("current", out)
+        self.assertIn("main: pushed", out)
+        self.assertIn("develop: current (nothing to push)", out)
         self.assertEqual(self.rev("main"), before)
         self.assertEqual(self.remote_sha("main"), self.rev("main"))
         self.assertEqual(self.remote_sha("develop"), self.rev("develop"))
@@ -135,7 +137,8 @@ class FleetUpdateTests(unittest.TestCase):
         self.advance_root()
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
-        self.assertIn("pushed", out)
+        self.assertIn("main: pushed", out)
+        self.assertIn("develop: pushed", out)
         self.assertEqual(self.remote_refs(), {"refs/heads/main", "refs/heads/develop"})
         self.assertEqual(self.remote_sha("main"), self.rev("main"))
         self.assertEqual(self.remote_sha("develop"), self.rev("develop"))
@@ -158,7 +161,7 @@ class FleetUpdateTests(unittest.TestCase):
         self.git(self.repo, "commit", "-m", "local work")
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
-        self.assertIn("divergent", out)
+        self.assertIn("main: divergent", out)
         self.assertEqual(self.remote_sha("main"), advanced)
 
     def test_push_rejection_reported_as_failure(self):
@@ -171,7 +174,8 @@ class FleetUpdateTests(unittest.TestCase):
         self.advance_root()
         code, out = self.run_fleet()
         self.assertEqual(code, 1)
-        self.assertIn("failed", out)
+        self.assertIn("main: failed", out)
+        self.assertIn("develop: failed", out)
         self.assertEqual(self.remote_sha("main"), before_main)
         self.assertEqual(self.remote_sha("develop"), before_develop)
 
@@ -189,7 +193,7 @@ class FleetUpdateTests(unittest.TestCase):
         before = self.remote_sha("main")
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
-        self.assertIn("divergent", out)
+        self.assertIn("main: divergent", out)
         self.assertIn("app.py", out)
         self.assertEqual(self.remote_sha("main"), before)
 
@@ -197,7 +201,7 @@ class FleetUpdateTests(unittest.TestCase):
         self.git(self.repo, "branch", "develop")
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
-        self.assertIn("divergent", out)
+        self.assertIn("develop: divergent", out)
         self.assertEqual(self.remote_refs(), {"refs/heads/main"})
 
     def test_root_not_at_origin_main_refuses(self):
@@ -244,7 +248,7 @@ class FleetUpdateTests(unittest.TestCase):
         # ...so only the union predicate catches it.
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
-        self.assertIn("divergent", out)
+        self.assertIn("main: divergent", out)
         self.assertIn("smuggled.txt", out)
         self.assertEqual(self.remote_sha("main"), before)
 
@@ -259,10 +263,141 @@ class FleetUpdateTests(unittest.TestCase):
         code, out = self.run_fleet()
         self.assertEqual(code, 1)
         self.assertIn("SKIPPED/FAILED", out)
-        self.assertIn("failed", out)
+        self.assertIn("1 repo(s) skipped/failed", out)
+        self.assertIn("develop: pushed", out)
         self.assertEqual(self.remote_sha("main"), before_main)
         self.assertEqual(self.remote_sha("develop"), self.rev("develop"))
         self.assertNotIn("refs/heads/feature", self.remote_refs())
+
+    def test_rename_evasion_blocks_push(self):
+        # origin/main carries a valid block under another name and no
+        # AGENTS.md; a single git mv renames it into AGENTS.md.
+        self.git(self.repo, "rm", "--quiet", "AGENTS.md", "CLAUDE.md")
+        root_head = self.git(self.gda_root, "rev-parse", "HEAD").stdout.strip()
+        write(self.repo / "block.md",
+              gda.render_block(self.gda_root, ["core"], root_head, "\n"))
+        self.git(self.repo, "add", ".")
+        self.git(self.repo, "commit", "-m", "carry the block under another name")
+        self.git(self.repo, "push", "origin", "main")
+        self.git(self.repo, "mv", "block.md", "AGENTS.md")
+        self.git(self.repo, "commit", "-m", "rename into AGENTS.md")
+        before = self.remote_sha("main")
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("main: divergent", out)
+        self.assertIn("block.md", out)
+        self.assertEqual(self.remote_sha("main"), before)
+
+    def test_enumeration_failure_fails_closed(self):
+        self.advance_root()
+        before = self.remote_sha("main")
+        real_git = gda_fleet_update.git
+
+        def failing_git(repo, *args, check=True):
+            if args[0] in ("log", "diff") and "--name-only" in args:
+                return subprocess.CompletedProcess(("git",) + args, 128, "", "fatal: bad object")
+            return real_git(repo, *args, check=check)
+
+        out, err = io.StringIO(), io.StringIO()
+        argv = ["gda_fleet_update.py", str(self.fleet), "--gda", str(self.gda_root)]
+        with mock.patch.object(sys, "argv", argv), \
+                mock.patch.object(gda_fleet_update, "git", failing_git), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = gda_fleet_update.main()
+        self.assertEqual(code, 1)
+        self.assertIn("main: failed", out.getvalue() + err.getvalue())
+        self.assertEqual(self.remote_sha("main"), before)
+        report = {"committed": [], "pushed": [], "current": [], "divergent": [], "failed": []}
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(gda_fleet_update, "git", failing_git), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            gda_fleet_update.publish(self.repo, "main", report)
+        self.assertEqual(len(report["failed"]), 1)
+        self.assertEqual(report["pushed"], [])
+
+    def test_paired_merge_netting_blocks_push(self):
+        agents = self.repo / "AGENTS.md"
+        base = agents.read_bytes()
+        self.git(self.repo, "branch", "side", "origin/main")
+        self.git(self.repo, "checkout", "--quiet", "side")
+        self.git(self.repo, "commit", "--allow-empty", "-m", "side empty 1")
+        self.git(self.repo, "checkout", "--quiet", "main")
+        with open(str(agents), "wb") as handle:
+            handle.write(base + b"\nnote A\n")
+        self.git(self.repo, "add", "AGENTS.md")
+        self.git(self.repo, "commit", "-m", "note A")
+        self.git(self.repo, "merge", "--no-commit", "--no-ff", "side", check=False)
+        write(self.repo / "smuggled.txt", "smuggled\n")
+        self.git(self.repo, "add", "smuggled.txt")
+        self.git(self.repo, "commit", "-m", "M1 adds smuggled")
+        self.git(self.repo, "checkout", "--quiet", "side")
+        self.git(self.repo, "commit", "--allow-empty", "-m", "side empty 2")
+        self.git(self.repo, "checkout", "--quiet", "main")
+        self.git(self.repo, "merge", "--no-commit", "--no-ff", "side", check=False)
+        self.git(self.repo, "rm", "--quiet", "smuggled.txt")
+        self.git(self.repo, "commit", "-m", "M2 removes smuggled")
+        before = self.remote_sha("main")
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("main: divergent", out)
+        self.assertIn("smuggled.txt", out)
+        self.assertEqual(self.remote_sha("main"), before)
+
+    def test_lease_refuses_after_remote_rewind(self):
+        self.advance_root()
+        rewind_to = self.rev("main~1")
+        real_git = gda_fleet_update.git
+        rewound = []
+
+        def rewinding_git(repo, *args, check=True):
+            result = real_git(repo, *args, check=check)
+            # main() resolves the scan folder, so compare resolved paths.
+            if args[:2] == ("fetch", "origin") and \
+                    Path(repo).resolve() == self.repo.resolve() and not rewound:
+                rewound.append(True)
+                self.git(self.origin, "update-ref", "refs/heads/main", rewind_to)
+            return result
+
+        with mock.patch.object(gda_fleet_update, "git", rewinding_git):
+            code, out = self.run_fleet()
+        self.assertEqual(code, 1)
+        self.assertIn("main: failed", out)
+        self.assertEqual(self.remote_sha("main"), rewind_to)
+        self.assertNotEqual(self.remote_sha("main"), self.rev("main"))
+
+    def test_claude_md_only_commit_blocks_push(self):
+        write(self.repo / "CLAUDE.md", "@AGENTS.md\n\nproject claude notes\n")
+        self.git(self.repo, "add", "CLAUDE.md")
+        self.git(self.repo, "commit", "-m", "claude note")
+        before = self.remote_sha("main")
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("main: divergent", out)
+        self.assertIn("CLAUDE.md", out)
+        self.assertEqual(self.remote_sha("main"), before)
+
+    def test_unreachable_origin_reports_failure(self):
+        self.git(self.repo, "remote", "set-url", "origin",
+                 str(Path(self.tmp.name) / "missing.git"))
+        self.advance_root()
+        code, out = self.run_fleet()
+        self.assertEqual(code, 1)
+        self.assertIn("main: failed", out)
+        self.assertNotIn("main: divergent", out)
+
+    def test_summary_separates_repo_and_branch_failures(self):
+        self.add_develop()
+        hook = self.origin / "hooks" / "pre-receive"
+        hook.write_bytes(b"#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        self.advance_root()
+        code, out = self.run_fleet()
+        self.assertEqual(code, 1)
+        self.assertIn("0 repo(s) skipped/failed", out)
+        self.assertIn("commits: 2", out)
+        self.assertIn("failed branches: 2", out)
+        self.assertIn("main: failed", out)
+        self.assertIn("develop: failed", out)
 
 
 if __name__ == "__main__":
