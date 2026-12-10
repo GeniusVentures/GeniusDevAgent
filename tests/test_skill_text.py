@@ -28,9 +28,10 @@ class SkillTextTests(unittest.TestCase):
         self.assertIn("keep going with implementation, tests and unrelated tasks", text)
         self.assertIn("Never self-review as fallback", text)
         self.assertIn("explicit owner decision recorded in the review", text)
-        # Absent key vs failed lookup must stay distinct; a failed lookup is an engine failure.
-        self.assertIn("Only a query that succeeds and prints nothing establishes the key is absent",
-                      text)
+        # Absent key vs failed lookup must stay distinct; resolution must be
+        # base-revision-bound, never a working-directory lookup.
+        self.assertIn("never from a working-directory config lookup", text)
+        self.assertIn("only when the key is confirmed absent at that revision", text)
         # Blocked-gate scope and one-run exception binding.
         self.assertIn("at earlier integration gates, block the affected successors", text)
         self.assertIn("bind any exception to the exact revision, stage and gate", text)
