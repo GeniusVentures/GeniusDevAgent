@@ -17,7 +17,7 @@ When this skill is loaded into gsd-code-reviewer, the external engine writes the
 
    ```bash
    OUT=$(mktemp)
-   codex -a never exec --ephemeral -m "$MODEL" -c model_reasoning_effort="$EFFORT" \
+   codex -a never exec --ephemeral -m "$MODEL" -c "model_reasoning_effort=\"$EFFORT\"" \
      -s read-only --skip-git-repo-check -o "$OUT" - < "$PROMPT_FILE"
    ```
 

@@ -82,6 +82,22 @@ class GsdConfigTests(unittest.TestCase):
         self.assertEqual(gda.gsd_configure(self.repo, False, True), 0)
         self.assertEqual(path.read_bytes(), before)
 
+    def test_explicit_review_depth_wins(self):
+        path = self.write({"workflow": {"code_review_depth": "standard"}})
+        self.assertEqual(gda.gsd_configure(self.repo, False, True, "deep"), 0)
+        self.assertEqual(json.loads(path.read_text())["workflow"]["code_review_depth"], "deep")
+        self.assertEqual(gda.gsd_configure(self.repo, False, False, "quick"), 0)
+        self.assertEqual(json.loads(path.read_text())["workflow"]["code_review_depth"], "quick")
+        self.assertEqual(gda.gsd_configure(self.repo, False, False, "thorough"), 1)
+
+    def test_review_depth_cli_is_configure_only(self):
+        self.write({})
+        with self.assertRaises(SystemExit):
+            gda.main(["gsd", "check", str(self.repo), "--review-depth", "deep"])
+        self.assertEqual(gda.main(["gsd", "configure", str(self.repo), "--review-depth", "quick"]), 0)
+        config = json.loads((self.repo / ".planning" / "config.json").read_text())
+        self.assertEqual(config["workflow"]["code_review_depth"], "quick")
+
     def test_fresh_project_gets_review_defaults(self):
         path = self.write({})
         self.assertEqual(gda.gsd_configure(self.repo), 0)
