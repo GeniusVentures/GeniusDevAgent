@@ -59,6 +59,8 @@ Scope note (why probes matter): when AGENTS.md **already exists** at the origin 
 
 Also add a pinning test next to `test_merge_resolution_smuggle_blocks_push` (tests/test_fleet_update.py:219): base without AGENTS.md on origin, one unpushed `git mv big.txt AGENTS.md` commit plus a valid managed block, assert divergent + `big.txt` in output + origin ref unchanged.
 
+_Resolution (fix round 1): `--no-renames` added to both enumeration commands in 236916b; pinned by `test_rename_evasion_blocks_push` in 2122084._
+
 ## Warnings
 
 ### WR-01: Fetch-failure exit-code contract has no test
@@ -67,11 +69,15 @@ Also add a pinning test next to `test_merge_resolution_smuggle_blocks_push` (tes
 **Issue:** The contract states "fetch errors ... are reported as failures and the process exits non-zero" (README.md:131, plan R7/T-fleet-04). No test exercises the `fetch-failed` path (`classify()` gda_fleet_update.py:109-113). The `ls-remote` exit-code handling is subtle (`returncode == 2` → remote-absent vs any other nonzero → fetch-failed); a regression such as `if probe.returncode:` (collapsing transport errors into remote-absent) or mapping fetch failures to divergent would flip real network/auth failures into exit-0 "divergent" runs while the entire suite stays green. Every keyword assertion in the suite is also satisfied vacuously by the always-printed summary line (see IN-05), so nothing else would catch it.
 **Fix:** Add one offline test: point the fleet repo's `origin` at a nonexistent local path (`git remote set-url origin <tmp>/missing.git`), run the updater with a stale block, assert exit code 1, `"failed"` in stderr output, and origin refs of other repos untouched. `ls-remote` exits 128 for an unreachable remote, so this exercises the non-2 nonzero branch fully offline.
 
+_Resolution (fix round 1): `test_unreachable_origin_reports_failure` added in 2122084 (exit 1, `main: failed`, never `main: divergent`)._
+
 ### WR-02: No test pins that non-AGENTS.md managed-file commits (CLAUDE.md) block pushes
 
 **File:** `tests/test_fleet_update.py:101-130` (missing scenario)
 **Issue:** `PUSHABLE_FILES = {"AGENTS.md"}` (gda_fleet_update.py:13) is the core strictness of the safety predicate, and `gda rules add` writes both AGENTS.md and CLAUDE.md (the plan's fixture rules call this out explicitly). No test creates an unpushed commit touching only CLAUDE.md and asserts divergent + origin unchanged. A future widening of `PUSHABLE_FILES` to include CLAUDE.md (plausible "fix" since rules add touches both) would pass the whole suite while publishing CLAUDE.md changes — a contract #1 break.
 **Fix:** Add one test: unpushed commit modifying only CLAUDE.md (block otherwise current), assert exit 0, "divergent" reason listing CLAUDE.md, and `remote_sha("main")` unchanged.
+
+_Resolution (fix round 1): `test_claude_md_only_commit_blocks_push` added in 2122084._
 
 ## Info
 
@@ -81,11 +87,15 @@ Also add a pinning test next to `test_merge_resolution_smuggle_blocks_push` (tes
 **Issue:** If `git fetch origin main` in the root succeeds but produces no `refs/remotes/origin/main` (root remote configured with a fetch refspec that doesn't map `main`, e.g. a single-branch/mirror variant), the second `rev-parse` runs with `check=True` and raises an uncaught `RuntimeError` — a traceback and exit 1 instead of the intended clean `parser.error` (exit 2). It still refuses before scanning, so it is safe-loud, just not the designed refusal path.
 **Fix:** Give both root-gate `rev-parse` calls `check=False` and route nonzero into the same `parser.error`.
 
+_Resolution (fix round 1): 236916b made the gate read the tracking ref with check=False. Superseded in fix round 3 (520e0be): the gate no longer reads refs/remotes/* at all — it compares rev-parse HEAD against the ls-remote sha, closing the same hole for stale tracking refs._
+
 ### IN-02: fetch-failed print can show an empty reason while the report stores a real one
 
 **File:** `gda_fleet_update.py:163-166`
 **Issue:** When git writes its error to an empty stderr/stdout pair, `detail` is `""`; the report entry gets `"fetch failed"` (via `detail or "fetch failed"`) but the print formats `detail` directly, producing `main: failed ()`.
 **Fix:** Print `detail or "fetch failed"` in line 165 to match line 164.
+
+_Resolution (fix round 1): 236916b — publish() computes one `reason` value used for both the report entry and the printed line._
 
 ### IN-03: UnicodeDecodeError escapes the per-repo exception isolation on Windows
 
@@ -93,17 +103,23 @@ Also add a pinning test next to `test_merge_resolution_smuggle_blocks_push` (tes
 **Issue:** `run()` uses `text=True`, which decodes with the locale encoding (cp1252 on the CI Windows py3.9 runner). `git log -z --name-only` emits raw, unquoted paths (`-z` disables `core.quotePath` quoting), so an unpushed commit touching a non-ASCII path whose UTF-8 bytes include 0x81/0x8D/0x8F/0x90/0x9D raises `UnicodeDecodeError` — a `ValueError`, not in the `(OSError, RuntimeError, subprocess.SubprocessError)` tuples of `update_repo`/`main`. The whole fleet run aborts with a traceback mid-scan instead of skipping one repo. It fails safe (crash occurs before any push decision completes), and mojibake paths merely classify as divergent.
 **Fix:** Decode the two listing outputs defensively (run them with `text=False` and `.decode(..., errors="replace")` locally in `classify`), or add `UnicodeDecodeError` to the caught exceptions in `update_repo` and `main`.
 
+_Resolution (fix round 1): 236916b took the first shape — `errors="replace"` on the single `subprocess.run` call in run(), documented as required by the NUL-split parsing._
+
 ### IN-04: Summary conflates repo failures with push failures and undercounts feature-branch commits
 
 **File:** `gda_fleet_update.py:193-196,244-248`
 **Issue:** (a) `failures` sums per-repo exceptions and `len(report["failed"])` but the summary labels the total "N repo(s) skipped/failed" — a repo that both raised and had a rejected push is counted twice and described as two repos. (b) Commits created on the current working/feature branch are never appended to `report["committed"]` (only main/develop branches are), so "commits: N" undercounts local commits created — README says the report counts "local commits created". Both are reporting-accuracy only; exit-code semantics are correct.
 **Fix:** Track repo failures and push failures as separate summary numbers, and append feature-branch `source` commits to `report["committed"]` (or reword the README/summary to "main/develop commits created").
 
+_Resolution (fix round 1): 236916b reports "N repo(s) skipped/failed" and "failed branches: N" separately and counts working-branch commits; pinned by `test_summary_separates_repo_and_branch_failures` and the worktree test in 2122084._
+
 ### IN-05: Keyword assertions are vacuously satisfied by the summary line
 
 **File:** `tests/test_fleet_update.py:107,127,138,161,174,192,200,247,262`
 **Issue:** The end-of-run summary (gda_fleet_update.py:245-248) always contains the literal words `pushed`, `current`, `divergent` and `failed`, so every `assertIn("<word>", out)` passes regardless of behavior. The tests are saved by their strong assertions (`remote_sha`/`remote_refs`/exit-code equality), so nothing is currently masked, but the keyword asserts give false confidence and would not catch a regression that the strong asserts don't already cover (see WR-01).
 **Fix:** Assert on the per-branch line form, e.g. `assertIn("main: pushed", out)` / `assertIn("develop: divergent (", out)`, or drop the keyword asserts in favor of the ref assertions.
+
+_Resolution (fix round 1): 2122084 converted the keyword asserts to per-branch line asserts across the suite._
 
 ---
 
@@ -119,3 +135,19 @@ _Out of scope per v1 rules: performance; the deliberate locked decisions (D-01 p
 _Reviewed: 2026-12-10_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: deep_
+
+## Independent re-review of PR #14 @ 9e18dd2 (owner-forwarded, 2026-12-10)
+
+Five findings from the independent review of the PR head, recorded verbatim-in-substance with executor dispositions. Fix round 2 (replace-ref blindness, b56267c + 73e3582) predates this review round and is covered by its own SUMMARY section.
+
+**D1 — test fixtures depend on the runner's default branch (CI, all four platforms).** The bare-origin fixtures relied on `init.defaultBranch` (and a clone's default checkout of the bare's HEAD): on CI gits defaulting to `master`, the divergent test's second clone had no `main` to push and failed at tests/test_fleet_update.py:157. Local runs passed only because Apple's system-level gitconfig sets `init.defaultBranch=main`. **Disposition: fixed in d31340f** — every bare origin runs `git symbolic-ref HEAD refs/heads/main` after `init --bare`, and origin-advancing clones use an explicit `checkout -B <branch> origin/<branch>`. Verified by running the fleet suite with `init.defaultBranch=master` forced through `GIT_CONFIG_COUNT` env overrides: 18/18 green.
+
+**D2 — mutable-ref TOCTOU between validation and publication.** classify() validated whatever `refs/heads/<branch>` and `refs/remotes/origin/<branch>` resolved to, but publish() pushed the ref name, so a branch that moved between classify and push published commits that were never enumerated. **Disposition: fixed in 520e0be** — classify() works from shas (4-tuple: state, detail, remote_sha, local_sha; local_sha captured once) and publish() pushes `local_sha:refs/heads/<branch>`, publishing exactly the validated object; later commits stay local. Pinned by `test_push_publishes_validated_sha_not_moved_ref` (demonstrated to fail on the old ref-name refspec).
+
+**D3 — stale tracking refs under a restricted `remote.origin.fetch` refspec.** classify() and the root revision gate read `refs/remotes/origin/*`, which a restricted refspec leaves stale even after a command-line `git fetch origin <branch>` (verified: fetch exit 0, tracking ref unchanged, ls-remote showing the moved tip) — misreporting moved branches as current and letting a stale root tracking ref approve an unapproved revision. **Disposition: fixed in 520e0be** — ls-remote is the sole source of remote state (classify and the root gate compare against the ls-remote sha); refs/remotes is never read. Pinned by `test_restricted_refspec_stale_tracking_ref` and `test_root_gate_ignores_stale_tracking_ref`.
+
+**D4 — rule commits manufactured divergence on behind branches.** The updater created rule commits without first fetching the consuming repo's branch state, so a strictly-behind local branch gained a commit on a stale base and became unpublishable for no reason. **Disposition: fixed in 579ce6c** — `catch_up()` (ls-remote sha + fetch + `merge --ff-only` when strictly behind) runs in update_target's worktree and on the current-branch path before any rule commit; ff failure lands in the existing error path; ahead/diverged proceed unchanged; all push-safety restrictions untouched. Pinned by `test_behind_origin_ff_then_pushed`.
+
+**D5 — review evidence reconciliation.** The committed review record predated fix rounds 1-3 and carried no dispositions. **Disposition: this commit** — earlier findings (CR-01, WR-01/02, IN-01..05) annotated with their resolution commits above; this section records the round-3 findings.
+
+**Round-3 verification (executor):** fleet suite `python3 -m unittest discover -s tests -p test_fleet_update.py -v` 22/22; full suite `python3 -m unittest discover -s tests` green; `python3 gda.py check` OK; `git diff --quiet -- gda_fleet_update.sh gda_fleet_update.bat` clean. See the "Fix round 3" section of 261209-p8r-SUMMARY.md for per-commit detail.
