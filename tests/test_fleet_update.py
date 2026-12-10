@@ -358,13 +358,14 @@ class FleetUpdateTests(unittest.TestCase):
         rewound = []
 
         def rewinding_git(repo, *args, check=True):
-            result = real_git(repo, *args, check=check)
-            # main() resolves the scan folder, so compare resolved paths.
-            if args[:2] == ("fetch", "origin") and \
+            # Rewind the bare origin between classify's analysis and the
+            # push. main() resolves the scan folder, so compare resolved
+            # paths.
+            if args[0] == "push" and \
                     Path(repo).resolve() == self.repo.resolve() and not rewound:
                 rewound.append(True)
                 self.git(self.origin, "update-ref", "refs/heads/main", rewind_to)
-            return result
+            return real_git(repo, *args, check=check)
 
         with mock.patch.object(gda_fleet_update, "git", rewinding_git):
             code, out = self.run_fleet()
@@ -372,6 +373,73 @@ class FleetUpdateTests(unittest.TestCase):
         self.assertIn("main: failed", out)
         self.assertEqual(self.remote_sha("main"), rewind_to)
         self.assertNotEqual(self.remote_sha("main"), self.rev("main"))
+
+    def test_push_publishes_validated_sha_not_moved_ref(self):
+        self.advance_root()
+        real_git = gda_fleet_update.git
+        validated = {"sha": None}
+
+        def moving_git(repo, *args, check=True):
+            # Move the local branch between validation and the push; only
+            # the validated sha may be published.
+            if args[0] == "push" and \
+                    Path(repo).resolve() == self.repo.resolve() and \
+                    validated["sha"] is None:
+                validated["sha"] = real_git(self.repo, "rev-parse",
+                                            "refs/heads/main").stdout.strip()
+                write(self.repo / "evil2.py", "evil2\n")
+                real_git(self.repo, "add", "evil2.py")
+                real_git(self.repo, "commit", "-m", "move main after validation")
+            return real_git(repo, *args, check=check)
+
+        with mock.patch.object(gda_fleet_update, "git", moving_git):
+            code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("main: pushed", out)
+        self.assertEqual(self.remote_sha("main"), validated["sha"])
+        self.assertNotEqual(self.remote_sha("main"), self.rev("main"))
+        self.assertNotEqual(self.git(self.repo, "cat-file", "-e",
+                                     validated["sha"] + ":evil2.py",
+                                     check=False).returncode, 0)
+        self.assertEqual(self.git(self.repo, "cat-file", "-e",
+                                  self.rev("main") + ":evil2.py",
+                                  check=False).returncode, 0)
+
+    def test_restricted_refspec_stale_tracking_ref(self):
+        self.add_develop()
+        self.git(self.repo, "config", "remote.origin.fetch",
+                 "+refs/heads/main:refs/remotes/origin/main")
+        self.advance_bare(self.origin, "develop", "remote-dev")
+        advanced = self.remote_sha("develop")
+        # Local develop would look publishable against the stale tracking
+        # ref; classification must use the ls-remote truth instead.
+        self.git(self.repo, "checkout", "--quiet", "develop")
+        with open(str(self.repo / "AGENTS.md"), "ab") as handle:
+            handle.write(b"\nlocal note outside the block\n")
+        self.git(self.repo, "add", "AGENTS.md")
+        self.git(self.repo, "commit", "-m", "note on develop")
+        self.git(self.repo, "checkout", "--quiet", "main")
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("develop: divergent", out)
+        self.assertNotIn("develop: current (nothing to push)", out)
+        self.assertEqual(self.remote_sha("develop"), advanced)
+
+    def test_root_gate_ignores_stale_tracking_ref(self):
+        # The root's tracking ref is stale at the base commit while the
+        # real origin/main moved; a stale ref must not approve the run.
+        self.git(self.gda_root, "config", "remote.origin.fetch",
+                 "+refs/heads/other:refs/remotes/origin/other")
+        self.advance_bare(self.gda_origin, "main", "remote-root")
+        before = self.remote_sha("main")
+        out, err = io.StringIO(), io.StringIO()
+        argv = ["gda_fleet_update.py", str(self.fleet), "--gda", str(self.gda_root)]
+        with mock.patch.object(sys, "argv", argv), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            with self.assertRaises(SystemExit) as raised:
+                gda_fleet_update.main()
+        self.assertEqual(raised.exception.code, 2)
+        self.assertEqual(self.remote_sha("main"), before)
 
     def test_claude_md_only_commit_blocks_push(self):
         write(self.repo / "CLAUDE.md", "@AGENTS.md\n\nproject claude notes\n")
