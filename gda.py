@@ -616,7 +616,11 @@ def _skill_aliases(names: Tuple[str, ...]) -> Set[str]:
     return {prefix + name for name in names for prefix in _SKILL_PREFIXES}
 
 
-def gsd_configure(repo: Path, check_only: bool = False, migrate: bool = False) -> int:
+GSD_REVIEW_DEPTHS = ("quick", "standard", "deep")
+
+
+def gsd_configure(repo: Path, check_only: bool = False, migrate: bool = False,
+                  review_depth: Optional[str] = None) -> int:
     path = repo / ".planning" / "config.json"
     try:
         if not path.is_file() or not path.resolve().is_relative_to(repo.resolve()):
@@ -658,7 +662,11 @@ def gsd_configure(repo: Path, check_only: bool = False, migrate: bool = False) -
         models.setdefault("codex", "gpt-6.2-astra")
         review.setdefault("default_reviewers", ["codex"])
         depth = workflow.get("code_review_depth")
-        if depth not in ("quick", "standard", "deep") or (migrate and depth == "deep"):
+        if review_depth is not None:
+            if review_depth not in GSD_REVIEW_DEPTHS:
+                raise ValueError("invalid review depth: " + str(review_depth))
+            workflow["code_review_depth"] = review_depth
+        elif depth not in GSD_REVIEW_DEPTHS or (migrate and depth == "deep"):
             workflow["code_review_depth"] = "standard"
         if config == json.loads(original):
             print("gsd: configuration already current")
@@ -811,6 +819,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     gsd.add_argument("repo", nargs="?", default=".")
     gsd.add_argument("--migrate", action="store_true",
                      help="also undo forced settings from the old configure (deep depth, executor review skills)")
+    gsd.add_argument("--review-depth", choices=GSD_REVIEW_DEPTHS,
+                     help="set workflow.code_review_depth explicitly (configure only; overrides --migrate)")
     gsd.add_argument("--base", help="full target commit SHA for evidence check")
     gsd.add_argument("--head", help="full PR head SHA for evidence check")
     gsd.add_argument("--policy", help="full approved GeniusDevAgent policy SHA")
@@ -832,7 +842,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             if not all((args.base, args.head, args.policy)):
                 parser.error("gsd evidence requires --base, --head and --policy")
             return gsd_evidence(repo, args.base, args.head, args.policy)
-        return gsd_configure(repo, args.action == "check", args.migrate)
+        if args.review_depth is not None and args.action != "configure":
+            parser.error("--review-depth applies only to gsd configure")
+        return gsd_configure(repo, args.action == "check", args.migrate, args.review_depth)
     if args.command == "check":
         errors = check(ROOT)
         for error in errors:
