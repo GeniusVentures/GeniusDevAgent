@@ -94,6 +94,9 @@ class GsdConfigTests(unittest.TestCase):
         self.write({})
         with self.assertRaises(SystemExit):
             gda.main(["gsd", "check", str(self.repo), "--review-depth", "deep"])
+        with self.assertRaises(SystemExit):
+            gda.main(["gsd", "evidence", str(self.repo), "--base", "a", "--head", "b",
+                      "--policy", "c", "--review-depth", "deep"])
         self.assertEqual(gda.main(["gsd", "configure", str(self.repo), "--review-depth", "quick"]), 0)
         config = json.loads((self.repo / ".planning" / "config.json").read_text())
         self.assertEqual(config["workflow"]["code_review_depth"], "quick")

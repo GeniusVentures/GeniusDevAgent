@@ -619,6 +619,15 @@ def _skill_aliases(names: Tuple[str, ...]) -> Set[str]:
 GSD_REVIEW_DEPTHS = ("quick", "standard", "deep")
 
 
+def _unique_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key: " + key)
+        result[key] = value
+    return result
+
+
 def gsd_configure(repo: Path, check_only: bool = False, migrate: bool = False,
                   review_depth: Optional[str] = None) -> int:
     path = repo / ".planning" / "config.json"
@@ -626,14 +635,7 @@ def gsd_configure(repo: Path, check_only: bool = False, migrate: bool = False,
         if not path.is_file() or not path.resolve().is_relative_to(repo.resolve()):
             raise ValueError("expected an existing project-local .planning/config.json")
         original = path.read_text(encoding="utf-8")
-        def unique_pairs(pairs):
-            result = {}
-            for key, value in pairs:
-                if key in result:
-                    raise ValueError("duplicate JSON key: " + key)
-                result[key] = value
-            return result
-        config = json.loads(original, object_pairs_hook=unique_pairs)
+        config = json.loads(original, object_pairs_hook=_unique_pairs)
         if not isinstance(config, dict):
             raise ValueError("GSD config must be an object")
         registrations = config.setdefault("agent_skills", {})
@@ -738,12 +740,20 @@ def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
         if proc.returncode != 0:
             return set()
         try:
-            listed = json.loads(proc.stdout.decode("utf-8"))["review"]["default_reviewers"]
-        except (ValueError, KeyError, TypeError):
+            config = json.loads(proc.stdout.decode("utf-8"), object_pairs_hook=_unique_pairs)
+            listed = config["review"]["default_reviewers"]
+        except ValueError:
+            # Includes duplicate JSON keys: a malformed base config must not authorize.
+            raise ValueError("malformed base reviewer configuration")
+        except KeyError:
             return set()
-        if not isinstance(listed, list):
-            return set()
-        return {x.strip().lower() for x in listed if isinstance(x, str) and x.strip()}
+        except TypeError:
+            raise ValueError("malformed base reviewer configuration")
+        # Validate the whole list: one malformed member authorizes nothing.
+        if not isinstance(listed, list) or \
+                any(not isinstance(x, str) or not x.strip() for x in listed):
+            raise ValueError("malformed base reviewer configuration")
+        return {x.strip().lower() for x in listed}
 
     try:
         base, head = revision(base), revision(head)
@@ -836,14 +846,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         if repo == Path.home().resolve():
             print("refusing to configure the home folder", file=sys.stderr)
             return 1
+        if args.review_depth is not None and args.action != "configure":
+            parser.error("--review-depth applies only to gsd configure")
         if args.action == "evidence":
             if args.migrate:
                 parser.error("--migrate applies only to gsd configure and gsd check")
             if not all((args.base, args.head, args.policy)):
                 parser.error("gsd evidence requires --base, --head and --policy")
             return gsd_evidence(repo, args.base, args.head, args.policy)
-        if args.review_depth is not None and args.action != "configure":
-            parser.error("--review-depth applies only to gsd configure")
         return gsd_configure(repo, args.action == "check", args.migrate, args.review_depth)
     if args.command == "check":
         errors = check(ROOT)
