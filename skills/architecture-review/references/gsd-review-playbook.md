@@ -152,7 +152,7 @@ Maintain a durable review record at the established phase path or PR review surf
 - Traceability/coverage result, dependency graph result, prioritized findings, corrections and explicit owner decisions.
 - Verification performed and not performed; required manual evidence, deferred scope, residual risks, and the verdict for this specific gate.
 
-Re-review only the changed component and its consumers (source, plans, requirements, dependencies, build/test gates or review policy; compare by git hash). An earlier approval is not a blanket authorization for a later revision. Never claim a phase, PR or release is complete merely because its planning artifacts are approved.
+Re-review scope follows the convergence rules in the Workflow cost section of the shared rules block ([rules/core.md](../../../rules/core.md)). An earlier approval is not a blanket authorization for a later revision. Never claim a phase, PR or release is complete merely because its planning artifacts are approved.
 
 ## 9. Automation and adoption
 
