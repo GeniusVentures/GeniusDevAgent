@@ -261,6 +261,12 @@ Do not use function-level includes, globals, singletons, callbacks, friend acces
 
 A rule that matters should be enforced by tests, the compiler, `clang-tidy`, `clang-format`, CMake, CI, or another automated check whenever practical.
 
+### Build configuration: local Debug, CI/CD Release
+
+- Use **Debug** exclusively for routine local C++ configure, build, test, and verification tasks on every supported host. Select the project's existing Debug preset or build directory explicitly (including `--config Debug` and `ctest -C Debug` for multi-config generators). Use matching Debug dependencies; verify the effective configuration rather than trusting a cached default.
+- Leave Release builds, tests, packaging, and cross-platform Release verification to CI/CD. Do not initiate a local Release build or switch to Release to resolve a local Debug failure unless the owner explicitly authorizes a narrowly scoped Release reproduction. Do not ask the owner to run checks that CI/CD can perform.
+- If a local build accidentally uses Release, correct the configuration and rerun the required Debug checks. Record the actual configuration and results; an accidental Release failure is not evidence of a Debug regression. Investigate genuine Release failures through CI/CD using the existing dependency and build system, without blind reruns or redundant consumer workarounds. A green Debug build does not prove Release compatibility.
+
 Before declaring C++ work complete:
 
 1. format changed C++ files with the repository `clang-format`;
