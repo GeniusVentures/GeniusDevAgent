@@ -107,7 +107,7 @@ class GsdConfigTests(unittest.TestCase):
         result = json.loads(path.read_text())
         self.assertEqual(result["workflow"]["code_review_depth"], "standard")
         self.assertEqual(result["review"]["default_reviewers"], ["codex"])
-        self.assertEqual(result["review"]["models"]["codex"], "gpt-6.2-astra")
+        self.assertEqual(result["review"]["models"]["codex"], "gpt-6.3-astra")
         self.assertEqual(result["agent_skills"]["gsd-executor"], ["global:architecture-memory"])
 
     def test_repo_path_with_another_spelling(self):

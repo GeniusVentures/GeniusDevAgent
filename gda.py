@@ -661,7 +661,7 @@ def gsd_configure(repo: Path, check_only: bool = False, migrate: bool = False,
             raise ValueError("review.models must be an object")
         # Fill missing keys only; explicit project settings win. GSD reads
         # workflow.code_review_depth as quick|standard|deep (default standard).
-        models.setdefault("codex", "gpt-6.2-astra")
+        models.setdefault("codex", "gpt-6.3-astra")
         review.setdefault("default_reviewers", ["codex"])
         depth = workflow.get("code_review_depth")
         if review_depth is not None:
