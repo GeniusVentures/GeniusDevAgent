@@ -34,7 +34,7 @@ These convergence rules govern every review gate and correction loop; they are t
 2. Reuse review evidence while its inputs (files, requirements, decisions, policy) are unchanged; compare by git hash. A change invalidates evidence only for that component and its consumers.
 3. Fix confirmed findings directly in the plan or code; re-review only the corrected findings and what they touch. Never reopen a resolved finding without new evidence.
 4. Optional improvements never block.
-5. After two failed correction rounds on the same finding, stop and diagnose that defect — no new full review.
+5. Hard limit: two external review attempts per native gate (initial plus one targeted recheck), and twelve per native task across all gates. Count failures, retries, fallback engines, new findings and all agents/sessions. Use the installed review budget launcher for Codex; never call raw Codex or split/rename tasks, stages or worktrees to reset the budget. No nested review loops. When exhausted, stop the affected gate, retain evidence, and continue authorized independent work. Only the owner may authorize a separate budget extension; the launcher has no agent override.
 6. No corrective directives, ruling documents, addenda or disposition ledgers; use the native records: decisions, CONTEXT, PLAN, SUMMARY, REVIEW.
 7. Apply existing approved architecture and make routine implementation choices yourself; ask the owner only for a material change to approved architecture or conflicting approved decisions.
 8. Use scripts, compilers, linters and tests for anything they can check, and send the reviewer the diff and affected files, not the repo or planning history.
