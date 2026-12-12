@@ -171,6 +171,18 @@ python3 /path/to/GeniusDevAgent/gda.py gsd check .
 
 This merges the native .planning/config.json agent_skills registrations for planner, plan checker, verifier and code reviewer using global: skill references; the executor registers only architecture-memory (it builds, it does not review). Configure fills only missing review defaults — review.models.codex, review.default_reviewers and workflow.code_review_depth ("standard") — and leaves every other setting, including workflow toggles and workflow.code_review_command, untouched; an invalid depth (anything but quick|standard|deep) becomes "standard", and explicit project settings always win. Pass `--migrate` for repositories the old forced configure wrote: it turns an existing "deep" depth into "standard" and removes the executor's architecture-review and gsd-consistency-review registrations. Without the flag an existing "deep" stays. To choose the depth explicitly, pass `--review-depth quick|standard|deep` to configure; it overrides both the existing value and `--migrate`. Other project settings and unrelated skill registrations are preserved. Review the resulting diff before committing. Existing project-local aliases for these shared skills are normalized to global: references, not deleted from disk; check for shadowing copies. The command requires an existing GSD project and does not install GSD or modify its workflows. Check verifies configuration only, not actual invocation.
 
+### Codex model compatibility
+
+The default is `gpt-6.2-astra`, the last model reported working in the deployed ChatGPT-authenticated Codex CLI. A published model or successful login is not proof that the consuming account can serve it. Do not change the shared default without a successful minimal inference on the actual CLI/auth combination, with its version, model and effort recorded. Keep explicit project selections; configure does not silently downgrade them.
+
+For an affected project already configured with the rejected `gpt-6.3-astra` ID, explicitly select the last working model (or another owner-approved, verified ID):
+
+```sh
+python3 /path/to/GeniusDevAgent/gda.py gsd configure . --codex-model gpt-6.2-astra
+```
+
+Review and commit the authorized configuration through the trusted baseline process before relying on it for a formal review. A candidate cannot change the reviewer configuration used to approve itself. Do not retry an identical rejected model/auth combination or start a new review loop to test availability.
+
 ## GSD review roles
 
 Use [architecture-memory](skills/architecture-memory/SKILL.md) to discover and maintain project-owned architectural decisions, rationale and approval evidence across fresh CLI sessions and GSD phases. Reviewers propose memory candidates; authorized maintainers record ratified decisions. Reuse existing project records and link them from the project entry point. Test retrieval in a fresh session without chat history. Adopt the updated shared rules through the existing approved rules workflow.
