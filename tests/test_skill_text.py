@@ -49,6 +49,9 @@ class SkillTextTests(unittest.TestCase):
         for phrase in ("One independent review per required gate",
                        "Never reopen a resolved finding without new evidence",
                        "no new full review",
+                       "two external review attempts per native gate",
+                       "twelve per native task",
+                       "no splitting or renaming tasks",
                        "advance to the next native GSD step automatically",
                        "ruling documents, addenda or disposition ledgers"):
             self.assertIn(phrase, home)
