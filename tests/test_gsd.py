@@ -107,8 +107,33 @@ class GsdConfigTests(unittest.TestCase):
         result = json.loads(path.read_text())
         self.assertEqual(result["workflow"]["code_review_depth"], "standard")
         self.assertEqual(result["review"]["default_reviewers"], ["codex"])
-        self.assertEqual(result["review"]["models"]["codex"], "gpt-6.3-astra")
+        self.assertEqual(result["review"]["models"]["codex"], "gpt-6.2-astra")
         self.assertEqual(result["agent_skills"]["gsd-executor"], ["global:architecture-memory"])
+
+    def test_explicit_codex_model_repairs_previous_default(self):
+        path = self.write({"review": {"models": {"codex": "gpt-6.3-astra",
+                                                 "gemini": "custom"},
+                                     "default_reviewers": ["codex"]}})
+        self.assertEqual(gda.gsd_configure(self.repo), 0)
+        self.assertEqual(json.loads(path.read_text())["review"]["models"]["codex"],
+                         "gpt-6.3-astra")
+        self.assertEqual(gda.main(["gsd", "configure", str(self.repo),
+                                  "--codex-model", "gpt-6.2-astra"]), 0)
+        models = json.loads(path.read_text())["review"]["models"]
+        self.assertEqual(models, {"codex": "gpt-6.2-astra", "gemini": "custom"})
+        self.assertEqual(gda.gsd_configure(self.repo, True), 0)
+
+    def test_invalid_codex_model_does_not_modify_config(self):
+        path = self.write({})
+        before = path.read_bytes()
+        self.assertEqual(gda.gsd_configure(self.repo, codex_model=" "), 1)
+        self.assertEqual(path.read_bytes(), before)
+        with self.assertRaises(SystemExit):
+            gda.main(["gsd", "check", str(self.repo), "--codex-model", "test"])
+        with self.assertRaises(SystemExit):
+            gda.main(["gsd", "evidence", str(self.repo), "--codex-model", "test",
+                      "--base", "a", "--head", "b", "--policy", "c"])
+        self.assertEqual(path.read_bytes(), before)
 
     def test_repo_path_with_another_spelling(self):
         # CI temp folders have a second name (macOS /private/var, Windows 8.3 short names).
