@@ -72,7 +72,7 @@ class StandupExampleTests(unittest.TestCase):
 
     def test_expected_example_files_exist(self):
         for name in ("single-project.md", "multi-project.md",
-                     "correction.md", "README.md"):
+                     "correction.md", "sharing.md", "README.md"):
             self.assertIn(name, self.examples)
         for name in ("single-project.md", "multi-project.md", "correction.md"):
             self.assertTrue(self.examples[name]["records"], name)
