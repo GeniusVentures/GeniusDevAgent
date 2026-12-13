@@ -1,5 +1,6 @@
 import sys
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "skills" / "pending-reviews"))
@@ -36,6 +37,19 @@ class PendingReviewsTests(unittest.TestCase):
         item["assigned"] = {"nodes": [{"createdAt": at(4, "x")["createdAt"], "assignee": {"login": "Me"}}]}
         lists = pending.classify([item], set(), "me")
         self.assertEqual([(r[0][:10], r[1]) for r in lists["assigned_me"]], [("2026-01-04", "boss")])
+
+    def test_markdown_is_split_by_repo_and_pings_nobody(self):
+        def row(repo, number):
+            item = {"number": number, "title": "[x] bump @types/node", "url": "https://h/" + repo,
+                    "repository": {"nameWithOwner": "org/" + repo}}
+            return (at(2, "x")["createdAt"], "Boss", item)
+        lists = {"review_me": [], "assigned_me": [row("b", 2)], "mentions_me": [],
+                 "review_them": [row("a", 1)], "mentions_them": []}
+        out = pending.render(lists, "me", "org", datetime(2026, 1, 5, tzinfo=timezone.utc))
+        self.assertLess(out.index("## a"), out.index("## b"))
+        self.assertIn("- Review by `Boss`: [#1 \\[x\\] bump types/node](https://h/a) - since", out)
+        self.assertNotIn("@", out)
+        self.assertNotIn("Pending on", out[:out.index("## b")])
 
     def test_mention_is_pending_until_the_mentioned_person_writes_again(self):
         item = pr("u", "me", comments=[
