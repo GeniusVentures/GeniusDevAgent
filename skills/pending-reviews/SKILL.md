@@ -1,6 +1,6 @@
 ---
 name: pending-reviews
-description: List what is waiting on review requests and @mentions across the GeniusVentures GitHub org, for the current gh user or another login. Use when someone asks what is pending, what they need to review or answer, what they are waiting on, or who has not reviewed their PRs.
+description: List what is waiting on review requests, assignments and @mentions across the GeniusVentures GitHub org, for the current gh user or another login. Use when someone asks what is pending, what they need to review or answer, what is assigned to them, what they are waiting on, or who has not reviewed their PRs.
 ---
 
 # Pending reviews
@@ -22,5 +22,6 @@ How it decides:
 
 - Only open issues and PRs in non-archived repos.
 - A review is pending while GitHub still lists the reviewer as requested.
+- Every open item you are assigned to is listed, dated from the assignment.
 - A mention is unanswered until the mentioned person comments or reviews on the same item afterwards. Reactions and pushed commits do not count.
 - Team mentions, quoted text and bot commands such as `@codex review` are ignored.
