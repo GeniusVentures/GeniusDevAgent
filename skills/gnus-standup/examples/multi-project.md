@@ -54,7 +54,7 @@ Vega fix passed its smoke check on the preview channel (21:50).
 ## Orion API — 2026-03-03
 - Completed:
   - Migrated the events table to the new schema
-  - Reviewed migration results and signed off
+  - Reviewed migration results
   - Extracted shared client types with Vega Web
 - Human contributions:
   - Paired on the migration and the results review
@@ -64,7 +64,6 @@ Vega fix passed its smoke check on the preview channel (21:50).
 - AI execution hours (including unattended): 1.5 measured (span-log 1.2 h + separate 0.3 h doc rebuild)
 - Concurrent projects: Vega Web (shared refactor hour)
 - Delivery and verification:
-  - Migration applied to staging
   - Checkpoint verified, row counts match
 - Next / blockers:
   - Next: Schedule the production migration window
@@ -108,11 +107,10 @@ work unobserved; shared refactor hour counted once, under Orion API.
       "project": "Orion API",
       "completed": [
         {"summary": "Migrated the events table to the new schema"},
-        {"summary": "Reviewed migration results and signed off"},
+        {"summary": "Reviewed migration results"},
         {"summary": "Extracted shared client types with Vega Web"}
       ],
       "verification": [
-        {"summary": "Migration applied to staging"},
         {"summary": "Checkpoint verified, row counts match"}
       ],
       "blockers": [
