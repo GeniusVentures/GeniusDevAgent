@@ -143,7 +143,7 @@ work unobserved; shared refactor hour counted once, under Orion API.
       "human_time": {"hours": null, "provenance": "unknown"},
       "ai_runtime": {"hours": 1.9, "provenance": "estimated"},
       "unattended": {"hours": null, "provenance": "unknown"},
-      "unlogged_human_work": {"hours": null, "provenance": "self-reported"},
+      "unlogged_human_work": {"hours": null, "provenance": "unknown"},
       "overlapping_tasks": true
     }
   ],

@@ -88,6 +88,8 @@ class StandupExampleTests(unittest.TestCase):
                     for field in ("record_id", "date", "contributor_alias",
                                   "skill_revision", "confirmation_status"):
                         self.assertTrue(record.get(field), "%s empty in %s" % (field, rid))
+                    self.assertRegex(record["skill_revision"],
+                                     r"^gnus-standup@[A-Za-z0-9._-]+$")
                     self.assertRegex(record["date"], r"^\d{4}-\d{2}-\d{2}$")
                     self.assertIn(record["confirmation_status"],
                                   ("confirmed", "unconfirmed"))
@@ -116,9 +118,10 @@ class StandupExampleTests(unittest.TestCase):
                                             or isinstance(hours, (int, float)),
                                             "%s.hours invalid in %s" % (field, rid))
                         if "unlogged_human_work" in project:
-                            self.assertEqual(
-                                project["unlogged_human_work"]["provenance"],
-                                "self-reported")
+                            unlogged = project["unlogged_human_work"]
+                            expected = ("self-reported" if unlogged["hours"] is not None
+                                        else "unknown")
+                            self.assertEqual(unlogged["provenance"], expected)
                 seen_ids.append(record["record_id"])
         self.assertEqual(len(seen_ids), len(set(seen_ids)),
                          "record_id values must be unique")
