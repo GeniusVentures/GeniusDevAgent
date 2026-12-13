@@ -79,8 +79,9 @@ verbatim in its project's Markdown section, so the pair stays
 machine-checkable. The unlogged-work line follows SKILL.md: carry the
 confirmed value as self-reported, render unknown with null hours while
 the contributor has not confirmed, and omit the line only when the user
-confirms there was none. Multi-project reports also include the brief daily total SKILL.md
-requires, labeled partial when any contributing hours are unknown, and
+confirms there was none. Multi-project reports also include the brief
+daily total SKILL.md requires, labeled partial when any contributing
+hours are unknown, and
 end with the data-quality note; single-project reports include neither
 unless the host adapter flags gaps.
 
