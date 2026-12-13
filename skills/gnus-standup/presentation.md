@@ -12,19 +12,33 @@ Do not wire any output to a consumer client until that schema is published.
 Every record is a JSON object with `record_type` (`standup` or
 `correction`), a unique `record_id`, `date` (`YYYY-MM-DD`),
 `contributor_alias`, `skill_revision` and `confirmation_status`
-(`confirmed` or `unconfirmed`), plus a payload that depends on the type.
+(`confirmed` or `unconfirmed`). Type-specific keys sit at the top level
+of the record — never nested under a payload key.
+
+- `record_id` is `STU-YYYY-MM-DD-X` for standups and `COR-YYYY-MM-DD-X`
+  for corrections, where X continues that day's sequence (A, B, ...).
+- `skill_revision` names the skill content the host ran, as
+  `gnus-standup@<revision>`, where the revision is the last change to
+  this skill folder. The examples use synthetic revisions.
 
 A standup record carries a `projects` array. Each project entry has:
 
 - `project` — the project name, identical to its Markdown heading
-- `completed`, `verification`, `blockers`, `next_actions` — arrays of
-  objects, each with a short `summary` string
+- `completed` — work that landed that day (commits, merges, releases)
+- `verification` — evidence that completed work was checked: review
+  outcomes, test or CI results, deploy or smoke status
+- `blockers` — anything currently blocking progress
+- `next_actions` — planned next steps
+- all four are arrays of objects with a short `summary` string, taken
+  from the gathered evidence (git, sessions, standup notes); never
+  invent entries or fill a list to avoid an empty one
 - `human_time`, `ai_runtime`, `unattended` — hour objects, each with
   `hours` (a number, or null when unknown) and `provenance`
 - optional `unlogged_human_work` — an hour object whose `provenance` is
   always self-reported, per the skill's unlogged-work line
-- `overlapping_tasks` — true when that project's tasks spanned other
-  projects that day
+- `overlapping_tasks` — true for every project a spanning task touched
+  that day, on the counting project and the others alike; omit the key
+  when no task spanned projects
 
 Multi-project records add `day_total`: `hours` is the sum of the numeric
 `human_time` values of projects whose human hours are known (null never
@@ -41,18 +55,30 @@ record is never edited or reissued; a correction is always a new record.
   unknown. State the evidence for estimates.
 - Unknown is never zero: `hours` is null and the report renders the word
   unknown.
-- `unattended` is a subset of `ai_runtime`.
+- `unattended` is a subset of `ai_runtime`. If the record cannot show
+  whether AI time was unattended, `unattended` is unknown — do not
+  report a measured zero.
 - Tasks spanning several projects are counted once, in one project only.
 - Never count elapsed session time as active work, and never default to
   an eight-hour day.
+- Round every hour value to one decimal place, in the record and the
+  report (3.0, not 3 or 3.00). When one value mixes measured and
+  estimated parts, its provenance is estimated and the report states
+  the breakdown.
 
 ## Markdown pairing
 
 The report uses the exact SKILL.md template: one `## [Project / Module] —
-YYYY-MM-DD` heading per project with the skill's nine bullet lines, at
-most 150 words per project. Every structured `summary` string appears
+YYYY-MM-DD` heading per project with the skill's bullet lines, at most
+150 words per project. Every structured `summary` string appears
 verbatim in its project's Markdown section, so the pair stays
-machine-checkable.
+machine-checkable. The unlogged-work line follows SKILL.md: carry the
+self-reported value, render unknown while the contributor has not
+confirmed, and omit the line only when the user confirms there was
+none. Multi-project reports also include the brief daily total SKILL.md
+requires, labeled partial when any contributing hours are unknown, and
+end with the data-quality note; single-project reports include neither
+unless the host adapter flags gaps.
 
 ## Host behavior
 

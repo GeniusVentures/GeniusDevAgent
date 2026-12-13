@@ -38,6 +38,11 @@ night-02   started 23:05 (2026-03-01), finished 02:35 (2026-03-02)
 Self-reported next morning: 0.5 h store release submission for the
 previous beta; invisible to git and session logs.
 
+Standup notes (host check-in with the contributor, synthetic): gateway
+sandbox rate limits blocked load testing; next: re-run load testing
+once sandbox limits lift; next: draft rollout notes for the beta
+channel. The contributor reviewed the draft report and confirmed it.
+
 Verification evidence: full suite run on merged main at 08:15 on
 2026-03-02 — 84 tests, 0 failures.
 
