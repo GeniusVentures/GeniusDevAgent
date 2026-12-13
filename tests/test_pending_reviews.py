@@ -16,7 +16,7 @@ def at(day, author, *mentions, quoted=""):
 def pr(url, author, comments=(), requested=(), events=()):
     who = lambda name: {"requestedReviewer": {"login": name}}
     item = at(1, author)
-    item.update(url=url, comments={"nodes": list(comments)},
+    item.update(url=url, comments={"nodes": list(comments)}, assignees={"nodes": []}, assigned={"nodes": []},
                 reviewRequests={"nodes": [who(n) for n in requested]},
                 timelineItems={"nodes": [dict(who(n), createdAt=at(d, "x")["createdAt"]) for n, d in events]})
     return item
@@ -29,6 +29,13 @@ class PendingReviewsTests(unittest.TestCase):
         lists = pending.classify(items, {"theirs"}, "me")
         self.assertEqual([(r[0][:10], r[1]) for r in lists["review_them"]], [("2026-01-05", "Boss")])
         self.assertEqual([(r[0][:10], r[1]) for r in lists["review_me"]], [("2026-01-03", "boss")])
+
+    def test_assigned_items_are_dated_from_the_assignment(self):
+        item = pr("u", "boss")
+        item["assignees"] = {"nodes": [{"login": "Me"}]}
+        item["assigned"] = {"nodes": [{"createdAt": at(4, "x")["createdAt"], "assignee": {"login": "Me"}}]}
+        lists = pending.classify([item], set(), "me")
+        self.assertEqual([(r[0][:10], r[1]) for r in lists["assigned_me"]], [("2026-01-04", "boss")])
 
     def test_mention_is_pending_until_the_mentioned_person_writes_again(self):
         item = pr("u", "me", comments=[

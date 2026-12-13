@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""List open review requests and unanswered @mentions, using the gh CLI."""
+"""List open review requests, assignments and unanswered @mentions, using the gh CLI."""
 import argparse
 import json
 import re
@@ -10,7 +10,9 @@ from datetime import datetime, timezone
 # ponytail: only the newest 50 reviews/threads and 100 comments per item are read;
 # page the inner connections if an old mention on a very busy PR goes missing.
 _BODY = "author{login} createdAt bodyHTML"
-_COMMON = "url number title createdAt repository{nameWithOwner} " + _BODY + " comments(last:100){nodes{" + _BODY + "}}"
+_COMMON = ("url number title createdAt repository{nameWithOwner} " + _BODY + " comments(last:100){nodes{" + _BODY + "}}"
+           " assignees(first:20){nodes{login}}"
+           " assigned:timelineItems(itemTypes:ASSIGNED_EVENT,last:30){nodes{... on AssignedEvent{createdAt assignee{... on User{login}}}}}")
 _WHO = "requestedReviewer{__typename ... on User{login} ... on Team{combinedSlug}}"
 QUERY = """query($q:String!,$cursor:String){search(type:ISSUE,query:$q,first:20,after:$cursor){
 pageInfo{hasNextPage endCursor}
@@ -80,9 +82,9 @@ def _requested_at(item, name):
 
 
 def classify(items, requested_urls, user):
-    """Return the four pending lists as (since, who, item) tuples."""
+    """Return the pending lists as (since, who, item) tuples."""
     me = user.lower()
-    lists = {"review_me": [], "mentions_me": [], "review_them": [], "mentions_them": []}
+    lists = {"review_me": [], "assigned_me": [], "mentions_me": [], "review_them": [], "mentions_them": []}
     for item in items:
         msgs = messages(item)
         mine = ((item.get("author") or {}).get("login") or "").lower() == me
@@ -95,6 +97,11 @@ def classify(items, requested_urls, user):
             since = max([_requested_at(item, n) for n in direct] or [item["createdAt"]])
             author = (item.get("author") or {}).get("login") or "ghost"
             lists["review_me"].append((since, author, item))
+        if me in [(n.get("login") or "").lower() for n in item["assignees"]["nodes"]]:
+            times = [e["createdAt"] for e in item["assigned"]["nodes"]
+                     if ((e.get("assignee") or {}).get("login") or "").lower() == me]
+            author = (item.get("author") or {}).get("login") or "ghost"
+            lists["assigned_me"].append((max(times or [item["createdAt"]]), author, item))
         if mine:
             for name in requested:
                 if name.lower() != me:
@@ -127,7 +134,7 @@ def line(since, who, item, verb, now):
 def render(lists, user, org, now):
     out = ["# Pending for @{} in {}".format(user, org)]
     for title, sections in (
-            ("Pending on you", (("review_me", "Review requested", "by"), ("mentions_me", "Unanswered mentions", "from"))),
+            ("Pending on you", (("review_me", "Review requested", "by"), ("assigned_me", "Assigned", "opened by"), ("mentions_me", "Unanswered mentions", "from"))),
             ("You are waiting on", (("review_them", "Reviews", "review by"), ("mentions_them", "Replies", "reply from")))):
         out.append("\n## " + title)
         for key, heading, verb in sections:
@@ -147,7 +154,7 @@ def main():
 
     requested = search(base + "is:pr review-requested:" + user)
     items = {n["url"]: n for n in requested}
-    for qualifier in ("involves:", "mentions:", "reviewed-by:"):
+    for qualifier in ("involves:", "assignee:", "mentions:", "reviewed-by:"):
         items.update((n["url"], n) for n in search(base + qualifier + user))
 
     if hasattr(sys.stdout, "reconfigure"):
