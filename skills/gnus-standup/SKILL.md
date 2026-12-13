@@ -21,6 +21,9 @@ the shared evidence and reporting rules below.
 If no adapter exists for your host, follow the generic rules and flag
 data-quality gaps in the report instead of guessing.
 
+Structured pairing (provisional): to pair this report with a structured
+record, follow `presentation.md`; worked examples live in `examples/`.
+
 ## [Project / Module] — YYYY-MM-DD
 - Completed:
 - Human contributions:
