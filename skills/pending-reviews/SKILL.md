@@ -16,7 +16,7 @@ python3 /absolute/path/to/installed/pending-reviews/pending.py
 
 It needs `gh` logged in (`gh auth status`) and only reads.
 
-Give the user the script's output, keeping the links and dates (dates are local time). Do not re-query GitHub to rebuild it, and do not reply, comment or request reviews unless asked.
+The output is Markdown grouped by repo, with a link on every item and dates in local time. Return it unchanged in a single fenced text block, like the standup, so it can be pasted for others. Logins are deliberately written without `@` so pasting it notifies nobody. Do not re-query GitHub to rebuild it, and do not reply, comment or request reviews unless asked.
 
 How it decides:
 

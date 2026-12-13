@@ -123,24 +123,35 @@ def classify(items, requested_urls, user):
     return lists
 
 
+# Logins go in backticks, not after "@": a pasted report must not ping everyone in it.
+GROUPS = (
+    ("Pending on `{user}`", (("review_me", "Review requested by"), ("assigned_me", "Assigned, opened by"),
+                             ("mentions_me", "Unanswered mention from"))),
+    ("Waiting on others", (("review_them", "Review by"), ("mentions_them", "Reply from"))),
+)
+
+
 def line(since, who, item, verb, now):
     then = datetime.fromisoformat(since.replace("Z", "+00:00"))
-    return "- {}#{} {}{} - {} @{} since {} ({}d)\n  {}".format(
-        item["repository"]["nameWithOwner"], item["number"], item["title"],
-        " [draft]" if item.get("isDraft") else "", verb, who,
-        then.astimezone().strftime("%Y-%m-%d %H:%M"), (now - then).days, item["url"])
+    title = item["title"].replace("@", "").replace("[", "\\[").replace("]", "\\]")
+    return "- {} `{}`: [#{} {}]({}){} - since {} ({}d)".format(
+        verb, who, item["number"], title, item["url"], " (draft)" if item.get("isDraft") else "",
+        then.astimezone().strftime("%Y-%m-%d"), (now - then).days)
 
 
 def render(lists, user, org, now):
-    out = ["# Pending for @{} in {}".format(user, org)]
-    for title, sections in (
-            ("Pending on you", (("review_me", "Review requested", "by"), ("assigned_me", "Assigned", "opened by"), ("mentions_me", "Unanswered mentions", "from"))),
-            ("You are waiting on", (("review_them", "Reviews", "review by"), ("mentions_them", "Replies", "reply from")))):
-        out.append("\n## " + title)
-        for key, heading, verb in sections:
-            rows = sorted(lists[key], key=lambda r: r[0])
-            out.append("\n### {} ({})".format(heading, len(rows)))
-            out += [line(*row, verb=verb, now=now) for row in rows] or ["- none"]
+    out = ["# Pending for `{}` in {} - {}".format(user, org, now.astimezone().strftime("%Y-%m-%d %H:%M"))]
+    repo_of = lambda row: row[2]["repository"]["nameWithOwner"].split("/")[-1]
+    repos = sorted({repo_of(row) for rows in lists.values() for row in rows}, key=str.lower)
+    for repo in repos:
+        out.append("\n## " + repo)
+        for heading, kinds in GROUPS:
+            lines = [line(*row, verb=verb, now=now) for key, verb in kinds
+                     for row in sorted(lists[key], key=lambda r: r[0]) if repo_of(row) == repo]
+            if lines:
+                out += ["\n**{}**".format(heading.format(user=user))] + lines
+    if not repos:
+        out.append("\nNothing pending.")
     return "\n".join(out)
 
 
