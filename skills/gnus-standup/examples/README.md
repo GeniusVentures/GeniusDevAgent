@@ -20,9 +20,11 @@ reproduce the Output.
   total
 - `correction.md` — a later correction that leaves the original record
   untouched
+- `sharing.md` — local preview, consent question, declined and
+  missing-client answers
 
-Integration handoff: GDA #19 (gnus-reconcile, Ken) consumes the record
-contract as reconciliation input. GSM #46 (gsm-client R2 upload, Justin)
+Integration handoff: GDA #19 (gnus-reconcile) consumes the record
+contract as reconciliation input. GSM #46 (gsm-client R2 upload)
 owns the wire schema and transport and will publish the binding
 contract; until then these files are reference renderings, not a
 transport contract.
