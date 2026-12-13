@@ -254,6 +254,7 @@ class StandupExampleTests(unittest.TestCase):
         self.assertIn("preview", presentation)
         self.assertIn("consent", presentation)
         self.assertIn("no consumer client is installed", presentation)
+        self.assertIn("gnus-standup@unknown", presentation)
         readme = self.examples["README.md"]["text"]
         for phrase in ("GDA #19", "GSM #46", "wire schema"):
             self.assertIn(phrase, readme)
