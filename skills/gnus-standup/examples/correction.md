@@ -26,11 +26,13 @@ Correction to record STU-2026-03-02-A (Orion API — 2026-03-02)
 The morning-after timesheet shows 3.5 active hours, not 3.0.
 
 - Was: Active human hours: 3.0 measured
-- Now: Active human hours: 3.5 measured (timesheet 2026-03-02, contributor confirmed)
+- Now: Active human hours: 3.5 self-reported (timesheet 2026-03-02, contributor confirmed)
+- Was: Active human hours provenance: measured
+- Now: Active human hours provenance: self-reported (timesheet 2026-03-02, contributor confirmed)
 
 The original record stands as issued. This correction is a new record
-(COR-2026-03-03-A) that references it by record_id. No other field
-changes.
+(COR-2026-03-03-A) that references it by record_id. No other fields
+change.
 ```
 
 ```json
@@ -48,6 +50,12 @@ changes.
       "field": "human_time.hours",
       "was": 3.0,
       "now": 3.5
+    },
+    {
+      "project": "Orion API",
+      "field": "human_time.provenance",
+      "was": "measured",
+      "now": "self-reported"
     }
   ]
 }
