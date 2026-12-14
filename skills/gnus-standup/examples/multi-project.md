@@ -28,8 +28,9 @@ Session records (host span log, synthetic):
 ```console
 orion-assist  09:15-10:15  active pair work: events table schema migration
 orion-assist  13:00-14:00  active pair work: migration results review
-shared        15:00-16:00  refactor spanning Orion API and Vega Web; the
-                          hour is attributed once, to the first project
+shared        15:00-16:00  active pair work: refactor spanning Orion API
+                          and Vega Web;
+                          the hour is attributed once, to the first project
 orion-assist  span-log model activity 1.2 h; separately, a scheduled
               documentation rebuild job ran 19 min (0.3 h) unattended
 vega-01       19:00-21:00  wall clock only; 14 tool batches with a mean
@@ -45,7 +46,7 @@ Standup notes (host check-in, synthetic): staging schema change waits
 on DBA review; next: schedule the production migration window; next:
 confirm Vega Web hours and unlogged work when the contributor returns.
 
-Verification evidence: staging checkpoint row counts match (08:40); the
+Verification evidence: local checkpoint row counts match (10:30); the
 Vega fix passed its smoke check on the preview channel (21:50).
 
 ## Output
