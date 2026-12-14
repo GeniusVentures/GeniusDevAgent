@@ -43,7 +43,10 @@ sandbox rate limits blocked load testing; next: re-run load testing
 once sandbox limits lift; next: draft rollout notes for the beta
 channel. The contributor reviewed the draft report and confirmed it.
 
-Verification evidence: full suite run on merged main at 08:15 on
+Merge evidence (git log on main, synthetic): `feature/payment-retry`
+reviewed and merged into main at 15:20 on 2026-03-02.
+
+Verification evidence: full suite run on merged main at 15:30 on
 2026-03-02 — 84 tests, 0 failures.
 
 ## Output
