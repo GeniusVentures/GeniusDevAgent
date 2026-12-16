@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""List open review requests, assignments and unanswered @mentions, using the gh CLI."""
+"""List open review requests, assignments, unanswered @mentions and issues with a fix PR, using gh."""
 import argparse
 import json
 import re
@@ -14,16 +14,20 @@ _COMMON = ("url number title createdAt repository{nameWithOwner} " + _BODY + " c
            " assignees(first:20){nodes{login}}"
            " assigned:timelineItems(itemTypes:ASSIGNED_EVENT,last:30){nodes{... on AssignedEvent{createdAt assignee{... on User{login}}}}}")
 _WHO = "requestedReviewer{__typename ... on User{login} ... on Team{combinedSlug}}"
+_PR = "number url state mergedAt baseRefName repository{nameWithOwner}"
+_LINKED = (" closedBy:closedByPullRequestsReferences(first:10,includeClosedPrs:true){nodes{" + _PR + "}}"
+           " linked:timelineItems(itemTypes:[CROSS_REFERENCED_EVENT,REOPENED_EVENT],last:50){nodes{"
+           "... on CrossReferencedEvent{source{... on PullRequest{" + _PR + "}}} ... on ReopenedEvent{reopenedAt:createdAt}}}")
 QUERY = """query($q:String!,$cursor:String){search(type:ISSUE,query:$q,first:20,after:$cursor){
 pageInfo{hasNextPage endCursor}
 nodes{
-... on Issue{%(common)s}
+... on Issue{%(common)s%(linked)s}
 ... on PullRequest{%(common)s isDraft
   reviewRequests(first:30){nodes{%(who)s}}
   timelineItems(itemTypes:REVIEW_REQUESTED_EVENT,last:50){nodes{... on ReviewRequestedEvent{createdAt %(who)s}}}
   reviews(last:50){nodes{%(body)s}}
   reviewThreads(last:50){nodes{comments(last:30){nodes{%(body)s}}}}}
-}}}""" % {"common": _COMMON, "who": _WHO, "body": _BODY}
+}}}""" % {"common": _COMMON, "who": _WHO, "body": _BODY, "linked": _LINKED}
 
 _QUOTE = re.compile(r"<blockquote.*?</blockquote>", re.S)
 # GitHub only renders this class for real users, never for code spans or teams.
@@ -81,10 +85,21 @@ def _requested_at(item, name):
     return max(times) if times else item["createdAt"]
 
 
+def fix_prs(item):
+    """(merged, open) PRs that close or mention an issue; empty for PRs."""
+    events = item.get("linked", {}).get("nodes", [])
+    reopened = max([e["reopenedAt"] for e in events if e.get("reopenedAt")], default="")
+    nodes = item.get("closedBy", {}).get("nodes", []) + [e.get("source") for e in events]
+    prs = sorted({n["url"]: n for n in nodes if n and n.get("url")}.values(), key=lambda n: n["url"])
+    # A merge from before the last reopen did not fix it.
+    return ([p for p in prs if p["state"] == "MERGED" and p["mergedAt"] > reopened],
+            [p for p in prs if p["state"] == "OPEN"])
+
+
 def classify(items, requested_urls, user):
     """Return the pending lists as (since, who, item) tuples."""
     me = user.lower()
-    lists = {"review_me": [], "assigned_me": [], "mentions_me": [], "review_them": [], "mentions_them": []}
+    lists = {"fixed_me": [], "review_me": [], "assigned_me": [], "mentions_me": [], "review_them": [], "mentions_them": []}
     for item in items:
         msgs = messages(item)
         mine = ((item.get("author") or {}).get("login") or "").lower() == me
@@ -101,7 +116,9 @@ def classify(items, requested_urls, user):
             times = [e["createdAt"] for e in item["assigned"]["nodes"]
                      if ((e.get("assignee") or {}).get("login") or "").lower() == me]
             author = (item.get("author") or {}).get("login") or "ghost"
-            lists["assigned_me"].append((max(times or [item["createdAt"]]), author, item))
+            merged, pending_prs = fix_prs(item)
+            key = "fixed_me" if merged and not pending_prs else "assigned_me"
+            lists[key].append((max(times or [item["createdAt"]]), author, item))
         if mine:
             for name in requested:
                 if name.lower() != me:
@@ -125,6 +142,7 @@ def classify(items, requested_urls, user):
 
 # Logins go in backticks, not after "@": a pasted report must not ping everyone in it.
 GROUPS = (
+    ("Merged fix but still open: verify and close", (("fixed_me", "Assigned, opened by"),)),
     ("Pending on `{user}`", (("review_me", "Review requested by"), ("assigned_me", "Assigned, opened by"),
                              ("mentions_me", "Unanswered mention from"))),
     ("Waiting on others", (("review_them", "Review by"), ("mentions_them", "Reply from"))),
@@ -134,9 +152,21 @@ GROUPS = (
 def line(since, who, item, verb, now):
     then = datetime.fromisoformat(since.replace("Z", "+00:00"))
     title = item["title"].replace("@", "").replace("[", "\\[").replace("]", "\\]")
-    return "- {} `{}`: [#{} {}]({}){} - since {} ({}d)".format(
+    repo = item["repository"]["nameWithOwner"]
+
+    def ref(pr):
+        other = pr["repository"]["nameWithOwner"]
+        return "[{}#{}]({})".format("" if other == repo else other.split("/")[-1], pr["number"], pr["url"])
+
+    merged, pending_prs = fix_prs(item)
+    notes = ""
+    if merged:
+        notes += " - merged: " + ", ".join("{} into {}".format(ref(p), p["baseRefName"]) for p in merged)
+    if pending_prs:
+        notes += " - open PR: " + ", ".join(map(ref, pending_prs))
+    return "- {} `{}`: [#{} {}]({}){} - since {} ({}d){}".format(
         verb, who, item["number"], title, item["url"], " (draft)" if item.get("isDraft") else "",
-        then.astimezone().strftime("%Y-%m-%d"), (now - then).days)
+        then.astimezone().strftime("%Y-%m-%d"), (now - then).days, notes)
 
 
 def render(lists, user, org, now):
