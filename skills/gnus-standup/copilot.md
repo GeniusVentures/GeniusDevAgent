@@ -58,3 +58,10 @@ Code versions — re-probe before trusting anything below.
   active work. Report a supported estimate only after accounting for
   idle and waiting periods, label its evidence, and invite correction.
   Do not include an uncorroborated span in active-hour totals.
+
+## Paired record
+
+Follow `presentation.md` for every run: pair the Markdown report with
+its JSON record, preview both locally and share only on explicit
+consent. `examples/single-project.md` and `examples/multi-project.md`
+show the expected pair.
