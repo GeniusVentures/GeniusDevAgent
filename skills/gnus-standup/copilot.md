@@ -40,6 +40,34 @@ Code versions — re-probe before trusting anything below.
 - Timestamps are UTC — convert to the user's local timezone before
   day-windowing.
 
+## Remote-WSL session store (second db — merge it in)
+
+Verified 2026-12-17. Copilot sessions from Remote-WSL windows (VS
+Code on Windows plus the WSL extension; cwd `/home/<user>/...`) are
+indexed into a SEPARATE SQLite db inside WSL:
+
+    ~/.vscode-server/data/User/globalStorage/github.copilot-chat/session-store.db
+
+The session-history query tool reads only the Windows-side store and
+never sees these rows. `host_type` stays `vscode` in both stores —
+the cwd (`/home/...`) is the only discriminator.
+
+- Read it via `wsl -e bash`: copy `session-store.db*` (db plus
+  -wal/-shm) to a /tmp dir, then run a python3 sqlite3 probe script
+  from /mnt/c/... — same schema as the Windows store. Never pipe
+  quoted SQL inline through `wsl -e bash -c '...'`; PS 5.1 mangles
+  the quoting — write the script to a file.
+- Skip silently when `~/.vscode-server` or the store file is absent.
+- Merge sessions from both stores before day-windowing. A repo
+  checked out at both `W:\gnus\X` and `~/gnus/X` is ONE project:
+  dedupe commits by hash across the two checkouts, never
+  double-count hours. The WSL clone is a separate working tree —
+  sweep its git log via WSL too, or unpushed WSL-local commits stay
+  invisible from the Windows side.
+- User-reported Copilot work with no row in the Windows store means
+  "probe the WSL store first", not "no session on this host". Before
+  this rule, all Remote-WSL work was a silent blind spot.
+
 ## Scope
 
 - Query across ALL session cwds; a day spans multiple workspaces.
