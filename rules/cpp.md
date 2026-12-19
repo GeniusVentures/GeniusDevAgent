@@ -210,6 +210,16 @@ Do not add compiler-specific behavior unless it is isolated behind the same kind
 
 ---
 
+### 9. Transport-independent application results
+
+Domain modules own business error definitions and semantic result categories. Transport adapters own protocol-specific status mapping. Serialized response bodies must never be parsed to recover result metadata already known by the producing code.
+
+Adding a business error within an existing result category must not require modification of shared transport infrastructure.
+
+Clients must preserve structured application errors independently of transport status.
+
+---
+
 ## C++ implementation rules
 
 For every new or modified C++ file:
