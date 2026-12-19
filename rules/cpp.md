@@ -263,10 +263,18 @@ A rule that matters should be enforced by tests, the compiler, `clang-tidy`, `cl
 
 ### CMake build entry points
 
-- Check the repository's build instructions, CI and CMake files before configuring. When `build/` contains cmaketemplate, use its documented platform and architecture entry point, including for standalone builds. Never configure from the repository root in that layout. Keep the template sources intact and use the prescribed Debug binary directory.
-- For other layouts, use the documented build path. Use the root `CMakeLists.txt` for standalone builds only when the project supports it. A file consumed by a parent through `add_subdirectory()` does not by itself establish standalone support.
-- Preserve intentional root errors and parent-only guards. Keep dependency setup, code generation and target order in the existing build system. If standalone builds are unsupported, test through the owning parent or an approved harness. Never create a substitute such as `build/standalone-src/CMakeLists.txt` to bypass a failure.
-- When changing build integration, configure, build and test each supported mode in a clean Debug binary directory. Report results separately and identify any blocked checks.
+Determine the repository's role from the project layout and parent integration. A submodule remains a submodule when cloned or tested separately.
+
+| Repository role | cmaketemplate in `build/` | Standalone build from root `CMakeLists.txt` |
+| --- | --- | --- |
+| Root project | Yes | Disabled |
+| Root project | No | Disabled |
+| Submodule | Yes | Disabled |
+| Submodule | No | Required |
+
+- With cmaketemplate, use the documented platform and architecture entry under `build/`. For a root project without cmaketemplate, use its designated build entry. Preserve root configuration guards in both cases. If the designated entry is missing, report the gap.
+- For a submodule without cmaketemplate, implement standalone build and test support in its root `CMakeLists.txt` if missing. Guard standalone setup so parent builds through `add_subdirectory()` retain control of dependencies, compiler settings and tests. Share target definitions.
+- Never create a substitute entry such as `build/standalone-src/CMakeLists.txt` to bypass a failure. When changing build integration, configure, build and test each required path in a clean Debug binary directory. Verify parent integration for submodules and report any blocked checks.
 
 ### Build configuration: local Debug, CI/CD Release
 
