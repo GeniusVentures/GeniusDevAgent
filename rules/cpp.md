@@ -261,12 +261,12 @@ Do not use function-level includes, globals, singletons, callbacks, friend acces
 
 A rule that matters should be enforced by tests, the compiler, `clang-tidy`, `clang-format`, CMake, CI, or another automated check whenever practical.
 
-### Standalone and parent CMake builds
+### CMake build entry points
 
-- Use the submodule's root `CMakeLists.txt` as the standalone entry point. Keep the existing `build/` cmaketemplate infrastructure and put build output in a separate binary directory.
-- Share target definitions across both modes. Keep standalone setup separate from parent integration. Respect the parent's dependencies, compiler settings and test policy. Use the project's existing top-level check or, with CMake 3.21 or later, `PROJECT_IS_TOP_LEVEL` after the submodule's own `project()` call.
-- Trace root configuration failures and fix them at the source within the task's scope. Preserve intentional parent-only guards. Use a separate harness only when the approved build design calls for one. Never create an alternate source tree such as `build/standalone-src/CMakeLists.txt` to bypass a failure.
-- When changing build integration, configure, build and test both supported modes in clean Debug build directories. Report each result separately, including any check blocked by missing dependencies or an unavailable parent.
+- Check the repository's build instructions, CI and CMake files before configuring. When `build/` contains cmaketemplate, use its documented platform and architecture entry point, including for standalone builds. Never configure from the repository root in that layout. Keep the template sources intact and use the prescribed Debug binary directory.
+- For other layouts, use the documented build path. Use the root `CMakeLists.txt` for standalone builds only when the project supports it. A file consumed by a parent through `add_subdirectory()` does not by itself establish standalone support.
+- Preserve intentional root errors and parent-only guards. Keep dependency setup, code generation and target order in the existing build system. If standalone builds are unsupported, test through the owning parent or an approved harness. Never create a substitute such as `build/standalone-src/CMakeLists.txt` to bypass a failure.
+- When changing build integration, configure, build and test each supported mode in a clean Debug binary directory. Report results separately and identify any blocked checks.
 
 ### Build configuration: local Debug, CI/CD Release
 
