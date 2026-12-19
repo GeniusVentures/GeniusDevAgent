@@ -26,6 +26,13 @@ Rules:
 - Pick the edge-case-correct option when two stdlib approaches are the same size, lazy means less code, not the flimsier algorithm.
 - Mark deliberate simplifications that cut a real corner with a known ceiling (global lock, O(n²) scan, naive heuristic) with a `ponytail:` comment naming the ceiling and upgrade path.
 
+## File editing
+
+- Use native editing tools such as Edit, Write or `apply_patch` for code, configuration and documentation. Read the target first. Match enough context to identify the intended change and preserve unrelated edits, encoding and line endings.
+- If native editing tools are unavailable, check a unified diff with `git apply --check` and apply it with `git apply`. If the patch fails, reread the file and correct the patch. Do not use ad hoc Python, Perl, Ruby or shell rewrites as an editing shortcut.
+- Use scripts for automation, structured migrations and project tooling. For generated files, edit the source or template and run the project's generator.
+- Review the resulting diff, including new files, and run relevant checks before reporting success.
+
 ## Workflow cost
 
 These convergence rules govern every review gate and correction loop; they are the single full copy (review skills point here).
