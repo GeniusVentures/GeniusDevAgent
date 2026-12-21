@@ -386,8 +386,8 @@ def main():
         parser.error("provide a GeniusDevAgent checkout and a valid scan folder")
     if git(root, "symbolic-ref", "--short", "HEAD").stdout.strip() != "main":
         parser.error("use the approved GeniusDevAgent main checkout")
-    if git(root, "status", "--porcelain", "--", "gda.py", "rules").stdout.strip():
-        parser.error("GeniusDevAgent gda.py or rules/ has uncommitted changes")
+    if git(root, "status", "--porcelain", "--", "gda.py", "gdalib", "rules").stdout.strip():
+        parser.error("GeniusDevAgent gda.py, gdalib/ or rules/ has uncommitted changes")
     root_tip, root_sha = remote_head(root, "main")
     if root_tip.returncode or not root_sha or \
             git(root, "rev-parse", "HEAD").stdout.strip() != root_sha:

@@ -8,6 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import gda  # noqa: E402
+from gdalib import common, rules  # noqa: E402
 from test_check import make_tree  # noqa: E402
 
 
@@ -27,20 +28,20 @@ class RulesTests(unittest.TestCase):
         self.repo = base / "project"
         self.repo.mkdir()
         make_tree(self.root)
-        self.commit = mock.patch.object(gda, "_commit", return_value="aaa111")
+        self.commit = mock.patch.object(rules, "head_commit", return_value="aaa111")
         self.commit.start()
         self.addCleanup(self.commit.stop)
         self.agents = self.repo / "AGENTS.md"
         self.claude = self.repo / "CLAUDE.md"
 
     def add(self, sections=("core",)):
-        return run(gda.rules_add, self.root, self.repo, list(sections))
+        return run(rules.rules_add, self.root, self.repo, list(sections))
 
     def update(self):
-        return run(gda.rules_update, self.root, self.repo)
+        return run(rules.rules_update, self.root, self.repo)
 
     def check(self, latest=False):
-        return run(gda.rules_check, self.root, self.repo, latest)
+        return run(rules.rules_check, self.root, self.repo, latest)
 
     def test_add_appends_block_and_keeps_text(self) -> None:
         self.agents.write_bytes(b"# Mine\n\nkeep me\n")
@@ -79,7 +80,7 @@ class RulesTests(unittest.TestCase):
         self.add(("core", "cpp"))
         self.agents.write_bytes(b"top\n\n" + self.agents.read_bytes() + b"\ntail\n")
         (self.root / "rules" / "core.md").write_text("new core\n", encoding="utf-8")
-        with mock.patch.object(gda, "_commit", return_value="bbb222"):
+        with mock.patch.object(rules, "head_commit", return_value="bbb222"):
             code, _ = self.update()
         self.assertEqual(code, 0)
         text = self.agents.read_bytes().decode("utf-8")
@@ -136,7 +137,7 @@ class RulesTests(unittest.TestCase):
 
     def test_check_latest_fails_when_behind(self) -> None:
         self.add()
-        with mock.patch.object(gda, "_commit", return_value="bbb222"):
+        with mock.patch.object(rules, "head_commit", return_value="bbb222"):
             self.assertEqual(self.check(latest=False)[0], 0)
             self.assertEqual(self.check(latest=True)[0], 1)
 
@@ -167,7 +168,7 @@ class RulesTests(unittest.TestCase):
 
     def test_start_marker_missing_attributes_raises(self) -> None:
         with self.assertRaises(ValueError):
-            gda.find_block("<!-- gda:rules:start sections=core -->" + chr(10) + "text" + chr(10) + "<!-- gda:rules:end -->")
+            rules.find_block("<!-- gda:rules:start sections=core -->" + chr(10) + "text" + chr(10) + "<!-- gda:rules:end -->")
 
     def test_bom_on_first_line_is_still_found(self) -> None:
         self.add()
@@ -193,7 +194,7 @@ class RulesTests(unittest.TestCase):
                     self.assertEqual(self.agents.read_bytes(), before)
 
     def test_failed_claude_write_restores_agents_md(self) -> None:
-        real = gda._write
+        real = rules.write_text
 
         def flaky(path, text):
             if path == self.claude:
@@ -206,7 +207,7 @@ class RulesTests(unittest.TestCase):
                     self.agents.unlink() if self.agents.exists() else None
                 else:
                     self.agents.write_bytes(before)
-                with mock.patch.object(gda, "_write", side_effect=flaky):
+                with mock.patch.object(rules, "write_text", side_effect=flaky):
                     self.assertEqual(self.add()[0], 1)
                 if before is None:
                     self.assertFalse(self.agents.exists())
@@ -218,7 +219,7 @@ class RulesTests(unittest.TestCase):
         self.agents.write_bytes(b"# Mine\r\n\r\n")
         self.assertEqual(self.add()[0], 0)
         before = self.agents.read_bytes()
-        with mock.patch.object(gda.os, "replace", side_effect=OSError("disk full")):
+        with mock.patch.object(common.os, "replace", side_effect=OSError("disk full")):
             code, _ = self.update()
         self.assertEqual(code, 1)
         self.assertEqual(self.agents.read_bytes(), before)
@@ -244,8 +245,8 @@ class RulesTests(unittest.TestCase):
 
     def test_find_block_raises_on_broken_markers(self) -> None:
         with self.assertRaises(ValueError):
-            gda.find_block("<!-- gda:rules:start sections=core commit=a sha256=b -->\n")
-        self.assertIsNone(gda.find_block("nothing here\n"))
+            rules.find_block("<!-- gda:rules:start sections=core commit=a sha256=b -->\n")
+        self.assertIsNone(rules.find_block("nothing here\n"))
 
     def test_unknown_section_rejected(self) -> None:
         self.agents.write_bytes(b"keep\n")

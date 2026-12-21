@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import gda  # noqa: E402
+from gdalib import agents, install  # noqa: E402
 from test_check import make_tree, write  # noqa: E402
 from test_install import run  # noqa: E402
 
@@ -26,7 +26,7 @@ class AgentTests(unittest.TestCase):
         write(self.root / "agents" / "rev.md", SOURCE)
 
     def install(self, env=None):
-        return run(gda.install, self.root, self.home, False, self.env if env is None else env, False)
+        return run(install.install, self.root, self.home, False, self.env if env is None else env, False)
 
     def state(self):
         return json.loads((self.home / ".gda" / "state.json").read_text(encoding="utf-8"))
@@ -75,7 +75,7 @@ class AgentTests(unittest.TestCase):
     def test_custom_codex_agents_dir_kept_when_empty(self) -> None:
         custom = self.home / "elsewhere" / "codex"
         self.install({"CODEX_HOME": str(custom)})
-        code, _ = run(gda.uninstall, self.home)
+        code, _ = run(install.uninstall, self.home)
         self.assertEqual(code, 0)
         self.assertFalse((custom / "agents" / "rev.toml").exists())
         self.assertTrue((custom / "agents").is_dir())
@@ -85,7 +85,7 @@ class AgentTests(unittest.TestCase):
         state = self.state()
         state.pop("codex_home", None)
         (self.home / ".gda" / "state.json").write_text(json.dumps(state), encoding="utf-8")
-        code, _ = run(gda.uninstall, self.home)
+        code, _ = run(install.uninstall, self.home)
         self.assertEqual(code, 0)
         self.assertTrue((self.home / ".codex" / "agents").is_dir())
 
@@ -95,7 +95,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(text, "---\nname: rev\ndescription: Reviews code.\n---\n" + BODY)
 
     def test_copilot_quotes_awkward_description(self) -> None:
-        text = gda.render_copilot_agent({"name": "a", "description": "Reviews: code"}, "B\n")
+        text = agents.render_copilot_agent({"name": "a", "description": "Reviews: code"}, "B\n")
         self.assertEqual(text, '---\nname: a\ndescription: "Reviews: code"\n---\nB\n')
 
     def test_agents_tracked_and_uninstalled(self) -> None:
@@ -103,7 +103,7 @@ class AgentTests(unittest.TestCase):
         files = self.state()["files"]
         for rel in (".claude/agents/rev.md", ".codex/agents/rev.toml", ".copilot/agents/rev.agent.md"):
             self.assertIn(rel, files)
-        code, _ = run(gda.uninstall, self.home)
+        code, _ = run(install.uninstall, self.home)
         self.assertEqual(code, 0)
         for rel in (".claude/agents/rev.md", ".codex/agents/rev.toml", ".copilot/agents/rev.agent.md"):
             self.assertFalse((self.home / rel).exists())

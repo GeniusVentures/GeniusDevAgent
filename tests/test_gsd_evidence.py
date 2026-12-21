@@ -6,7 +6,7 @@ import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
 
-import gda
+from gdalib import gsd_evidence
 
 POLICY = "a" * 40
 FINAL_CASES = [
@@ -68,7 +68,7 @@ class GsdEvidenceTests(unittest.TestCase):
     def evidence(self, base, head, policy=POLICY):
         stderr = io.StringIO()
         with redirect_stderr(stderr):
-            code = gda.gsd_evidence(self.repo, base, head, policy)
+            code = gsd_evidence.gsd_evidence(self.repo, base, head, policy)
         return code, stderr.getvalue()
 
     def test_final_record_names_pass(self):
