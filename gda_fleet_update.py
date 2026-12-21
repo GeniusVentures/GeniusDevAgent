@@ -314,7 +314,11 @@ def publish(root, repo, branch, report):
         return
     # The divergent local history stays local, but origin still owes the
     # rules update: rebuild it on the fetched remote tip — never from
-    # local commits — and report the remote result next to the divergence.
+    # local commits. The divergence and the remote result are reported
+    # separately: the branch is always counted divergent, and the remote
+    # outcome also lands in pushed/current/failed ("no managed rules"
+    # adds only the divergence).
+    report["divergent"].append((repo, branch))
     try:
         outcome, note = remote_update(root, repo, branch, remote_sha)
     except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
@@ -326,9 +330,7 @@ def publish(root, repo, branch, report):
         report["pushed"].append((repo, branch))
     elif outcome == "current":
         report["current"].append((repo, branch))
-    elif outcome == "unmanaged":
-        report["divergent"].append((repo, branch))
-    else:
+    elif outcome != "unmanaged":
         report["failed"].append((repo, branch, label))
     print("  {}: divergent ({}); origin {}: {}".format(branch, reason, branch, label), flush=True)
 
