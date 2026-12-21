@@ -199,7 +199,84 @@ def classify(repo, branch):
     return "diverged", None, remote_sha, local_sha
 
 
-def publish(repo, branch, report):
+def lease_push(cwd, branch, sha, tip):
+    """Publish exactly the validated object, or nothing.
+
+    The src refspec is the sha classify analyzed, not the mutable branch
+    ref, so commits added after validation stay local. The lease is a
+    compare-and-swap on the analyzed remote tip, not a force push: it
+    refuses when origin moved after ls-remote, so never-analyzed commits
+    cannot be published over a rewind.
+    """
+    return git(cwd, "push", "--force-with-lease=refs/heads/" + branch + ":" + tip,
+               "origin", sha + ":refs/heads/" + branch, check=False)
+
+
+def remote_update(root, repo, branch, tip):
+    """Rebuild the rules-only update on origin's tip and lease-push it.
+
+    A diverged branch still owes origin the rules update, but publishing
+    the local history is never allowed, so the update is regenerated on
+    the exact sha classify() analyzed — inside a throwaway detached
+    worktree whose worktree-local non-cone sparse checkout populates only
+    the root AGENTS.md, never a full checkout. extensions.worktreeConfig
+    lives in the shared config file, so its previous value is restored
+    afterwards and the developer's own sparse settings are never touched.
+
+    Returns one of "pushed" (with the new short sha), "current" (remote
+    rules already up to date), "unmanaged", "conflict" (hand-edited or
+    dirty remote rules), or "rejected" (remote moved after the fetch).
+    """
+    prior = git(repo, "config", "--get", "extensions.worktreeConfig", check=False)
+    with tempfile.TemporaryDirectory(prefix="gda-fleet-remote-") as folder:
+        wt = Path(folder) / "remote"
+        git(repo, "worktree", "add", "--quiet", "--detach", "--no-checkout", str(wt), tip)
+        try:
+            git(repo, "config", "extensions.worktreeConfig", "true")
+            git(wt, "config", "--worktree", "core.sparseCheckout", "true")
+            git(wt, "config", "--worktree", "core.sparseCheckoutCone", "false")
+            patterns = Path(git(wt, "rev-parse", "--git-path", "info/sparse-checkout").stdout.strip())
+            if not patterns.is_absolute():
+                patterns = wt / patterns
+            patterns.parent.mkdir(parents=True, exist_ok=True)
+            patterns.write_bytes(b"/AGENTS.md\n")
+            git(wt, "read-tree", "-mu", "HEAD")
+            try:
+                if not managed(root, wt):
+                    return "unmanaged", None
+            except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+                return "conflict", str(exc)
+            if gda(root, wt, "check", "--latest", check=False).returncode == 0:
+                return "current", None
+            gda(root, wt, "update")
+            gda(root, wt, "check", "--latest")
+            new = commit_rules(wt)
+            if new is None:
+                return "current", None
+            # Publish only a direct rules-only child of the analyzed tip:
+            # anything else means the checkout or the commit strayed.
+            if git(wt, "rev-list", "--parents", "-n", "1", new).stdout.split() != [new, tip]:
+                raise RuntimeError("remote update is not a direct child of the fetched tip")
+            files = git(wt, "diff", "--name-only", "--no-renames", tip, new).stdout.split()
+            if files != ["AGENTS.md"]:
+                raise RuntimeError("remote update touches: " + ", ".join(files))
+            push = lease_push(wt, branch, new, tip)
+            if push.returncode:
+                reason = (push.stderr or push.stdout).strip().splitlines()
+                return "rejected", reason[0] if reason else "push rejected"
+            return "pushed", new[:12]
+        finally:
+            git(repo, "worktree", "remove", "--force", str(wt), check=False)
+            if prior.returncode == 0:
+                git(repo, "config", "extensions.worktreeConfig", prior.stdout.strip())
+            else:
+                git(repo, "config", "--unset", "extensions.worktreeConfig", check=False)
+
+
+REMOTE_LABELS = {"current": "already current", "unmanaged": "no managed rules"}
+
+
+def publish(root, repo, branch, report):
     """Push branch to origin when it is provably safe to publish."""
     state, detail, remote_sha, local_sha = classify(repo, branch)
     if state == "current":
@@ -209,14 +286,7 @@ def publish(repo, branch, report):
     if state == "ahead":
         others = sorted(set(detail) - PUSHABLE_FILES)
         if not others:
-            # Publish exactly the validated object: the src refspec is the
-            # local_sha classify enumerated, not the mutable branch ref, so
-            # commits added after validation stay local. The lease is a
-            # compare-and-swap on the analyzed remote sha, not a force
-            # push: it refuses when origin moved after ls-remote, so
-            # never-analyzed commits cannot be published over a rewind.
-            push = git(repo, "push", "--force-with-lease=refs/heads/" + branch + ":" + remote_sha,
-                       "origin", local_sha + ":refs/heads/" + branch, check=False)
+            push = lease_push(repo, branch, local_sha, remote_sha)
             if push.returncode:
                 reason = (push.stderr or push.stdout).strip().splitlines()
                 reason = reason[0] if reason else "push rejected"
@@ -226,23 +296,41 @@ def publish(repo, branch, report):
                 report["pushed"].append((repo, branch))
                 print("  {}: pushed".format(branch), flush=True)
             return
-        report["divergent"].append((repo, branch))
-        print("  {}: divergent (unpushed commits touch: {})".format(branch, ", ".join(others)),
-              flush=True)
-        return
-    if state in ("fetch-failed", "enumerate-failed"):
+        reason = "unpushed commits touch: {}".format(", ".join(others))
+    elif state in ("fetch-failed", "enumerate-failed"):
         reason = detail or state.replace("-", " ")
         report["failed"].append((repo, branch, reason))
         print("  {}: failed ({})".format(branch, reason), file=sys.stderr, flush=True)
         return
-    report["divergent"].append((repo, branch))
-    if state == "remote-absent":
+    elif state == "remote-absent":
         reason = "origin has no such branch; not publishing full history"
     elif state == "behind":
         reason = "behind origin"
     else:
         reason = "diverged from origin"
-    print("  {}: divergent ({})".format(branch, reason), flush=True)
+    if remote_sha is None or state == "behind":
+        report["divergent"].append((repo, branch))
+        print("  {}: divergent ({})".format(branch, reason), flush=True)
+        return
+    # The divergent local history stays local, but origin still owes the
+    # rules update: rebuild it on the fetched remote tip — never from
+    # local commits — and report the remote result next to the divergence.
+    try:
+        outcome, note = remote_update(root, repo, branch, remote_sha)
+    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        outcome, note = "failed", str(exc)
+    label = REMOTE_LABELS.get(outcome, outcome)
+    if note:
+        label += " ({})".format(note.splitlines()[0])
+    if outcome == "pushed":
+        report["pushed"].append((repo, branch))
+    elif outcome == "current":
+        report["current"].append((repo, branch))
+    elif outcome == "unmanaged":
+        report["divergent"].append((repo, branch))
+    else:
+        report["failed"].append((repo, branch, label))
+    print("  {}: divergent ({}); origin {}: {}".format(branch, reason, branch, label), flush=True)
 
 
 def update_repo(root, repo, report):
@@ -280,7 +368,7 @@ def update_repo(root, repo, report):
                 errors.append("{}: {}".format(target, exc))
     for target in ("main", "develop"):
         if states.get(target) in SUCCESS_STATES:
-            publish(repo, target, report)
+            publish(root, repo, target, report)
     if errors:
         raise RuntimeError("; ".join(errors))
 
