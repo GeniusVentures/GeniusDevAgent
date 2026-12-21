@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Dict, List, Mapping, NamedTuple, Optional, Set, Tuple
+from typing import Callable, Dict, List, Mapping, NamedTuple, Optional, Set, Tuple
 
 ROOT = Path(__file__).resolve().parent
 RULE_SECTIONS = ("core", "cpp")
@@ -162,12 +162,29 @@ def _codex_home_rel(home: Path, env: Mapping[str, str]) -> Optional[str]:
     return resolved.relative_to(base).as_posix()
 
 
-def _agent_targets(home: Path, name: str, codex_rel: Optional[str]) -> List[Tuple[Path, str]]:
-    targets = [(home / ".claude/agents" / (name + ".md"), "claude"),
-               (home / ".copilot/agents" / (name + ".agent.md"), "copilot")]
-    if codex_rel is not None:
-        targets.append((home / codex_rel / "agents" / (name + ".toml"), "codex"))
-    return targets
+class _AgentHost(NamedTuple):
+    folder: Optional[str]  # None: the CODEX_HOME agents folder
+    suffix: str
+    render: Callable[[bytes, Dict[str, str], str], bytes]
+
+
+def _agent_verbatim(source: bytes, meta: Dict[str, str], body: str) -> bytes:
+    return source
+
+
+def _agent_copilot(source: bytes, meta: Dict[str, str], body: str) -> bytes:
+    return render_copilot_agent(meta, body).encode("utf-8")
+
+
+def _agent_codex(source: bytes, meta: Dict[str, str], body: str) -> bytes:
+    return render_codex_agent(meta, body).encode("utf-8")
+
+
+_AGENT_HOSTS = (
+    _AgentHost(".claude/agents", ".md", _agent_verbatim),
+    _AgentHost(".copilot/agents", ".agent.md", _agent_copilot),
+    _AgentHost(None, ".toml", _agent_codex),
+)
 
 
 def desired_files(root: Path, home: Path, gsm: bool, env: Mapping[str, str]) -> Dict[Path, bytes]:
@@ -175,6 +192,7 @@ def desired_files(root: Path, home: Path, gsm: bool, env: Mapping[str, str]) -> 
     codex_rel = _codex_home_rel(home, env)
     if codex_rel is None:
         print("warning: CODEX_HOME is outside the home folder; Codex agents not installed", file=sys.stderr)
+    codex_folder = None if codex_rel is None else codex_rel + "/agents"
     for agent in agent_files(root):
         source = _lf(agent.read_bytes())
         meta, body = parse_frontmatter(source.decode("utf-8"))
@@ -182,13 +200,11 @@ def desired_files(root: Path, home: Path, gsm: bool, env: Mapping[str, str]) -> 
         if not name or Path(name).name != name or name in (".", ".."):
             print("warning: skipping agent with unusable name: {}".format(agent), file=sys.stderr)
             continue
-        for path, kind in _agent_targets(home, name, codex_rel):
-            if kind == "claude":
-                files[path] = source
-            elif kind == "codex":
-                files[path] = render_codex_agent(meta, body).encode("utf-8")
-            else:
-                files[path] = render_copilot_agent(meta, body).encode("utf-8")
+        for host in _AGENT_HOSTS:
+            folder = host.folder if host.folder is not None else codex_folder
+            if folder is None:
+                continue
+            files[home / folder / (name + host.suffix)] = host.render(source, meta, body)
     for skill in skill_dirs(root, gsm):
         for src in sorted(p for p in skill.rglob("*") if p.is_file()):
             rel = src.relative_to(skill)
@@ -220,18 +236,24 @@ def _tracked_files(state: Dict[str, object]) -> Dict[str, str]:
     return files
 
 
-def _save_state(home: Path, state: Dict[str, object]) -> None:
-    path = home / STATE
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix="state-", suffix=".tmp")
+def _atomic_write(path: Path, data: bytes, prefix: str, keep_mode: bool = False) -> None:
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=prefix, suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(json.dumps(state, indent=2, sort_keys=True) + "\n")
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        if keep_mode and path.exists():
+            shutil.copymode(str(path), tmp)
         os.replace(tmp, str(path))
     except BaseException:
         if os.path.exists(tmp):
             os.unlink(tmp)
         raise
+
+
+def _save_state(home: Path, state: Dict[str, object]) -> None:
+    path = home / STATE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _atomic_write(path, (json.dumps(state, indent=2, sort_keys=True) + "\n").encode("utf-8"), "state-")
 
 
 def _prune(home: Path, start: Path, codex_homes: Tuple[Optional[str], ...] = ()) -> None:
@@ -266,6 +288,26 @@ def _remove_if_ours(home: Path, rel: str, digest: str, codex_homes: Tuple[Option
     print("removed: {}".format(path))
     _prune(home, path.parent, codex_homes)
     return "removed"
+
+
+def _remove_stale(home: Path, tracked: Dict[str, str], counts: Dict[str, int],
+                  homes: Tuple[Optional[str], ...], edited: str,
+                  skip: Set[str] = frozenset(), force: bool = False) -> None:
+    for rel, digest in sorted(tracked.items()):
+        if rel in skip:
+            continue
+        try:
+            result = _remove_if_ours(home, rel, digest, homes, force)
+        except OSError as exc:
+            print("skipped (error): {}: {}".format(home / rel, exc))
+            counts["skipped"] += 1
+            continue
+        tracked.pop(rel, None)
+        if result == "edited":
+            print(edited.format(home / rel))
+            counts["skipped"] += 1
+        elif result == "removed":
+            counts["removed"] += 1
 
 
 def _skill_folder(home: Path, path: Path) -> Path:
@@ -334,21 +376,7 @@ def install(root: Path, home: Path, gsm: bool, env: Mapping[str, str], force: bo
                 print("skipped ({}): {}".format("not ours" if outcome == "foreign" else outcome, path))
                 counts["skipped"] += 1
         desired_rel = {_rel(home, p) for p in desired}
-        for rel, digest in sorted(old.items()):
-            if rel in desired_rel:
-                continue
-            try:
-                result = _remove_if_ours(home, rel, digest, homes, force)
-            except OSError as exc:
-                print("skipped (error): {}: {}".format(home / rel, exc))
-                counts["skipped"] += 1
-                continue
-            new.pop(rel, None)
-            if result == "edited":
-                print("kept (edited, no longer ours): {}".format(home / rel))
-                counts["skipped"] += 1
-            elif result == "removed":
-                counts["removed"] += 1
+        _remove_stale(home, new, counts, homes, "kept (edited, no longer ours): {}", desired_rel, force)
     finally:
         state = {"clone": str(root), "gsm": gsm, "commit": _commit(root), "files": new}  # type: Dict[str, object]
         if codex_rel is not None:
@@ -362,25 +390,14 @@ def uninstall(home: Path) -> int:
     loaded = _load_state(home)
     old = _tracked_files(loaded)
     homes = (_state_codex_home(loaded),)
-    removed = skipped = 0
-    for rel, digest in sorted(old.items()):
-        try:
-            result = _remove_if_ours(home, rel, digest, homes)
-        except OSError as exc:
-            print("skipped (error): {}: {}".format(home / rel, exc))
-            skipped += 1
-            continue
-        if result == "edited":
-            print("skipped (edited): {}".format(home / rel))
-            skipped += 1
-        elif result == "removed":
-            removed += 1
+    counts = {"removed": 0, "skipped": 0}
+    _remove_stale(home, old, counts, homes, "skipped (edited): {}")
     state = home / STATE
     if state.is_file():
         state.unlink()
         _prune(home, state.parent, homes)
-    print("uninstall: {} removed, {} skipped".format(removed, skipped))
-    return 1 if skipped else 0
+    print("uninstall: {} removed, {} skipped".format(counts["removed"], counts["skipped"]))
+    return 1 if counts["skipped"] else 0
 
 
 def update(root: Path, home: Path, env: Mapping[str, str]) -> int:
@@ -480,18 +497,7 @@ def _warn_size(path: Path) -> None:
 
 
 def _write_bytes(path: Path, data: bytes) -> None:
-    target = path.resolve()
-    fd, tmp = tempfile.mkstemp(dir=str(target.parent), prefix=".gda-", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
-        if target.exists():
-            shutil.copymode(str(target), tmp)
-        os.replace(tmp, str(target))
-    except BaseException:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
-        raise
+    _atomic_write(path.resolve(), data, ".gda-", keep_mode=True)
 
 
 def _write(path: Path, text: str) -> None:
@@ -833,6 +839,57 @@ def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
         return 1
 
 
+def _cmd_gsd(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    repo = Path(args.repo).resolve()
+    if repo == Path.home().resolve():
+        print("refusing to configure the home folder", file=sys.stderr)
+        return 1
+    if args.review_depth is not None and args.action != "configure":
+        parser.error("--review-depth applies only to gsd configure")
+    if args.action == "evidence":
+        if args.migrate:
+            parser.error("--migrate applies only to gsd configure and gsd check")
+        if not all((args.base, args.head, args.policy)):
+            parser.error("gsd evidence requires --base, --head and --policy")
+        return gsd_evidence(repo, args.base, args.head, args.policy)
+    return gsd_configure(repo, args.action == "check", args.migrate, args.review_depth)
+
+
+def _cmd_check(args: argparse.Namespace) -> int:
+    errors = check(ROOT)
+    for error in errors:
+        print(error, file=sys.stderr)
+    return 1 if errors else 0
+
+
+def _cmd_rules(args: argparse.Namespace) -> int:
+    repo = Path(args.repo).resolve()
+    if not repo.is_dir():
+        print("not a folder: {}".format(repo), file=sys.stderr)
+        return 1
+    if repo == Path.home().resolve():
+        print("refusing to put rules in the home folder: {}".format(repo), file=sys.stderr)
+        return 1
+    if args.rules_command == "add":
+        sections = [s.strip() for s in args.sections.split(",") if s.strip()]
+        return rules_add(ROOT, repo, sections)
+    if args.rules_command == "update":
+        return rules_update(ROOT, repo)
+    return rules_check(ROOT, repo, args.latest)
+
+
+def _cmd_install(args: argparse.Namespace) -> int:
+    return install(ROOT, Path.home(), args.gsm, os.environ, args.force)
+
+
+def _cmd_uninstall(args: argparse.Namespace) -> int:
+    return uninstall(Path.home())
+
+
+def _cmd_update(args: argparse.Namespace) -> int:
+    return update(ROOT, Path.home(), os.environ)
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="gda.py")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -863,45 +920,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("update", help="git pull, then install")
     args = parser.parse_args(argv)
     if args.command == "gsd":
-        repo = Path(args.repo).resolve()
-        if repo == Path.home().resolve():
-            print("refusing to configure the home folder", file=sys.stderr)
-            return 1
-        if args.review_depth is not None and args.action != "configure":
-            parser.error("--review-depth applies only to gsd configure")
-        if args.action == "evidence":
-            if args.migrate:
-                parser.error("--migrate applies only to gsd configure and gsd check")
-            if not all((args.base, args.head, args.policy)):
-                parser.error("gsd evidence requires --base, --head and --policy")
-            return gsd_evidence(repo, args.base, args.head, args.policy)
-        return gsd_configure(repo, args.action == "check", args.migrate, args.review_depth)
+        return _cmd_gsd(parser, args)
     if args.command == "check":
-        errors = check(ROOT)
-        for error in errors:
-            print(error, file=sys.stderr)
-        return 1 if errors else 0
+        return _cmd_check(args)
     if args.command == "rules":
-        repo = Path(args.repo).resolve()
-        if not repo.is_dir():
-            print("not a folder: {}".format(repo), file=sys.stderr)
-            return 1
-        if repo == Path.home().resolve():
-            print("refusing to put rules in the home folder: {}".format(repo), file=sys.stderr)
-            return 1
-        if args.rules_command == "add":
-            sections = [s.strip() for s in args.sections.split(",") if s.strip()]
-            return rules_add(ROOT, repo, sections)
-        if args.rules_command == "update":
-            return rules_update(ROOT, repo)
-        return rules_check(ROOT, repo, args.latest)
+        return _cmd_rules(args)
     if args.command == "install":
-        return install(ROOT, Path.home(), args.gsm, os.environ, args.force)
+        return _cmd_install(args)
     if args.command == "uninstall":
-        return uninstall(Path.home())
-    if args.command == "update":
-        return update(ROOT, Path.home(), os.environ)
-    return 2
+        return _cmd_uninstall(args)
+    return _cmd_update(args)
 
 
 if __name__ == "__main__":
