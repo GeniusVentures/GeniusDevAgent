@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from typing import NamedTuple, Optional
 
 MESSAGE = "chore: update shared GeniusDevAgent rules"
 MARKER = b"<!-- gda:rules:start"
@@ -147,8 +148,15 @@ def update_target(root, repo, branch, source):
             git(repo, "worktree", "remove", "--force", str(wt))
 
 
+class Classification(NamedTuple):
+    state: str
+    detail: object
+    remote_sha: Optional[str]
+    local_sha: Optional[str]
+
+
 def classify(repo, branch):
-    """Return (state, detail, remote_sha, local_sha) for branch vs origin.
+    """Return a Classification (state, detail, remote_sha, local_sha) for branch vs origin.
 
     state is one of "remote-absent", "fetch-failed", "enumerate-failed",
     "current", "ahead", "behind" or "diverged". detail is the sorted list
@@ -161,20 +169,23 @@ def classify(repo, branch):
     """
     probe, remote_sha = remote_head(repo, branch)
     if probe.returncode == 2:
-        return "remote-absent", None, None, None
+        return Classification("remote-absent", None, None, None)
     if probe.returncode:
-        return "fetch-failed", probe.stderr.strip(), None, None
+        return Classification("fetch-failed", probe.stderr.strip(), None, None)
     if remote_sha is None:
-        return "fetch-failed", probe.stderr.strip() or "ls-remote listed no exact ref", None, None
+        return Classification("fetch-failed",
+                              probe.stderr.strip() or "ls-remote listed no exact ref",
+                              None, None)
     fetch = git(repo, "fetch", "origin", branch, check=False)
     if fetch.returncode:
-        return "fetch-failed", (fetch.stderr or fetch.stdout).strip(), remote_sha, None
+        return Classification("fetch-failed", (fetch.stderr or fetch.stdout).strip(),
+                              remote_sha, None)
     if git(repo, "show-ref", "--verify", "--quiet", "refs/heads/" + branch,
            check=False).returncode:
-        return "diverged", None, remote_sha, None
+        return Classification("diverged", None, remote_sha, None)
     local_sha = git(repo, "rev-parse", "refs/heads/" + branch).stdout.strip()
     if local_sha == remote_sha:
-        return "current", None, remote_sha, local_sha
+        return Classification("current", None, remote_sha, local_sha)
     ahead = not git(repo, "merge-base", "--is-ancestor", remote_sha, local_sha,
                    check=False).returncode
     behind = not git(repo, "merge-base", "--is-ancestor", local_sha, remote_sha,
@@ -190,13 +201,14 @@ def classify(repo, branch):
         aggregate = git(repo, "diff", "--name-only", "--no-renames", span, check=False)
         if names.returncode or aggregate.returncode:
             reason = (names.stderr or aggregate.stderr).strip() or "enumeration failed"
-            return "enumerate-failed", reason, remote_sha, local_sha
+            return Classification("enumerate-failed", reason, remote_sha, local_sha)
         touched = set(names.stdout.split("\0"))
         touched |= set(aggregate.stdout.splitlines())
-        return "ahead", sorted(path for path in touched if path), remote_sha, local_sha
+        return Classification("ahead", sorted(path for path in touched if path),
+                              remote_sha, local_sha)
     if behind and not ahead:
-        return "behind", None, remote_sha, local_sha
-    return "diverged", None, remote_sha, local_sha
+        return Classification("behind", None, remote_sha, local_sha)
+    return Classification("diverged", None, remote_sha, local_sha)
 
 
 def lease_push(cwd, branch, sha, tip):
@@ -210,6 +222,32 @@ def lease_push(cwd, branch, sha, tip):
     """
     return git(cwd, "push", "--force-with-lease=refs/heads/" + branch + ":" + tip,
                "origin", sha + ":refs/heads/" + branch, check=False)
+
+
+def rejection_reason(push):
+    """First line of a rejected push's stderr or stdout, else a fallback."""
+    lines = (push.stderr or push.stdout).strip().splitlines()
+    return lines[0] if lines else "push rejected"
+
+
+def sparse_rules_checkout(wt):
+    """Configure wt's worktree-local sparse checkout and populate /AGENTS.md only."""
+    git(wt, "config", "--worktree", "core.sparseCheckout", "true")
+    git(wt, "config", "--worktree", "core.sparseCheckoutCone", "false")
+    patterns = Path(git(wt, "rev-parse", "--git-path", "info/sparse-checkout").stdout.strip())
+    if not patterns.is_absolute():
+        patterns = wt / patterns
+    patterns.parent.mkdir(parents=True, exist_ok=True)
+    patterns.write_bytes(b"/AGENTS.md\n")
+    git(wt, "read-tree", "-mu", "HEAD")
+
+
+def restore_worktree_config(repo, prior):
+    """Restore extensions.worktreeConfig to its previous value, or unset it."""
+    if prior.returncode == 0:
+        git(repo, "config", "extensions.worktreeConfig", prior.stdout.strip())
+    else:
+        git(repo, "config", "--unset", "extensions.worktreeConfig", check=False)
 
 
 def remote_update(root, repo, branch, tip):
@@ -233,14 +271,7 @@ def remote_update(root, repo, branch, tip):
         git(repo, "worktree", "add", "--quiet", "--detach", "--no-checkout", str(wt), tip)
         try:
             git(repo, "config", "extensions.worktreeConfig", "true")
-            git(wt, "config", "--worktree", "core.sparseCheckout", "true")
-            git(wt, "config", "--worktree", "core.sparseCheckoutCone", "false")
-            patterns = Path(git(wt, "rev-parse", "--git-path", "info/sparse-checkout").stdout.strip())
-            if not patterns.is_absolute():
-                patterns = wt / patterns
-            patterns.parent.mkdir(parents=True, exist_ok=True)
-            patterns.write_bytes(b"/AGENTS.md\n")
-            git(wt, "read-tree", "-mu", "HEAD")
+            sparse_rules_checkout(wt)
             try:
                 if not managed(root, wt):
                     return "unmanaged", None
@@ -262,67 +293,93 @@ def remote_update(root, repo, branch, tip):
                 raise RuntimeError("remote update touches: " + ", ".join(files))
             push = lease_push(wt, branch, new, tip)
             if push.returncode:
-                reason = (push.stderr or push.stdout).strip().splitlines()
-                return "rejected", reason[0] if reason else "push rejected"
+                return "rejected", rejection_reason(push)
             return "pushed", new[:12]
         finally:
             git(repo, "worktree", "remove", "--force", str(wt), check=False)
-            if prior.returncode == 0:
-                git(repo, "config", "extensions.worktreeConfig", prior.stdout.strip())
-            else:
-                git(repo, "config", "--unset", "extensions.worktreeConfig", check=False)
+            restore_worktree_config(repo, prior)
 
 
 REMOTE_LABELS = {"current": "already current", "unmanaged": "no managed rules"}
 
 
-def publish(root, repo, branch, report):
-    """Push branch to origin when it is provably safe to publish."""
-    state, detail, remote_sha, local_sha = classify(repo, branch)
-    if state == "current":
+class Plan(NamedTuple):
+    action: str  # "current", "push", "failed", "divergent" or "remote"
+    reason: Optional[str]  # text for the failed/divergent lines; None otherwise
+
+
+def decide(status):
+    """Map a classification onto the publishing action and reason text.
+
+    Pure lookup: no git call, no output. "remote" publishes by rebuilding
+    the rules update on origin's tip, because the local history is not
+    allowed to be published.
+    """
+    if status.state == "current":
+        return Plan("current", None)
+    if status.state == "ahead":
+        others = sorted(set(status.detail) - PUSHABLE_FILES)
+        if not others:
+            return Plan("push", None)
+        return Plan("remote", "unpushed commits touch: {}".format(", ".join(others)))
+    if status.state in ("fetch-failed", "enumerate-failed"):
+        return Plan("failed", status.detail or status.state.replace("-", " "))
+    if status.state == "remote-absent":
+        return Plan("divergent", "origin has no such branch; not publishing full history")
+    if status.state == "behind":
+        return Plan("divergent", "behind origin")
+    return Plan("remote", "diverged from origin")
+
+
+def act(root, repo, branch, status, plan):
+    """Carry out the plan's git work: the lease push or the remote rebuild.
+
+    Returns the push result for "push", the (outcome, note) pair from
+    remote_update for "remote", and None when there is nothing to do.
+    """
+    if plan.action == "push":
+        return lease_push(repo, branch, status.local_sha, status.remote_sha)
+    if plan.action == "remote":
+        # The divergent local history stays local, but origin still owes
+        # the rules update: rebuild it on the fetched remote tip — never
+        # from local commits.
+        try:
+            return remote_update(root, repo, branch, status.remote_sha)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+            return "failed", str(exc)
+    return None
+
+
+def report_outcome(repo, branch, plan, done, report):
+    """Print the outcome and record it in report: the only step of
+    publish() that prints or appends to the report."""
+    if plan.action == "current":
         report["current"].append((repo, branch))
         print("  {}: current (nothing to push)".format(branch), flush=True)
         return
-    if state == "ahead":
-        others = sorted(set(detail) - PUSHABLE_FILES)
-        if not others:
-            push = lease_push(repo, branch, local_sha, remote_sha)
-            if push.returncode:
-                reason = (push.stderr or push.stdout).strip().splitlines()
-                reason = reason[0] if reason else "push rejected"
-                report["failed"].append((repo, branch, reason))
-                print("  {}: failed ({})".format(branch, reason), file=sys.stderr, flush=True)
-            else:
-                report["pushed"].append((repo, branch))
-                print("  {}: pushed".format(branch), flush=True)
-            return
-        reason = "unpushed commits touch: {}".format(", ".join(others))
-    elif state in ("fetch-failed", "enumerate-failed"):
-        reason = detail or state.replace("-", " ")
-        report["failed"].append((repo, branch, reason))
-        print("  {}: failed ({})".format(branch, reason), file=sys.stderr, flush=True)
+    if plan.action == "push":
+        if done.returncode:
+            reason = rejection_reason(done)
+            report["failed"].append((repo, branch, reason))
+            print("  {}: failed ({})".format(branch, reason), file=sys.stderr, flush=True)
+        else:
+            report["pushed"].append((repo, branch))
+            print("  {}: pushed".format(branch), flush=True)
         return
-    elif state == "remote-absent":
-        reason = "origin has no such branch; not publishing full history"
-    elif state == "behind":
-        reason = "behind origin"
-    else:
-        reason = "diverged from origin"
-    if remote_sha is None or state == "behind":
+    if plan.action == "failed":
+        report["failed"].append((repo, branch, plan.reason))
+        print("  {}: failed ({})".format(branch, plan.reason), file=sys.stderr, flush=True)
+        return
+    if plan.action == "divergent":
         report["divergent"].append((repo, branch))
-        print("  {}: divergent ({})".format(branch, reason), flush=True)
+        print("  {}: divergent ({})".format(branch, plan.reason), flush=True)
         return
-    # The divergent local history stays local, but origin still owes the
-    # rules update: rebuild it on the fetched remote tip — never from
-    # local commits. The divergence and the remote result are reported
-    # separately: the branch is always counted divergent, and the remote
-    # outcome also lands in pushed/current/failed ("no managed rules"
-    # adds only the divergence).
+    # The divergence and the remote result are reported separately: the
+    # branch is always counted divergent, and the remote outcome also
+    # lands in pushed/current/failed ("no managed rules" adds only the
+    # divergence).
     report["divergent"].append((repo, branch))
-    try:
-        outcome, note = remote_update(root, repo, branch, remote_sha)
-    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
-        outcome, note = "failed", str(exc)
+    outcome, note = done
     label = REMOTE_LABELS.get(outcome, outcome)
     if note:
         label += " ({})".format(note.splitlines()[0])
@@ -332,7 +389,16 @@ def publish(root, repo, branch, report):
         report["current"].append((repo, branch))
     elif outcome != "unmanaged":
         report["failed"].append((repo, branch, label))
-    print("  {}: divergent ({}); origin {}: {}".format(branch, reason, branch, label), flush=True)
+    print("  {}: divergent ({}); origin {}: {}".format(branch, plan.reason, branch, label),
+          flush=True)
+
+
+def publish(root, repo, branch, report):
+    """Push branch to origin when it is provably safe to publish."""
+    status = classify(repo, branch)
+    plan = decide(status)
+    done = act(root, repo, branch, status, plan)
+    report_outcome(repo, branch, plan, done, report)
 
 
 def update_repo(root, repo, report):
