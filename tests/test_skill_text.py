@@ -3,11 +3,11 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import gda  # noqa: E402
+from gdalib import common  # noqa: E402
 
-SKILLS = gda.ROOT / "skills"
+SKILLS = common.ROOT / "skills"
 PLAYBOOK = SKILLS / "architecture-review" / "references" / "gsd-review-playbook.md"
-CONVERGENCE_HOME = gda.ROOT / "rules" / "core.md"
+CONVERGENCE_HOME = common.ROOT / "rules" / "core.md"
 POINTER_SKILLS = [
     SKILLS / "architecture-review" / "SKILL.md",
     SKILLS / "gsd-consistency-review" / "SKILL.md",
@@ -56,7 +56,7 @@ class SkillTextTests(unittest.TestCase):
                        "ruling documents, addenda or disposition ledgers"):
             self.assertIn(phrase, home)
         for path in POINTER_SKILLS:
-            with self.subTest(path=str(path.relative_to(gda.ROOT))):
+            with self.subTest(path=str(path.relative_to(common.ROOT))):
                 text = self.read(path)
                 self.assertIn("Workflow cost", text)
                 self.assertIn("rules/core.md", text)
@@ -82,14 +82,14 @@ class SkillTextTests(unittest.TestCase):
         for path in POINTER_SKILLS:
             if path == PLAYBOOK:
                 continue
-            with self.subTest(path=str(path.relative_to(gda.ROOT))):
+            with self.subTest(path=str(path.relative_to(common.ROOT))):
                 self.assertNotIn("also read", self.read(path))
 
     def test_skills_do_not_demand_hash_checks(self):
         for path in (SKILLS / "architecture-review" / "SKILL.md",
                      SKILLS / "gsd-consistency-review" / "SKILL.md",
                      PLAYBOOK):
-            with self.subTest(path=str(path.relative_to(gda.ROOT))):
+            with self.subTest(path=str(path.relative_to(common.ROOT))):
                 text = self.read(path)
                 # Agents must not be told to verify skill revisions/hashes themselves.
                 self.assertNotIn("Verify the actual loaded skill path", text)

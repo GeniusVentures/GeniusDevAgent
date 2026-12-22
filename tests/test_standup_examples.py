@@ -5,9 +5,9 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import gda  # noqa: E402
+from gdalib import common  # noqa: E402
 
-SKILL = gda.ROOT / "skills" / "gnus-standup"
+SKILL = common.ROOT / "skills" / "gnus-standup"
 EXAMPLES_DIR = SKILL / "examples"
 PRESENTATION = SKILL / "presentation.md"
 SKILL_MD = SKILL / "SKILL.md"

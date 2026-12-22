@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import gda  # noqa: E402
+from gdalib import common, install  # noqa: E402
 from test_check import make_tree, write  # noqa: E402
 
 
@@ -33,7 +33,7 @@ class InstallTests(unittest.TestCase):
         write(self.root / "skills" / "alpha" / "refs" / "extra.md", "extra\n")
 
     def install(self, gsm=False, force=False):
-        return run(gda.install, self.root, self.home, gsm, self.env, force)
+        return run(install.install, self.root, self.home, gsm, self.env, force)
 
     def state(self):
         return json.loads((self.home / ".gda" / "state.json").read_text(encoding="utf-8"))
@@ -126,17 +126,17 @@ class InstallTests(unittest.TestCase):
     def test_unsafe_state_keys_are_ignored(self) -> None:
         outside = Path(self.tmp.name) / "outside.txt"
         outside.write_text("keep", encoding="utf-8")
-        digest = gda._sha(b"keep")
+        digest = common.sha256_hex(b"keep")
         (self.home / ".gda").mkdir()
         bad = {"../outside.txt": digest, str(outside): digest}
         (self.home / ".gda" / "state.json").write_text(json.dumps({"files": bad}), encoding="utf-8")
-        code, out = run(gda.uninstall, self.home)
+        code, out = run(install.uninstall, self.home)
         self.assertEqual(code, 0)
         self.assertTrue(outside.is_file())
         self.assertIn("ignoring unsafe state entry", out)
 
     def test_drive_relative_state_keys_are_ignored(self) -> None:
-        self.assertEqual(gda._tracked_files({"files": {"C:foo": "x", "D:": "y", "ok/file": "z"}}),
+        self.assertEqual(install._tracked_files({"files": {"C:foo": "x", "D:": "y", "ok/file": "z"}}),
                          {"ok/file": "z"})
 
     def test_force_overwrites_foreign(self) -> None:
@@ -212,7 +212,7 @@ class InstallTests(unittest.TestCase):
         self.install()
         edited = self.home / ".claude" / "skills" / "alpha" / "SKILL.md"
         write(edited, "edited\n")
-        code, out = run(gda.uninstall, self.home)
+        code, out = run(install.uninstall, self.home)
         self.assertEqual(code, 1)
         self.assertTrue(edited.is_file())
         self.assertIn("skipped (edited): " + str(edited), out)
@@ -221,7 +221,7 @@ class InstallTests(unittest.TestCase):
 
     def test_uninstall_clean_exits_zero(self) -> None:
         self.install()
-        code, _ = run(gda.uninstall, self.home)
+        code, _ = run(install.uninstall, self.home)
         self.assertEqual(code, 0)
         self.assertFalse((self.home / ".claude" / "skills" / "alpha").exists())
 
@@ -233,17 +233,17 @@ class InstallTests(unittest.TestCase):
             calls.append(list(args))
             return 0, "abc123"
 
-        with mock.patch.object(gda, "_git", fake_git), mock.patch.object(gda, "install", return_value=0) as inst:
-            code, _ = run(gda.update, self.root, self.home, self.env)
+        with mock.patch.object(install, "run_git", fake_git), mock.patch.object(install, "install", return_value=0) as inst:
+            code, _ = run(install.update, self.root, self.home, self.env)
         self.assertEqual(code, 0)
         self.assertTrue(any("pull" in c and "--ff-only" in c for c in calls))
         self.assertTrue(inst.call_args[0][2])
 
     def test_update_failed_pull_does_not_install(self) -> None:
         self.install()
-        with mock.patch.object(gda, "_git", lambda args, cwd: (1, "boom")), \
-                mock.patch.object(gda, "install") as inst:
-            code, _ = run(gda.update, self.root, self.home, self.env)
+        with mock.patch.object(install, "run_git", lambda args, cwd: (1, "boom")), \
+                mock.patch.object(install, "install") as inst:
+            code, _ = run(install.update, self.root, self.home, self.env)
         self.assertEqual(code, 1)
         inst.assert_not_called()
 
@@ -251,9 +251,9 @@ class InstallTests(unittest.TestCase):
         self.install()
         other = Path(self.tmp.name) / "other"
         other.mkdir()
-        with mock.patch.object(gda, "_git", lambda args, cwd: (0, "abc")), \
-                mock.patch.object(gda, "install", return_value=0):
-            code, out = run(gda.update, other, self.home, self.env)
+        with mock.patch.object(install, "run_git", lambda args, cwd: (0, "abc")), \
+                mock.patch.object(install, "install", return_value=0):
+            code, out = run(install.update, other, self.home, self.env)
         self.assertEqual(code, 0)
         self.assertIn(str(self.root), out)
         self.assertIn(str(other), out)

@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 import gda
+from gdalib import gsd_setup
 
 
 class GsdConfigTests(unittest.TestCase):
@@ -28,7 +29,7 @@ class GsdConfigTests(unittest.TestCase):
                                         "tdd_mode": True, "code_review": False},
                            "review": {"models": {"codex": "custom-model"},
                                       "default_reviewers": ["gemini", "codex"]}})
-        self.assertEqual(gda.gsd_configure(self.repo), 0)
+        self.assertEqual(gsd_setup.gsd_configure(self.repo), 0)
         result = json.loads(path.read_text())
         self.assertTrue(result["parallelization"])
         self.assertTrue(result["workflow"]["tdd_mode"])
@@ -38,25 +39,25 @@ class GsdConfigTests(unittest.TestCase):
         self.assertEqual(result["review"]["models"]["codex"], "custom-model")
         self.assertEqual(result["review"]["default_reviewers"], ["gemini", "codex"])
         self.assertIn("custom", result["agent_skills"]["gsd-planner"])
-        for agent, names in gda.GSD_SKILLS.items():
+        for agent, names in gsd_setup.GSD_SKILLS.items():
             for name in names:
                 self.assertIn("global:" + name, result["agent_skills"][agent])
         # Executor review registrations from the old forced configure stay without --migrate.
         self.assertIn("global:architecture-review", result["agent_skills"]["gsd-executor"])
         before = path.read_bytes()
-        self.assertEqual(gda.gsd_configure(self.repo), 0)
-        self.assertEqual(gda.gsd_configure(self.repo, True), 0)
+        self.assertEqual(gsd_setup.gsd_configure(self.repo), 0)
+        self.assertEqual(gsd_setup.gsd_configure(self.repo, True), 0)
         self.assertEqual(path.read_bytes(), before)
 
     def test_check_reports_difference(self):
         self.write({})
-        self.assertEqual(gda.gsd_configure(self.repo, True), 1)
-        self.assertEqual(gda.gsd_configure(self.repo), 0)
-        self.assertEqual(gda.gsd_configure(self.repo, True), 0)
+        self.assertEqual(gsd_setup.gsd_configure(self.repo, True), 1)
+        self.assertEqual(gsd_setup.gsd_configure(self.repo), 0)
+        self.assertEqual(gsd_setup.gsd_configure(self.repo, True), 0)
 
     def test_invalid_depth_becomes_standard(self):
         path = self.write({"workflow": {"code_review_depth": "thorough"}})
-        self.assertEqual(gda.gsd_configure(self.repo), 0)
+        self.assertEqual(gsd_setup.gsd_configure(self.repo), 0)
         self.assertEqual(json.loads(path.read_text())["workflow"]["code_review_depth"], "standard")
 
     def test_migrate_deep_to_standard_and_lean_executor(self):
@@ -65,30 +66,30 @@ class GsdConfigTests(unittest.TestCase):
                                                              "global:architecture-review",
                                                              ".claude/skills/gsd-consistency-review",
                                                              "custom"]}})
-        self.assertEqual(gda.gsd_configure(self.repo), 0)
+        self.assertEqual(gsd_setup.gsd_configure(self.repo), 0)
         result = json.loads(path.read_text())
         self.assertEqual(result["workflow"]["code_review_depth"], "deep")
         executor = result["agent_skills"]["gsd-executor"]
         self.assertIn("global:architecture-review", executor)
         self.assertIn(".claude/skills/gsd-consistency-review", executor)
 
-        self.assertEqual(gda.gsd_configure(self.repo, False, True), 0)
+        self.assertEqual(gsd_setup.gsd_configure(self.repo, False, True), 0)
         result = json.loads(path.read_text())
         self.assertEqual(result["workflow"]["code_review_depth"], "standard")
         executor = result["agent_skills"]["gsd-executor"]
         self.assertEqual(executor, ["custom", "global:architecture-memory"])
 
         before = path.read_bytes()
-        self.assertEqual(gda.gsd_configure(self.repo, False, True), 0)
+        self.assertEqual(gsd_setup.gsd_configure(self.repo, False, True), 0)
         self.assertEqual(path.read_bytes(), before)
 
     def test_explicit_review_depth_wins(self):
         path = self.write({"workflow": {"code_review_depth": "standard"}})
-        self.assertEqual(gda.gsd_configure(self.repo, False, True, "deep"), 0)
+        self.assertEqual(gsd_setup.gsd_configure(self.repo, False, True, "deep"), 0)
         self.assertEqual(json.loads(path.read_text())["workflow"]["code_review_depth"], "deep")
-        self.assertEqual(gda.gsd_configure(self.repo, False, False, "quick"), 0)
+        self.assertEqual(gsd_setup.gsd_configure(self.repo, False, False, "quick"), 0)
         self.assertEqual(json.loads(path.read_text())["workflow"]["code_review_depth"], "quick")
-        self.assertEqual(gda.gsd_configure(self.repo, False, False, "thorough"), 1)
+        self.assertEqual(gsd_setup.gsd_configure(self.repo, False, False, "thorough"), 1)
 
     def test_review_depth_cli_is_configure_only(self):
         self.write({})
@@ -103,7 +104,7 @@ class GsdConfigTests(unittest.TestCase):
 
     def test_fresh_project_gets_review_defaults(self):
         path = self.write({})
-        self.assertEqual(gda.gsd_configure(self.repo), 0)
+        self.assertEqual(gsd_setup.gsd_configure(self.repo), 0)
         result = json.loads(path.read_text())
         self.assertEqual(result["workflow"]["code_review_depth"], "standard")
         self.assertEqual(result["review"]["default_reviewers"], ["codex"])
@@ -114,12 +115,12 @@ class GsdConfigTests(unittest.TestCase):
         # CI temp folders have a second name (macOS /private/var, Windows 8.3 short names).
         (self.repo / "other").mkdir()
         self.write({})
-        self.assertEqual(gda.gsd_configure(self.repo / "other" / ".."), 0)
+        self.assertEqual(gsd_setup.gsd_configure(self.repo / "other" / ".."), 0)
 
     def test_invalid_config_unchanged(self):
         for bad in ('{', '{"agent_skills": []}', '{"workflow": false}', '{"review": {}, "review": {}}',
                     '{"agent_skills": {"gsd-executor": "custom"}}'):
             path = self.write(bad)
-            self.assertEqual(gda.gsd_configure(self.repo), 1)
-            self.assertEqual(gda.gsd_configure(self.repo, False, True), 1)
+            self.assertEqual(gsd_setup.gsd_configure(self.repo), 1)
+            self.assertEqual(gsd_setup.gsd_configure(self.repo, False, True), 1)
             self.assertEqual(path.read_text(), bad)

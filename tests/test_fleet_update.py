@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import gda  # noqa: E402
+from gdalib import common, rules  # noqa: E402
 import gda_fleet_update  # noqa: E402
 from test_check import make_tree, write  # noqa: E402
 
@@ -25,7 +25,10 @@ class FleetUpdateTests(unittest.TestCase):
         # GeniusDevAgent fixture root: real gda.py, valid tree, HEAD == origin/main.
         self.gda_root = base / "gda"
         self.gda_root.mkdir()
-        shutil.copyfile(str(gda.ROOT / "gda.py"), str(self.gda_root / "gda.py"))
+        shutil.copyfile(str(common.ROOT / "gda.py"), str(self.gda_root / "gda.py"))
+        shutil.copytree(str(common.ROOT / "gdalib"), str(self.gda_root / "gdalib"),
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copyfile(str(common.ROOT / ".gitignore"), str(self.gda_root / ".gitignore"))
         make_tree(self.gda_root)
         self.git(self.gda_root, "init")
         self.git(self.gda_root, "config", "user.name", "Test")
@@ -238,6 +241,21 @@ class FleetUpdateTests(unittest.TestCase):
         self.assertEqual(self.rev("main"), before)
         self.assertEqual(self.remote_refs(), before_refs)
 
+    def test_dirty_gdalib_refuses(self):
+        write(self.gda_root / "gdalib" / "common.py", "# local edit\n")
+        before = self.rev("main")
+        before_refs = self.remote_refs()
+        out, err = io.StringIO(), io.StringIO()
+        argv = ["gda_fleet_update.py", str(self.fleet), "--gda", str(self.gda_root)]
+        with mock.patch.object(sys, "argv", argv), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            with self.assertRaises(SystemExit) as raised:
+                gda_fleet_update.main()
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn("gdalib/ or rules/ has uncommitted changes", err.getvalue())
+        self.assertEqual(self.rev("main"), before)
+        self.assertEqual(self.remote_refs(), before_refs)
+
     def test_merge_resolution_smuggle_blocks_push(self):
         agents = self.repo / "AGENTS.md"
         base = agents.read_bytes()
@@ -293,7 +311,7 @@ class FleetUpdateTests(unittest.TestCase):
         self.git(self.repo, "rm", "--quiet", "AGENTS.md", "CLAUDE.md")
         root_head = self.git(self.gda_root, "rev-parse", "HEAD").stdout.strip()
         write(self.repo / "block.md",
-              gda.render_block(self.gda_root, ["core"], root_head, "\n"))
+              rules.render_block(self.gda_root, ["core"], root_head, "\n"))
         self.git(self.repo, "add", ".")
         self.git(self.repo, "commit", "-m", "carry the block under another name")
         self.git(self.repo, "push", "origin", "main")
