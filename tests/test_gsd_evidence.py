@@ -148,6 +148,17 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("missing coding standards pass section", err)
 
+    def test_quoted_pass_heading_does_not_pass_the_gate(self) -> None:
+        """A pass heading that exists only inside a code fence does not pass the gate."""
+        base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md")
+        self.write_record("REVIEW.md", reviewed, base, pass_text=None)
+        with (self.task / "REVIEW.md").open("a", encoding="utf-8") as record:
+            record.write("\n```markdown\n## Coding standards pass\nquoted template\n```\n")
+        head = self.commit("review")
+        code, err = self.evidence(base, head)
+        self.assertEqual(code, 1)
+        self.assertIn("missing coding standards pass section", err)
+
     def test_malformed_reviewer_field_fails(self):
         base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md")
         self.write_record("REVIEW.md", reviewed, base, reviewer="codex")
@@ -222,22 +233,43 @@ class MarkdownSectionTests(unittest.TestCase):
     """The gate's heading check must accept a real section and reject look-alikes."""
 
     HEADING = gda.CODING_STANDARDS_PASS_HEADING
+    # Each body holds one real pass section; all of them must be accepted.
     REAL_SECTIONS = (
         "## Coding standards pass\n\nNo violations in the two Python files.\n",
-        "## Coding standards pass (round 2)\n\nFindings below.\n",
-        "## Coding standards pass  \n\n```text\nengine result\n```\n",
+        "## Coding standards pass (round 2)\r\n\r\nFindings below.\r\n",
+        "##  Coding standards pass\t\n\n```text\nengine result\n```\n",
+        "## Coding standards pass\n\n### Python\n\nNo violations.\n",
+        "## Coding standards pass\n\n#### CS-01: Magic number\n**File:** `a.py:12`\n",
+        "## Coding standards pass\n\n#123 fixed the issue.\n",
+        "- ```python\n  x = 1\n  ```\n\n## Coding standards pass\n\ncontent\n",
+        "- ```python\n\n## Coding standards pass\n\ncontent\n",
+        "## Coding standards pass\n\n<!-- validated -->\n\n| Check | Result |\n| --- | --- |\n",
+        "## Coding standards pass\n\n---\n\n## Coding standards pass\n\ncontent\n",
+        "````markdown\n```markdown\n## Coding standards pass\nquoted\n```\n````\n\n"
+        "## Coding standards pass\n\nReal content.\n",
     )
+    # No body holds a real pass section; all of them must be rejected.
     LOOK_ALIKES = (
         "```markdown\n## Coding standards pass\nquoted template\n```\n## Evidence\nrun\n",
-        "  ## Coding standards pass\n  indented list item\n",
+        "~~~markdown\n## Coding standards pass\nquoted template\n~~~\n## Evidence\nrun\n",
+        "```\nThe template:\n```markdown\n## Coding standards pass\n\nResult: none\n```\n```\n",
+        "~~~markdown\nQuoted template:\n```\n## coding standards pass\n| Check | Result |\n```\n~~~\n",
+        "  ## Coding standards pass\n  indented heading\n",
+        "> ## Coding standards pass\n> quoted heading\n",
         "## Coding standards passed to owner\ncontent\n",
         "## Coding standards pass\n\n## Invocation evidence\ncontent\n",
+        "## Coding standards pass\n\n   ## Invocation evidence\ncontent\n",
+        "## coding standards pass\n---\n",
+        "# Review\n\n## Coding standards pass\n\n---\n\n## Architecture memory\n\nNothing.\n",
+        "## coding standards pass\n<!-- TODO -->\n",
+        "# Review\n\n## Coding standards pass\n\n<!-- no pass was run -->\n\n## Evidence\nrun\n",
+        "<!--\n## coding standards pass\nplaceholder\n-->\n\n## Summary\n",
         "## Coding standards pass\n",
         "",
     )
 
     def test_has_markdown_section_accepts_a_real_section(self) -> None:
-        """An unindented heading with content passes, in any letter case."""
+        """A heading at column 0 with content passes, however the section is laid out."""
         for body in self.REAL_SECTIONS:
             with self.subTest(body=body):
                 self.assertTrue(gda.has_markdown_section(body, self.HEADING))

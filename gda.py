@@ -687,31 +687,90 @@ def gsd_configure(repo: Path, check_only: bool = False, migrate: bool = False,
         return 1
 
 
+# The Markdown pieces the pass-section check needs; this is not a Markdown parser.
+ATX_HEADING = re.compile(r" {0,3}(#{1,6})(?:[ \t]+|$)")
+FENCED_CODE = re.compile(r"[ \t]*((?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})(.*)$")
+THEMATIC_BREAK = re.compile(r" {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
+MARKDOWN_INDENT = 3  # spaces a block may be indented by and still be that block
+CODE_BLOCK = "```"  # stands for a fenced block once its lines are removed
+
 # Heading every final review record must carry: the coding-standards pass.
 CODING_STANDARDS_PASS_HEADING = "## coding standards pass"
 
 
-def has_markdown_section(body: str, heading: str) -> bool:
-    """Report whether a Markdown body carries ``heading`` as a section with content."""
-    title = re.compile(re.escape(heading) + r"\b.*", re.IGNORECASE)
-    in_fence = False
-    pending = False
+def strip_code_and_comments(body: str) -> List[str]:
+    """Return the lines of a Markdown body that render, with fenced blocks reduced.
+
+    Args:
+        body: Markdown text, such as the body of a review record.
+
+    Returns:
+        The lines outside HTML comments. A fenced code block becomes one line that
+        stands for it, so a section made only of code still has content.
+    """
+    lines = []  # type: List[str]
+    fence = ""
+    in_list = False
+    in_comment = False
     for line in body.splitlines():
-        stripped = line.strip()
-        if in_fence:
-            in_fence = not stripped.startswith(("```", "~~~"))
-        elif stripped.startswith(("```", "~~~")):
-            # A fence after the heading is content; anywhere else it hides text.
-            if pending:
+        if in_comment:
+            in_comment = "-->" not in line
+            continue
+        code = FENCED_CODE.match(line)
+        indent = len(line) - len(line.lstrip(" \t"))
+        if fence:
+            # A list item's fence also ends where the item does, at an unindented line.
+            ends_item = in_list and line[:1] not in ("", " ", "\t") and code is None
+            closes = (code and code[2][0] == fence[0] and len(code[2]) >= len(fence)
+                      and not code[3].strip() and (in_list or indent <= MARKDOWN_INDENT))
+            if not ends_item:
+                if closes:
+                    fence = ""
+                    in_list = False
+                continue
+            fence = ""
+            in_list = False
+        if code is not None and indent <= MARKDOWN_INDENT \
+                and not (code[2][0] == "`" and "`" in code[3]):
+            fence = code[2]
+            in_list = code[1] is not None
+            lines.append(CODE_BLOCK)
+            continue
+        if "<!--" in line:
+            # A comment hides the rest of its line, and the lines up to its end.
+            line, _, tail = line.partition("<!--")
+            in_comment = "-->" not in tail
+        if line.strip() != "":
+            lines.append(line)
+    return lines
+
+
+def has_markdown_section(body: str, heading: str) -> bool:
+    """Report whether a Markdown body carries an ATX heading as a section with content.
+
+    Args:
+        body: Markdown text, such as the body of a review record.
+        heading: The ATX heading to find, in lower case.
+
+    Returns:
+        True when the heading stands at column 0 outside code and comments, with that
+        wording and then a word boundary, and its section holds at least one line that
+        is neither blank nor a rule before the next heading of the same or higher level.
+    """
+    words = [re.escape(word) for word in heading.split()]
+    title = re.compile(r"[ \t]+".join(words) + r"\b.*", re.IGNORECASE)
+    level = len(heading) - len(heading.lstrip("#"))
+    lines = strip_code_and_comments(body)
+    for index, line in enumerate(lines):
+        if not title.fullmatch(line.rstrip()):
+            continue
+        for following in lines[index + 1:]:
+            if following.strip() == "" or THEMATIC_BREAK.match(following) is not None:
+                continue
+            boundary = ATX_HEADING.match(following)
+            if not (boundary and len(boundary[1]) <= level):
                 return True
-            in_fence = True
-        elif pending:
-            if line.startswith("#"):
-                return False
-            if stripped:
-                return True
-        elif title.fullmatch(line.rstrip()):
-            pending = True
+            break
     return False
 
 
