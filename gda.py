@@ -18,6 +18,7 @@ STATE = Path(".gda/state.json")
 SKILL_TARGETS = (Path(".claude/skills"), Path(".agents/skills"))
 STANDARDS_DIR = Path("standards")
 STANDARDS_TOOL = Path("standards_tool.py")
+STANDARDS_EXCEPTIONS = Path("standards-exceptions.json")
 CODING_STANDARDS_SKILL = Path("coding-standards-review")
 STANDARDS_COMMANDS = ("check", "index", "resolve", "upstream", "snapshot", "freeze")
 # Folders that are never removed, even when empty.
@@ -680,11 +681,14 @@ def rules_check(root: Path, repo: Path, latest: bool) -> int:
 
 # Native GSD agent_skills registrations; keep project-specific settings intact.
 GSD_SKILLS = {
-    "gsd-planner": ("architecture-memory", "architecture-review", "gsd-consistency-review"),
-    "gsd-plan-checker": ("architecture-memory", "architecture-review", "gsd-consistency-review"),
-    # The executor builds; it does not review.
-    "gsd-executor": ("architecture-memory",),
-    "gsd-verifier": ("architecture-memory", "architecture-review", "gsd-consistency-review"),
+    "gsd-planner": ("architecture-memory", "architecture-review", "gsd-consistency-review",
+                    "coding-standards-review"),
+    "gsd-plan-checker": ("architecture-memory", "architecture-review", "gsd-consistency-review",
+                         "coding-standards-review"),
+    # The executor builds and cleans up to the coding standards; it does not review.
+    "gsd-executor": ("architecture-memory", "coding-standards-review"),
+    "gsd-verifier": ("architecture-memory", "architecture-review", "gsd-consistency-review",
+                     "coding-standards-review"),
     "gsd-code-reviewer": ("architecture-memory", "architecture-review", "gsd-consistency-review",
                           "codex-review", "coding-standards-review"),
 }
@@ -777,22 +781,26 @@ CODE_BLOCK = "```"  # stands for a fenced block once its lines are removed
 
 # Heading every final review record must carry: the coding-standards pass.
 CODING_STANDARDS_PASS_HEADING = "## coding standards pass"
+JSON_INFO = "json"
 
 
-def strip_code_and_comments(body: str) -> List[str]:
-    """Return the lines of a Markdown body that render, with fenced blocks reduced.
+def markdown_blocks(body: str) -> List[Tuple[str, str]]:
+    """Return a Markdown body's blocks in order: the lines that render and the fenced blocks.
 
     Args:
         body: Markdown text, such as the body of a review record.
 
     Returns:
-        The lines outside HTML comments. A fenced code block becomes one line that
-        stands for it, so a section made only of code still has content.
+        ("line", text) for each line outside HTML comments that renders, and ("code", text)
+        for each fenced code block, where text is the fence's info string, a newline, then
+        the block's lines each followed by a newline. This is not a Markdown parser.
     """
-    lines = []  # type: List[str]
+    blocks = []  # type: List[Tuple[str, str]]
     fence = ""
     item_column = 0  # column a list item's fenced content starts at; 0 outside a list item
     in_comment = False
+    code_lines = []  # type: List[str]
+    open_block = -1  # index in blocks of the fence being collected
     for line in MARKDOWN_LINE.split(body):
         if in_comment:
             in_comment = "-->" not in line
@@ -808,9 +816,13 @@ def strip_code_and_comments(body: str) -> List[str]:
                            else indent <= MARKDOWN_INDENT))
             if not ends_item:
                 if closes:
+                    blocks[open_block] = ("code", "".join(code_lines))
                     fence = ""
                     item_column = 0
+                else:
+                    code_lines.append(line + "\n")
                 continue
+            blocks[open_block] = ("code", "".join(code_lines))
             fence = ""
             item_column = 0
         if line.strip().startswith("<!--"):
@@ -821,11 +833,28 @@ def strip_code_and_comments(body: str) -> List[str]:
                 and not (code[2][0] == "`" and "`" in code[3]):
             fence = code[2]
             item_column = indent + len(code[1]) if code[1] is not None else 0
-            lines.append(CODE_BLOCK)
+            code_lines = [code[3].strip() + "\n"]
+            blocks.append(("", ""))
+            open_block = len(blocks) - 1
             continue
         if line.strip() != "":
-            lines.append(line)
-    return lines
+            blocks.append(("line", line))
+    if fence != "":
+        blocks[open_block] = ("code", "".join(code_lines))
+    return blocks
+
+
+def strip_code_and_comments(body: str) -> List[str]:
+    """Return the lines of a Markdown body that render, with fenced blocks reduced.
+
+    Args:
+        body: Markdown text, such as the body of a review record.
+
+    Returns:
+        The lines outside HTML comments. A fenced code block becomes one line that
+        stands for it, so a section made only of code still has content.
+    """
+    return [CODE_BLOCK if kind == "code" else text for kind, text in markdown_blocks(body)]
 
 
 def has_markdown_section(body: str, heading: str) -> bool:
@@ -857,6 +886,237 @@ def has_markdown_section(body: str, heading: str) -> bool:
                 return True
             break
     return False
+
+
+def standards_evidence(body: str, heading: str) -> Optional[str]:
+    """Return the first json code block inside a Markdown section, or None.
+
+    Args:
+        body: Markdown text, such as the body of a review record.
+        heading: The ATX heading of the section, in lower case.
+
+    Returns:
+        The text of the first fenced block whose info string begins with ``json`` that
+        sits after the heading, found as has_markdown_section finds it, and before the
+        next heading of the same or higher level. None when there is no such section or
+        no such block.
+    """
+    words = [re.escape(word) for word in heading.split()]
+    title = re.compile(r"[ \t]+".join(words) + r"\b.*", re.IGNORECASE)
+    level = len(heading) - len(heading.lstrip("#"))
+    blocks = markdown_blocks(body)
+    for index, (kind, text) in enumerate(blocks):
+        if kind != "line" or title.fullmatch(text.rstrip()) is None:
+            continue
+        for following_kind, following in blocks[index + 1:]:
+            if following_kind == "code":
+                info = following.split("\n", 1)[0].split()
+                if info and info[0] == JSON_INFO:
+                    return following.partition("\n")[2]
+                continue
+            if THEMATIC_BREAK.match(following) is not None \
+                    or LINK_REFERENCE.match(following) is not None:
+                continue
+            boundary = ATX_HEADING.match(following)
+            if boundary is not None and len(boundary[1]) <= level:
+                break
+    return None
+
+
+# What the gate requires of the evidence block inside the pass section. It checks shape
+# and bindings, not meaning.
+RULE_ID = re.compile(r"[A-Z][A-Z0-9]*-[0-9]{3}")
+EVIDENCE_OUTCOMES = ("no_violations", "findings", "not_applicable", "generated_only")
+EVIDENCE_LANGUAGES = ("cpp", "dart", "python", "typescript")
+EVIDENCE_TEXT_KEYS = ("standards_version", "outcome", "disposition")
+EVIDENCE_LIST_KEYS = ("languages", "files", "automated_checks", "manual_rules", "findings",
+                      "missing_verification", "exceptions")
+EVIDENCE_TEXT_LIST_KEYS = ("languages", "files", "manual_rules", "exceptions")
+CHECK_STATUSES = ("passed", "failed", "not_run", "unavailable")
+FINDING_TEXT_KEYS = ("id", "rule", "severity", "path", "description", "evidence", "correction",
+                     "disposition", "origin")
+FINDING_SEVERITIES = ("warning", "critical")
+FINDING_DISPOSITIONS = ("fixed", "accepted", "open")
+FINDING_ORIGINS = ("introduced", "existing")
+MISSING_VERIFICATION_KEYS = ("check", "impact", "exception")
+CLEANUP_LIST_KEYS = ("reviewed_in_full", "remaining", "excluded")
+SOURCE_SUFFIXES = (".py", ".dart", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".cpp", ".cc", ".cxx",
+                   ".hpp", ".hh", ".h", ".c")
+PLANNING_PREFIX = ".planning/"
+
+
+def approved_standards_version() -> str:
+    """Return the version of the approved standards package in this clone.
+
+    Returns:
+        The manifest's version.
+
+    Raises:
+        ValueError: When the clone has no package, or its manifest is unparsable or has no version.
+    """
+    path = ROOT / STANDARDS_DIR / "manifest.json"
+    if not path.is_file():
+        raise ValueError("standards: package missing")
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        raise ValueError("standards: manifest.json is not valid JSON")
+    version = manifest.get("version") if isinstance(manifest, dict) else None
+    if not isinstance(version, str) or not version:
+        raise ValueError("standards: manifest.json has no version")
+    return version
+
+
+def _is_text(value: object) -> bool:
+    """Report whether a value is non-empty text."""
+    return isinstance(value, str) and value.strip() != ""
+
+
+def _is_text_list(value: object) -> bool:
+    """Report whether a value is a list of non-empty text."""
+    return isinstance(value, list) and all(_is_text(item) for item in value)
+
+
+def _is_number_or_none(value: object) -> bool:
+    """Report whether a value is an integer or None; a bool is not a line number."""
+    return value is None or (isinstance(value, int) and not isinstance(value, bool))
+
+
+def _is_text_or_none(value: object) -> bool:
+    """Report whether a value is non-empty text or None."""
+    return value is None or _is_text(value)
+
+
+def _finding_problem(finding: object, index: int) -> Optional[str]:
+    """Return the first reason a finding does not support a pass, or None.
+
+    Args:
+        finding: One entry of the evidence block's findings.
+        index: Its position, for the message.
+    """
+    where = "coding standards evidence: findings[{}]".format(index)
+    if not isinstance(finding, dict):
+        return where + " is not an object"
+    for key in FINDING_TEXT_KEYS:
+        if not _is_text(finding.get(key)):
+            return "{}.{} is missing or has the wrong type".format(where, key)
+    if not _is_number_or_none(finding.get("line")):
+        return where + ".line is missing or has the wrong type"
+    if not _is_text_or_none(finding.get("exception")):
+        return where + ".exception is missing or has the wrong type"
+    if RULE_ID.fullmatch(finding["rule"]) is None:
+        return where + ".rule is not a rule identifier"
+    if finding["origin"] not in FINDING_ORIGINS:
+        return "{}.origin is missing or has the wrong type".format(where)
+    if finding["severity"] not in FINDING_SEVERITIES:
+        return where + ".severity must be warning or critical"
+    if finding["disposition"] not in FINDING_DISPOSITIONS:
+        return where + ".disposition must be fixed, accepted or open"
+    if finding["disposition"] == "open":
+        return "unaccepted coding standards finding {}".format(finding["id"])
+    return None
+
+
+def _cleanup_problem(cleanup: object, files: Set[str], code_paths: Set[str]) -> Optional[str]:
+    """Check the cleanup cross-check: every changed source file is reviewed in full or excluded.
+
+    Args:
+        cleanup: The evidence block's cleanup object.
+        files: The block's list of files.
+        code_paths: The pull request's changed source files that still exist at the head.
+
+    Returns:
+        The first problem, or None.
+    """
+    where = "coding standards evidence: cleanup"
+    if not isinstance(cleanup, dict):
+        return where + " is missing or has the wrong type"
+    for key in CLEANUP_LIST_KEYS:
+        if not isinstance(cleanup.get(key), list):
+            return "{}.{} is missing or has the wrong type".format(where, key)
+    if not _is_number_or_none(cleanup.get("corrected")) or cleanup.get("corrected") is None:
+        return where + ".corrected is missing or has the wrong type"
+    if not _is_text_list(cleanup["reviewed_in_full"]) or not _is_text_list(cleanup["remaining"]):
+        return where + ".reviewed_in_full and .remaining must be lists of text"
+    reviewed = set(cleanup["reviewed_in_full"])
+    excluded = set()  # type: Set[str]
+    for index, entry in enumerate(cleanup["excluded"]):
+        if not isinstance(entry, dict) or not _is_text(entry.get("path")) or not _is_text(entry.get("reason")) \
+                or not _is_text_or_none(entry.get("exception")):
+            return "{}.excluded[{}] must have path and reason".format(where, index)
+        excluded.add(entry["path"])
+    for path in sorted(code_paths):
+        if path not in files or (path not in reviewed and path not in excluded):
+            return "{} was changed but is not reviewed in full or excluded".format(path)
+    return None
+
+
+def evidence_problem(block: object, version: str, code_paths: Set[str], approved: Set[str]) -> Optional[str]:
+    """Return the first reason an evidence block does not support a coding-standards pass, or None.
+
+    Args:
+        block: The parsed evidence block from the pass section.
+        version: The approved package's version, which standards_version must equal.
+        code_paths: The pull request's changed source files that still exist at the head.
+        approved: The exception IDs approved at the base revision.
+
+    Returns:
+        The message a record is rejected with, after the record's path; None when the block passes.
+    """
+    where = "coding standards evidence"
+    if not isinstance(block, dict):
+        return where + " is not a JSON object"
+    for key in EVIDENCE_TEXT_KEYS:
+        if not isinstance(block.get(key), str):
+            return "{}: {} is missing or has the wrong type".format(where, key)
+    for key in EVIDENCE_LIST_KEYS:
+        if not isinstance(block.get(key), list):
+            return "{}: {} is missing or has the wrong type".format(where, key)
+    for key in EVIDENCE_TEXT_LIST_KEYS:
+        if not _is_text_list(block[key]):
+            return "{}: {} must be a list of text".format(where, key)
+    if block["standards_version"] != version:
+        return where + ": standards version differs from the approved package"
+    outcome = block["outcome"]
+    if outcome not in EVIDENCE_OUTCOMES:
+        return "{}: outcome is missing or has the wrong type".format(where)
+    if outcome == "not_applicable":
+        if not _is_text(block.get("reason")):
+            return where + ": not_applicable needs a reason"
+    else:
+        for key in ("languages", "manual_rules"):
+            if block[key] == []:
+                return "{}: {} needs a non-empty {}".format(where, outcome, key)
+    for language in block["languages"]:
+        if language not in EVIDENCE_LANGUAGES:
+            return "{}: unknown language {}".format(where, language)
+    for index, entry in enumerate(block["automated_checks"]):
+        if not isinstance(entry, dict) or not _is_text(entry.get("tool")) \
+                or not isinstance(entry.get("result"), str) or entry.get("status") not in CHECK_STATUSES:
+            return "{}: automated_checks[{}] must name a tool, a status and a result".format(where, index)
+        if entry["status"] == "passed" and not entry["result"].strip():
+            return "a check that passed must carry its result"
+    if (outcome == "findings") != (block["findings"] != []):
+        return "outcome does not match the findings"
+    for index, finding in enumerate(block["findings"]):
+        problem = _finding_problem(finding, index)
+        if problem is not None:
+            return problem
+    for index, entry in enumerate(block["missing_verification"]):
+        if not isinstance(entry, dict) or not _is_text(entry.get("check")) or not _is_text(entry.get("impact")) \
+                or not _is_text_or_none(entry.get("exception")):
+            return "{}: missing_verification[{}] must have check, impact and exception".format(where, index)
+    problem = _cleanup_problem(block.get("cleanup"), set(block["files"]), code_paths)
+    if problem is not None:
+        return problem
+    named = list(block["exceptions"])
+    named += [entry["exception"] for entry in block["findings"] if entry["exception"] is not None]
+    named += [entry["exception"] for entry in block["missing_verification"] if entry["exception"] is not None]
+    named += [entry["exception"] for entry in block["cleanup"]["excluded"] if entry.get("exception") is not None]
+    for name in named:
+        if name not in approved:
+            return "exception {} is not approved at the base revision".format(name)
+    return None
 
 
 def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
@@ -927,6 +1187,25 @@ def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
             raise ValueError("malformed base reviewer configuration")
         return {x.strip().lower() for x in listed}
 
+    def approved_exceptions(rev):
+        # Exceptions are granted by the base revision, never by the head under review; a
+        # file that is absent or malformed there approves nothing.
+        proc = subprocess.run(["git", "show", rev + ":" + STANDARDS_EXCEPTIONS.as_posix()],
+                              cwd=str(repo), capture_output=True)
+        if proc.returncode != 0:
+            return set()
+        try:
+            entries = json.loads(proc.stdout.decode("utf-8"))["exceptions"]
+        except (ValueError, KeyError, TypeError):
+            return set()
+        if not isinstance(entries, list):
+            return set()
+        return {entry["id"] for entry in entries
+                if isinstance(entry, dict) and _is_text(entry.get("id"))}
+
+    def is_source_path(path):
+        return Path(path).suffix.lower() in SOURCE_SUFFIXES and not path.startswith(PLANNING_PREFIX)
+
     try:
         base, head = revision(base), revision(head)
         allowed = base_reviewers(base)
@@ -939,6 +1218,11 @@ def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
         reviews = {p for p in changed if is_final_review(p)}
         if not dirs or not reviews:
             raise ValueError("no committed GSD task review evidence in PR")
+        standards_version = approved_standards_version()
+        approved = approved_exceptions(base)
+        # Files the cleanup cross-check covers: changed source that still exists at the head.
+        existing = paths("diff", "--no-renames", "--name-only", "--diff-filter=d", "-z", base + "..." + head)
+        code_paths = {p for p in existing if is_source_path(p)}
         for directory in sorted(dirs):
             tracked = paths("ls-tree", "-r", "--name-only", "-z", head, "--", directory)
             plan = {p for p in tracked if p.endswith("-PLAN.md") or p.endswith("/PLAN.md")}
@@ -971,6 +1255,16 @@ def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
                     raise ValueError(record + ": empty review body")
                 if not has_markdown_section(body, CODING_STANDARDS_PASS_HEADING):
                     raise ValueError(record + ": missing coding standards pass section")
+                block = standards_evidence(body, CODING_STANDARDS_PASS_HEADING)
+                if block is None:
+                    raise ValueError(record + ": missing coding standards evidence block")
+                try:
+                    evidence = json.loads(block, object_pairs_hook=_unique_pairs)
+                except ValueError:
+                    raise ValueError(record + ": coding standards evidence is not valid JSON")
+                problem = evidence_problem(evidence, standards_version, code_paths, approved)
+                if problem is not None:
+                    raise ValueError(record + ": " + problem)
                 reviewed = revision(meta.get("reviewed_revision", ""))
                 if subprocess.call(["git", "merge-base", "--is-ancestor", reviewed, head],
                                    cwd=str(repo), stdout=subprocess.DEVNULL,

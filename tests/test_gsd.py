@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import gda
 
@@ -76,7 +77,7 @@ class GsdConfigTests(unittest.TestCase):
         result = json.loads(path.read_text())
         self.assertEqual(result["workflow"]["code_review_depth"], "standard")
         executor = result["agent_skills"]["gsd-executor"]
-        self.assertEqual(executor, ["custom", "global:architecture-memory"])
+        self.assertEqual(executor, ["custom", "global:architecture-memory", "global:coding-standards-review"])
 
         before = path.read_bytes()
         self.assertEqual(gda.gsd_configure(self.repo, False, True), 0)
@@ -108,7 +109,30 @@ class GsdConfigTests(unittest.TestCase):
         self.assertEqual(result["workflow"]["code_review_depth"], "standard")
         self.assertEqual(result["review"]["default_reviewers"], ["codex"])
         self.assertEqual(result["review"]["models"]["codex"], "gpt-6.3-astra")
-        self.assertEqual(result["agent_skills"]["gsd-executor"], ["global:architecture-memory"])
+        self.assertEqual(result["agent_skills"]["gsd-executor"],
+                         ["global:architecture-memory", "global:coding-standards-review"])
+
+    def test_standards_reach_every_agent_that_builds_or_verifies(self):
+        self.write({})
+        gda.gsd_configure(self.repo)
+        skills = json.loads((self.repo / ".planning" / "config.json").read_text())["agent_skills"]
+        for agent in ("gsd-planner", "gsd-plan-checker", "gsd-executor", "gsd-verifier", "gsd-code-reviewer"):
+            self.assertIn("global:coding-standards-review", skills[agent], agent)
+
+    def test_approved_standards_version_names_a_missing_package(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(gda, "ROOT", Path(tmp)):
+                with self.assertRaisesRegex(ValueError, "standards: package missing"):
+                    gda.approved_standards_version()
+                (Path(tmp) / "standards").mkdir()
+                (Path(tmp) / "standards" / "manifest.json").write_text('{"version": "1.2.3"}')
+                self.assertEqual(gda.approved_standards_version(), "1.2.3")
+                (Path(tmp) / "standards" / "manifest.json").write_text('{"sources": []}')
+                with self.assertRaisesRegex(ValueError, "manifest.json has no version"):
+                    gda.approved_standards_version()
+                (Path(tmp) / "standards" / "manifest.json").write_text("{")
+                with self.assertRaisesRegex(ValueError, "not valid JSON"):
+                    gda.approved_standards_version()
 
     def test_repo_path_with_another_spelling(self):
         # CI temp folders have a second name (macOS /private/var, Windows 8.3 short names).

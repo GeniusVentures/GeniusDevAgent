@@ -1,3 +1,4 @@
+import contextlib
 import importlib.util
 import io
 import os
@@ -31,7 +32,7 @@ class ReviewBudgetTests(unittest.TestCase):
     def rows(self):
         if not self.db.exists():
             return []
-        with sqlite3.connect(str(self.db)) as db:
+        with contextlib.closing(sqlite3.connect(str(self.db))) as db:
             return db.execute("SELECT stage, effort, extension FROM attempts ORDER BY rowid").fetchall()
 
     def test_third_attempt_is_blocked_even_with_new_finding(self):
@@ -66,7 +67,7 @@ class ReviewBudgetTests(unittest.TestCase):
         self.assertEqual(len(self.rows()), 3)
 
     def test_database_from_the_previous_version_still_works(self):
-        with sqlite3.connect(str(self.db)) as db:
+        with contextlib.closing(sqlite3.connect(str(self.db))) as db, db:
             db.execute("""CREATE TABLE attempts (
                 task TEXT NOT NULL, stage TEXT NOT NULL, effort TEXT NOT NULL,
                 started TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
