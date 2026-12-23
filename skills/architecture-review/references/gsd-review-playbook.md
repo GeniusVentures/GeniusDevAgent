@@ -142,7 +142,7 @@ For each finding include:
 - Smallest viable correction and a verification condition that would fail before the fix.
 - Disposition: open, resolved with evidence, accepted owner exception, or unrelated/deferred.
 
-Blockers include material architecture violations, missing required evidence, unsafe financial/security or consistency behavior, unbuildable dependency ordering, absent required tests and unapproved scope changes. Warnings are consequential but do not independently prevent safe work; justify any deferral. Omit cosmetic nits.
+Blockers include material architecture violations, missing required evidence, unsafe financial/security or consistency behavior, unbuildable dependency ordering, absent required tests and unapproved scope changes. Warnings are consequential but do not independently prevent safe work; justify any deferral. Omit subjective preferences, never a violation of a mandatory rule of the installed engineering standards or incomplete full-file cleanup.
 
 Assess readiness by gate, not by averaging scores. A single unresolved blocker prevents approval even if every other category is excellent. Optional numerical ratings are advisory and must identify their basis; they never override a gate.
 
@@ -162,6 +162,8 @@ This file is the shared review knowledge, not an installed GSD integration by it
 2. **Independent semantic document/plan and cross-wave reviewer:** load trusted policy and the entire relevant phase artifact set at a pinned source revision. Trace real callers, ownership, concurrency, external side effects and failure paths. Return structured findings with evidence to the existing planner/checker loop. After each wave joins, compare the actual integrated output with the next consumers' requirements before dispatch; a clean merge or isolated worker pass is insufficient.
 3. **Independent implementation reviewer:** inspect the actual diff and production paths against the approved plans and governing architecture; verify existing tests and negative coverage. The current codex-review skill can route code review to a separate model, but it does not by itself invoke the document and plan gates.
 4. **Gate orchestration:** ensure the relevant GSD planner, checker, executor, verifier and PR reviewer resolve and load the approved shared skill/reference at the intended stages. Confirm actual invocation using version-appropriate agent configuration and recorded runtime evidence, not just a config entry. Block on missing required skills/reviewers, unresolved blockers and stale approvals. Preserve native GSD output contracts and human ownership.
+
+- The standards package is validated by `gda.py check`, loaded offline through `standards_tool.py resolve`, and its upstream pages are compared by `gda.py standards upstream`, never during a task.
 
 Prefer deterministic checks for things machines can prove, semantic independent review for architectural reasoning, and human decisions for genuine changes in scope or risk acceptance. Never use a model's self-reported score as the sole gate. Introduce new tooling only if existing tooling cannot provide the required check.
 
