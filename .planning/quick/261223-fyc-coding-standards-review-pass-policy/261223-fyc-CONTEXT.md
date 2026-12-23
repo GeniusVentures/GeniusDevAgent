@@ -190,3 +190,157 @@ Inventory as planned. Review rounds 1 and 2 changed more; the counts below descr
 - `skills/codex-review/SKILL.md` (engine prompt and PR evidence contract), `rules/core.md` (Workflow cost), `rules/cpp.md` (C++ authority and invariants), `README.md` (policy authority, GSD review roles).
 
 </canonical_refs>
+
+<owner_decisions>
+## Owner decisions for the scope extension (2026-12-23)
+
+**Date:** 2026-12-23. **Source:** the owner's message in this session that begins "Continue the existing task 261223-fyc on branch policy/coding-standards-review-pass". **Scope:** this task from that point on. These decisions are settled and are not to be reopened.
+
+### Approved
+
+- Keep the shared coding standards requirement in `rules/core.md`. This settles orchestrator default 1.
+- Keep the C++ Revision 2.0 handbook reference. This settles orchestrator default 2.
+- Keep the strengthened review section validation, including the Markdown predicate and regression tests. This settles orchestrator default 8.
+- Require the coding standards pass without automatically imposing every handbook tooling requirement. This settles defaults 9 and 10.
+- Retain Python 3.9+, `unittest` and standard-library-only requirements for GeniusDevAgent.
+- Document the applicable pytest and mypy exceptions for GeniusDevAgent specifically.
+- Preserve the existing review effort and budget policies: default limits, effort categories and attempt counting stay as they are.
+
+### Authorized
+
+- One additional targeted independent Codex review attempt for the exhausted gate, after the extension's changes and local verification are complete. It must go through the approved extension mechanism and preserve all previous attempt counts, findings and dispositions. No counter resets, no launcher bypass, no manufactured review stages, no weakened independence. If the mechanism cannot accommodate it, keep the gate blocked and open a draft PR.
+- Commit, push the existing branch and open a PR against `main`. No merge and no self-approval.
+
+### Directed
+
+- Let the running verification finish before modifying the branch. Done: run `wf_844f1e5b-2c5` completed and its demonstrated defects are fixed in `b368eb3` and `0a7bd2f`.
+- Do not start a new GSD task. Update this task's plan, summary and decision records.
+- Do not directly modify upstream GSD toolkit files.
+- Do not run repetitive adversarial verification cycles. Resolve demonstrated defects and proceed to delivery.
+- Do not distribute unapproved policy from this branch into production repositories.
+- Continue autonomously.
+
+### Still proposals
+
+Orchestrator defaults 3 to 7 and 11 to 13 and 15 of the first round were not addressed. They stay proposals for the PR. Default 3, which limits the pass to added and modified lines, is replaced by the full-file cleanup policy below.
+
+</owner_decisions>
+
+<design>
+## Extension design (orchestrator, 2026-12-23)
+
+Implements the owner's sections 2 to 19. Each part names the requirement it serves.
+
+### 1. Standards package: `standards/` at the repository root (sections 3, 4, 6)
+
+| File | Namespace | Content |
+| --- | --- | --- |
+| `coding-standards.md` | `CORE`, `ARCH`, `TEST`, `DOC` | Common entry point: handbook landing-page requirements, the language index, precedence and loading rules, architecture index, testing and documentation requirements |
+| `cpp.md` | `CPP` | Handbook C++ Revision 2.0 |
+| `dart.md` | `DART` | Handbook Dart Revision 1.0 |
+| `python.md` | `PY` | Handbook Python page |
+| `typescript.md` | `TS` | Handbook TypeScript Revision 1.0 |
+| `review-checklist.md` | `REV` | Manual review requirements, tool evidence, findings and record requirements (sections 10, 11, 13) |
+| `cleanup.md` | `CLEAN` | Full-file cleanup policy, safety, debt model (sections 7, 8, 9) |
+| `autonomy.md` | `AUTO` | Autonomous decisions, ownership checks, exceptions mechanism (sections 14, 15, 16) |
+| `manifest.json` | | Version, sources, document hashes, namespaces, superseded and retired mappings |
+| `sources/*.txt` | | Normalized text of the five handbook pages, produced by the tool |
+
+**One authoritative definition per rule.** Handbook rules live only in the language and common files. The nine-check table in `skills/coding-standards-review/SKILL.md` becomes a list of rule groups that name rule IDs. The "C++ implementation rules" list in `rules/cpp.md`, which restates handbook rules, becomes a reference to the `CPP` rules. Policy that the managed rules block already carries, such as the C++ hard invariants and the Workflow cost rules, stays where it is: the standards reference it by ID and location and do not restate it. The eight hard invariants get `ARCH-001` to `ARCH-008` labels in their headings in `rules/cpp.md`.
+
+**Rule format.** One source of truth: the Markdown. Every rule is a level-3 heading, one metadata line of backticked `key=value` tokens, then the requirement text.
+
+```
+### CPP-014 · Compile-time constants and magic numbers
+
+`origin=handbook` `classification=Required+Recommended` `applies=C++` `severity=Warning` `check=clang-tidy:cppcoreguidelines-avoid-magic-numbers` `manual=none` `source=cpp:4.5` `exceptions=team-lead`
+
+Requirement text.
+```
+
+Keys: `origin` is `handbook` or `policy`. `classification` is `Required`, `Recommended` or `Required+Recommended`, and the text says which part is which. `applies` is a comma list such as `C++`, `Dart`, `Python`, `TypeScript`, `all`, `tests`, `build`. `severity` is `Warning` or `Critical`. `check` is `tool:rule` or `none`. `manual` says what a reviewer verifies by reading, or `none`. `source` is `document:section` for the handbook, comma-separated when several, or `policy:reference`. `exceptions` is one or more of `team-lead`, `compelling-reason`, `owner-approval`, `project-exception`, or `none`.
+
+Identifiers match `[A-Z][A-Z0-9]*-[0-9]{3}`. Numbers are never reused. `manifest.json` lists `retired` IDs, and the validator rejects a document that defines one.
+
+**Coverage mapping.** Each standards document that comes from a handbook page ends with a section `## Source coverage` holding a table `| Source section | Requirement lines | Rules |`, one row for every heading of its source page that starts with a number, keyed by that number, and for every unnumbered heading of the landing page, keyed by its title. The middle column counts the page's own labelled lines, written as `2 required, 1 recommended`, or `none`. The last column is a comma list of rule IDs, or `no requirement` for a section that holds examples, tooling or a link only. The validator counts the labelled lines in the snapshot itself and fails when a row's counts differ, when a section has no row, or when a section with a required line cites no rule that is Required.
+
+Each document's entry in `manifest.json` names the source pages it covers, so the validator knows which snapshot to compare it with. Documents that are Genius Ventures policy only name none and need no coverage table.
+
+**Fidelity.** One rule per source statement, or per small group of statements on one point. Every `Required:` and `Recommended:` line of a source page maps to a rule that names the same classification. Unlabelled normative sentences in a source section are captured by that section's rule. Nothing mandatory is omitted, weakened or reinterpreted. Handbook rules and Genius Ventures policy are distinguished by `origin`.
+
+**Rule groups by topic.** Documents refer to each other by namespace and source section, never by another document's rule numbers, so the documents can be written and revised independently. The topic index in `coding-standards.md` names, for each of the nine review checks, the source sections of each language page that hold its rules.
+
+### 2. Tool: `standards_tool.py` at the repository root (sections 4, 5, 6, 16)
+
+Standard library only, Python 3.9+. The installer copies it into the skill folder beside the standards, so it needs no checkout of this repository. The default standards directory is `standards/` beside the tool, which is right in the repository and in both installed layouts. Commands:
+
+- `resolve [--standards DIR] [--languages a,b] [--review] [--repo PROJECT]`: prints JSON with the package version and the ordered local files to load: `coding-standards.md`, one file per language, `review-checklist.md` when `--review` is given, and the project's exceptions file when it has one. Each entry carries its path and SHA-256. Exit 1 when a file is missing or its hash differs from the manifest. This is the offline, selective, deterministic resolution.
+- `check [--standards DIR] [--repo PROJECT]`: validates the package, and the project's exceptions file when present. Exit 1 on any error.
+- `index [--standards DIR] [--namespace X] [--languages a,b]`: prints the rule index as JSON, parsed from the Markdown. No stored index exists.
+- `upstream [--standards DIR]`: fetches each source, extracts its text, and reports a hash mismatch and a unified diff against the snapshot. Writes nothing. Exit 0 unchanged, 1 different, 2 fetch failed.
+- `snapshot [--standards DIR]`: rewrites the snapshots and the source hashes in the manifest. Network. A maintenance step whose result is reviewed in a pull request.
+- `freeze [--standards DIR]`: rewrites the document hashes in the manifest. Run after editing a document, together with a version bump by hand.
+
+`check` enforces: the manifest parses and has a version, sources, documents and namespaces; every document exists with a matching hash; every rule has a valid, unique, unretired ID in a registered namespace, a title, and all eight keys with valid values; every coverage table matches its snapshot's sections; every `ARCH` ID named in the standards appears in `rules/cpp.md`; an exceptions file has, for each entry, an `id`, a `rule` that exists, a `scope`, a `reason`, an `alternative`, an `approval` and a `review` condition.
+
+**Exceptions file:** `standards-exceptions.json` at the root of an adopting repository, with `repository` and `exceptions` entries of those eight fields. This repository's own file records its pytest and mypy exceptions. An implementation agent cannot exempt its own change: an exception exists only with an approval reference.
+
+### 3. Distribution and version management (section 6)
+
+- `gda.py`: `desired_files` installs the tool as `coding-standards-review/standards_tool.py` and every `*.md` file and the `manifest.json` of `standards/` under `coding-standards-review/standards/`, in both skill folders. Snapshots are not installed. Fresh install, upgrade, the ownership guard, update and uninstall follow from the existing mechanism. `check()` runs the package check. `gda.py standards <command>` delegates to the tool with this repository's `standards/`. `GSD_SKILLS` registers `coding-standards-review` for the planner, plan checker, executor and verifier as well as the code reviewer, so the standards reach planning, implementation and verification.
+- `rules/core.md` gains a short "Engineering standards" section: where the installed standards are, how to load only what a task needs, the cleanup requirement, and the exceptions file. The managed block references standards and does not restate them.
+- Every review record names the standards package version it used.
+
+### 4. Full-file cleanup (sections 7, 8, 9)
+
+`CLEAN` rules in `standards/cleanup.md` carry the policy in the owner's words. `rules/core.md` states the requirement and points to them. The skill tells planners and executors to apply it. The evidence block records what was reviewed in full and what was corrected, and the gate cross-checks it against the pull request's changed files.
+
+### 5. Formatter and static analysis (section 10)
+
+`REV` rules require the implementer to apply the project's approved formatter and safe corrections and to capture tool, version, command, files, exit status, diagnostics and what is missing. Reviewers run non-modifying checks. A tool-reported violation of a mandatory rule is at least a Warning. A check that was not run is recorded as such and never as passed. No tool is installed, upgraded or replaced to obtain a pass.
+
+### 6. Review integration (sections 11, 12, 13)
+
+- `skills/coding-standards-review/SKILL.md`: roles for planner, executor and reviewer, local loading through the tool, rule groups by ID, the evidence format, exceptions.
+- `skills/codex-review/SKILL.md`: the engine prompt carries the standards references, the relevant rule IDs, the changed-file inventory, the cleanup requirements, the tool evidence, the manual review requirements and the approved exceptions. The evidence contract adds `standards_version` and the evidence block.
+- `skills/architecture-review/SKILL.md` and the playbook: wording that drops findings is narrowed so that mandatory violations and incomplete cleanup stay reportable, while subjective noise is still left out.
+- Upstream reviewer limits are not relied on and are not claimed to be overridden. The enforcement this repository controls is the deterministic gate: `gda.py gsd evidence` rejects a record whose evidence is absent or unsupported. Tests demonstrate it.
+
+**Evidence block.** Inside the real `## Coding standards pass` section, one fenced `json` block:
+
+```
+{
+  "standards_version": "1.0.0",
+  "outcome": "no_violations",
+  "languages": ["Python"],
+  "files": ["gda.py"],
+  "automated_checks": [{"tool": "python -m unittest discover -s tests", "status": "passed",
+                        "result": "Ran 150 tests, OK, exit 0", "files": ["tests"]}],
+  "manual_rules": ["CORE-004", "PY-012", "CLEAN-001"],
+  "cleanup": {"reviewed_in_full": ["gda.py"], "corrected": 0, "remaining": [], "excluded": []},
+  "findings": [],
+  "missing_verification": [],
+  "disposition": "pass"
+}
+```
+
+`outcome` is `no_violations`, `findings`, `not_applicable` or `generated_only`. `not_applicable` needs a `reason` and may leave `languages` empty. Each finding has `id`, `rule`, `severity` (`warning` or `critical`), `path`, `line`, `description`, `evidence`, `correction`, `disposition` (`fixed`, `accepted` or `open`) and `exception`. Each `missing_verification` entry has `check`, `impact` and `exception`.
+
+The gate requires: a real section, as today; the block to parse and to carry every key with the right type; `standards_version` to equal the approved package's version, read through one function in `gda.py`; every finding's `rule` to be a well-formed ID and no finding to be `open`; check statuses to be `passed`, `failed`, `not_run` or `unavailable`, with a result for `passed`; `manual_rules` to be non-empty unless the outcome is `not_applicable`; and every changed file in a covered language to be either in `cleanup.reviewed_in_full` or in `cleanup.excluded` with a reason. The Markdown parser gains no features: its fence tracking is refactored to expose the blocks it already finds.
+
+### 7. Autonomous decisions, ownership, exceptions (sections 14, 15, 16)
+
+`AUTO` rules in `standards/autonomy.md` state the decision order, the routine decisions to make without asking, the escalation list, the rule to continue independent work when blocked, the ownership checks to make before planning or modifying code, and the exceptions mechanism. `rules/core.md` points to them. The skill repeats none of it.
+
+### 8. Review budget extension (section 1)
+
+The policy already lets the owner extend the budget, but nothing implements it. `skills/codex-review/review_budget.py` gains `--extension REFERENCE`: one further attempt at most per task and gate, admitted only with a non-empty reference, recorded in the same attempts table, with the task total unchanged. `rules/core.md` and the codex-review skill state that the reference must be the owner decision recorded in the native review record.
+
+### 9. Known limits, recorded not hidden
+
+- The architecture invariants stay in the managed block. Dart-only, Python-only and TypeScript-only repositories do not receive them.
+- The gate checks the shape and the bindings of the evidence. It does not read its meaning.
+- This pull request does not clean up the whole of `gda.py`. Its existing violations are listed in the summary with a recommended follow-up, because a full cleanup collides with the module split that PR #34 is preparing.
+- No production repository is changed from this branch. Adoption is exercised with temporary fixture repositories, and the rollout commands are documented.
+
+</design>
