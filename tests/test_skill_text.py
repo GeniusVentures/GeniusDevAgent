@@ -43,13 +43,18 @@ class SkillTextTests(unittest.TestCase):
         self.assertIn("at earlier integration gates, block the affected successors", text)
         self.assertIn("bind any exception to the exact revision, stage and gate", text)
 
-    def test_coding_standards_pass_is_registered_routed_and_recorded(self):
-        """The standards pass is registered for the reviewer, routed through the engine and recorded."""
+    def test_coding_standards_pass_is_registered_routed_and_recorded(self) -> None:
+        """The pass is registered for the reviewer, routed through the engine and recorded."""
         self.assertIn("coding-standards-review", gda.GSD_SKILLS["gsd-code-reviewer"])
         codex = self.read(SKILLS / "codex-review" / "SKILL.md")
         self.assertIn("coding-standards-review", codex)
         self.assertIn("`coding_standards`", codex)
+        # A result without the pass section is not a review, under the heading
+        # the evidence gate requires.
+        self.assertIn("without the `## Coding standards pass` section", codex)
         text = self.read(SKILLS / "coding-standards-review" / "SKILL.md")
+        for skill_text in (codex, text):
+            self.assertIn(gda.CODING_STANDARDS_PASS_HEADING, skill_text.lower())
         for url in HANDBOOK_PAGES:
             self.assertIn(url, text)
         self.assertIn("never `Info`", text)
