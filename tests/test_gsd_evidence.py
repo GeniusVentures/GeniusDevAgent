@@ -247,6 +247,12 @@ class MarkdownSectionTests(unittest.TestCase):
         "## Coding standards pass\n\n---\n\n## Coding standards pass\n\ncontent\n",
         "````markdown\n```markdown\n## Coding standards pass\nquoted\n```\n````\n\n"
         "## Coding standards pass\n\nReal content.\n",
+        "## Summary\n\nThe `<!--` in base.html:40 is never closed.\n\n"
+        "## Coding standards pass\n\nNo violations.\n",
+        "## Summary\n\nStray `<!--` in index.html.\n\n## Coding standards pass\n\nNo violations.\n\n"
+        "## Evidence\n\n<!-- placeholder -->\n",
+        "## Summary\n\nThe <!-- marker is stray.\n\n## Coding standards pass\n\nNo violations.\n",
+        "``` `code`\n## Coding standards pass\n\ncontent\n",
     )
     # No body holds a real pass section; all of them must be rejected.
     LOOK_ALIKES = (
@@ -264,6 +270,10 @@ class MarkdownSectionTests(unittest.TestCase):
         "## coding standards pass\n<!-- TODO -->\n",
         "# Review\n\n## Coding standards pass\n\n<!-- no pass was run -->\n\n## Evidence\nrun\n",
         "<!--\n## coding standards pass\nplaceholder\n-->\n\n## Summary\n",
+        "## Evidence\n\n- ```bash\n  $ gda.py check\n  gsd: 0 errors\n```\n\n"
+        "## Coding standards pass\n\nNo violations.\n",
+        "## Coding standards pass\n\n[codex]: https://github.com/openai/codex\n",
+        "````\n- ```\n## coding standards pass\n\ncontent\n```\n",
         "## Coding standards pass\n",
         "",
     )

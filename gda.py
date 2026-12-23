@@ -688,9 +688,11 @@ def gsd_configure(repo: Path, check_only: bool = False, migrate: bool = False,
 
 
 # The Markdown pieces the pass-section check needs; this is not a Markdown parser.
+MARKDOWN_LINE = re.compile(r"\r\n|\r|\n")
 ATX_HEADING = re.compile(r" {0,3}(#{1,6})(?:[ \t]+|$)")
 FENCED_CODE = re.compile(r"[ \t]*((?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})(.*)$")
 THEMATIC_BREAK = re.compile(r" {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
+LINK_REFERENCE = re.compile(r" {0,3}\[[^\]]*\]:")
 MARKDOWN_INDENT = 3  # spaces a block may be indented by and still be that block
 CODE_BLOCK = "```"  # stands for a fenced block once its lines are removed
 
@@ -710,36 +712,38 @@ def strip_code_and_comments(body: str) -> List[str]:
     """
     lines = []  # type: List[str]
     fence = ""
-    in_list = False
+    item_column = 0  # column a list item's fenced content starts at; 0 outside a list item
     in_comment = False
-    for line in body.splitlines():
+    for line in MARKDOWN_LINE.split(body):
         if in_comment:
             in_comment = "-->" not in line
             continue
         code = FENCED_CODE.match(line)
         indent = len(line) - len(line.lstrip(" \t"))
-        if fence:
-            # A list item's fence also ends where the item does, at an unindented line.
-            ends_item = in_list and line[:1] not in ("", " ", "\t") and code is None
-            closes = (code and code[2][0] == fence[0] and len(code[2]) >= len(fence)
-                      and not code[3].strip() and (in_list or indent <= MARKDOWN_INDENT))
+        if fence != "":
+            # A list item's fence also ends where the item does, at a line indented less.
+            ends_item = item_column > 0 and line.strip() != "" and indent < item_column
+            closes = (code is not None and code[1] is None and code[2][0] == fence[0]
+                      and len(code[2]) >= len(fence) and code[3].strip() == ""
+                      and (indent >= item_column if item_column > 0
+                           else indent <= MARKDOWN_INDENT))
             if not ends_item:
                 if closes:
                     fence = ""
-                    in_list = False
+                    item_column = 0
                 continue
             fence = ""
-            in_list = False
+            item_column = 0
+        if line.strip().startswith("<!--"):
+            # Only a line that begins with a comment opens one; a mention in prose does not.
+            in_comment = "-->" not in line
+            continue
         if code is not None and indent <= MARKDOWN_INDENT \
                 and not (code[2][0] == "`" and "`" in code[3]):
             fence = code[2]
-            in_list = code[1] is not None
+            item_column = indent + len(code[1]) if code[1] is not None else 0
             lines.append(CODE_BLOCK)
             continue
-        if "<!--" in line:
-            # A comment hides the rest of its line, and the lines up to its end.
-            line, _, tail = line.partition("<!--")
-            in_comment = "-->" not in tail
         if line.strip() != "":
             lines.append(line)
     return lines
@@ -755,20 +759,22 @@ def has_markdown_section(body: str, heading: str) -> bool:
     Returns:
         True when the heading stands at column 0 outside code and comments, with that
         wording and then a word boundary, and its section holds at least one line that
-        is neither blank nor a rule before the next heading of the same or higher level.
+        is neither a rule nor a link definition before the next heading of the same or
+        higher level.
     """
     words = [re.escape(word) for word in heading.split()]
     title = re.compile(r"[ \t]+".join(words) + r"\b.*", re.IGNORECASE)
     level = len(heading) - len(heading.lstrip("#"))
     lines = strip_code_and_comments(body)
     for index, line in enumerate(lines):
-        if not title.fullmatch(line.rstrip()):
+        if title.fullmatch(line.rstrip()) is None:
             continue
         for following in lines[index + 1:]:
-            if following.strip() == "" or THEMATIC_BREAK.match(following) is not None:
+            if THEMATIC_BREAK.match(following) is not None \
+                    or LINK_REFERENCE.match(following) is not None:
                 continue
             boundary = ATX_HEADING.match(following)
-            if not (boundary and len(boundary[1]) <= level):
+            if boundary is None or len(boundary[1]) > level:
                 return True
             break
     return False
