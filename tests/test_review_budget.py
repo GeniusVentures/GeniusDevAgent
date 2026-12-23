@@ -1,6 +1,9 @@
 import importlib.util
+import io
 import os
+from contextlib import redirect_stderr
 from pathlib import Path
+import sqlite3
 import subprocess
 import tempfile
 import unittest
@@ -14,6 +17,8 @@ spec = importlib.util.spec_from_file_location(
 budget = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(budget)
 
+OWNER_DECISION = "owner decision 2026-12-23, recorded in 261223-fyc-REVIEW.md"
+
 
 class ReviewBudgetTests(unittest.TestCase):
     def setUp(self):
@@ -23,11 +28,79 @@ class ReviewBudgetTests(unittest.TestCase):
         self.db = self.root / "attempts.sqlite3"
         self.task = ".planning/phases/01-example"
 
+    def rows(self):
+        if not self.db.exists():
+            return []
+        with sqlite3.connect(str(self.db)) as db:
+            return db.execute("SELECT stage, effort, extension FROM attempts ORDER BY rowid").fetchall()
+
     def test_third_attempt_is_blocked_even_with_new_finding(self):
         self.assertEqual(budget.reserve(self.db, self.task, "plan", "low"), (1, 1))
         self.assertEqual(budget.reserve(self.db, self.task, "plan", "medium"), (2, 2))
         with self.assertRaisesRegex(ValueError, "REVIEW_BUDGET_EXHAUSTED"):
             budget.reserve(self.db, self.task, "plan", "low")
+
+    def test_reference_admits_one_further_attempt_and_a_second_is_refused(self):
+        budget.reserve(self.db, self.task, "plan", "low")
+        budget.reserve(self.db, self.task, "plan", "low")
+        self.assertEqual(budget.reserve(self.db, self.task, "plan", "low", OWNER_DECISION), (3, 3))
+        with self.assertRaisesRegex(ValueError, "REVIEW_BUDGET_EXHAUSTED.*1/1 extensions"):
+            budget.reserve(self.db, self.task, "plan", "low", "a second reference")
+        self.assertEqual(budget.reserve(self.db, self.task, "pr", "low"), (1, 4))
+
+    def test_blank_reference_is_refused_and_reserves_nothing(self):
+        with self.assertRaisesRegex(ValueError, "reference"):
+            budget.reserve(self.db, self.task, "plan", "low", "   ")
+        self.assertEqual(self.rows(), [])
+        # No extension at all is the routine path.
+        self.assertEqual(budget.reserve(self.db, self.task, "plan", "low", ""), (1, 1))
+
+    def test_extension_keeps_earlier_rows_in_order(self):
+        budget.reserve(self.db, self.task, "plan", "low")
+        budget.reserve(self.db, self.task, "plan", "medium")
+        budget.reserve(self.db, self.task, "plan", "low", OWNER_DECISION)
+        self.assertEqual(self.rows(), [("plan", "low", ""), ("plan", "medium", ""),
+                                       ("plan", "low", OWNER_DECISION)])
+        with self.assertRaises(ValueError):
+            budget.reserve(self.db, self.task, "plan", "low", OWNER_DECISION)
+        self.assertEqual(len(self.rows()), 3)
+
+    def test_database_from_the_previous_version_still_works(self):
+        with sqlite3.connect(str(self.db)) as db:
+            db.execute("""CREATE TABLE attempts (
+                task TEXT NOT NULL, stage TEXT NOT NULL, effort TEXT NOT NULL,
+                started TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )""")
+            db.executemany("INSERT INTO attempts(task, stage, effort) VALUES (?, ?, ?)",
+                           [(self.task, "plan", "low")] * 2)
+        self.assertEqual(budget.reserve(self.db, self.task, "plan", "low", OWNER_DECISION), (3, 3))
+        self.assertEqual(self.rows(), [("plan", "low", ""), ("plan", "low", ""), ("plan", "low", OWNER_DECISION)])
+
+    def test_extension_does_not_lift_the_task_cap(self):
+        for n in range(budget.MAX_TASK_ATTEMPTS):
+            budget.reserve(self.db, self.task, f"wave-{n + 1}", "low")
+        with self.assertRaisesRegex(ValueError, "REVIEW_BUDGET_EXHAUSTED"):
+            budget.reserve(self.db, self.task, "plan", "low", OWNER_DECISION)
+
+    def test_launcher_records_the_reference_and_refuses_an_empty_one(self):
+        prompt = self.root / "prompt"
+        prompt.write_text("review changed files")
+        args = ["--task", self.task, "--stage", "plan", "--model", "test", "--prompt", str(prompt)]
+        with patch.dict(os.environ, {"GDA_REVIEW_ACTIVE": ""}), \
+             patch.object(budget, "review_context", return_value=(self.root, self.db)), \
+             patch.object(budget.subprocess, "run", return_value=subprocess.CompletedProcess([], 1)) as run:
+            err = io.StringIO()
+            with redirect_stderr(err):
+                self.assertEqual(budget.main(args + ["--extension", "  "]), 1)
+            self.assertIn("CODEX_REVIEW_BLOCKED: --extension needs the reference", err.getvalue())
+            run.assert_not_called()
+            self.assertEqual(self.rows(), [])
+            err = io.StringIO()
+            with redirect_stderr(err):
+                self.assertEqual(budget.main(args + ["--extension", OWNER_DECISION]), 1)
+            self.assertIn(f"gate attempt 1/{budget.MAX_GATE_ATTEMPTS + budget.MAX_EXTENSIONS_PER_GATE}",
+                          err.getvalue())
+            self.assertEqual(self.rows(), [("plan", "low", OWNER_DECISION)])
 
     def test_total_cap_across_stages(self):
         for n in range(budget.MAX_TASK_ATTEMPTS):
