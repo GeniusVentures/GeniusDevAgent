@@ -101,9 +101,9 @@ Executed in worktree branch `worktree-agent-a6bc4d74f21f2d7c8`, based on `1c9d01
 ## Files Created/Modified
 
 - `skills/coding-standards-review/SKILL.md` - new: the nine-check checklist, four handbook pages, scope, findings and recording rules
-- `skills/codex-review/SKILL.md` - five edits: prompt requires the pass; absence is not a review; keep and reference the section; field list; the Adoption section names the two fixtures for the pass
+- `skills/codex-review/SKILL.md` - six edits: prompt requires the pass; absence is not a review; keep and reference the section; field list; the paragraph on what the gate verifies names the field and the section; the Adoption section names the two fixtures for the pass
 - `gda.py` - reviewer tuple gains `coding-standards-review`; evidence tuple gains `coding_standards`; `strip_code_and_comments`, `has_markdown_section` and the heading constant feed the section check in `gsd_evidence`
-- `tests/test_gsd_evidence.py` - `write_record` gains `coding_standards`, `pass_text`, annotations and a docstring; two gate-level exit-1 tests; `MarkdownSectionTests` with eleven real sections and sixteen look-alikes
+- `tests/test_gsd_evidence.py` - `write_record` gains `coding_standards`, `pass_text`, annotations and a docstring; three gate-level exit-1 tests; `MarkdownSectionTests` with fifteen real sections and nineteen look-alikes
 - `tests/test_skill_text.py` - `HANDBOOK_PAGES` constant; new skill in `POINTER_SKILLS`; new contract test
 - `README.md` - skill name on line 79; role sentence on line 178; line 208 states the section the gate requires
 - `rules/core.md` - one bullet appended to "## File editing"
@@ -128,7 +128,7 @@ None in the execution - the plan was executed exactly as written, with no auto-f
 - Pointer-skill constraints: the new skill contains no "also read" and none of the ten forbidden phrases (scanned case-insensitively); "Workflow cost" and "rules/core.md" each occur exactly once, in the Convergence sentence.
 - `test_convergence_rules_have_one_home` and `test_rules_block_carries_workflow_cost` pass after the `rules/core.md` edit (run targeted).
 - No formatter or linter is configured in this repository (no pyproject.toml, setup.cfg, .flake8 or .clang-format), so none was run. CI runs no formatter or linter for this repository either, so formatting was not verified by any tool.
-- Python 3.9 compatibility: no 3.9 interpreter exists on this machine (local is 3.14.7). All three edited Python files parse under the 3.9 grammar (`ast.parse(..., feature_version=(3, 9))`), and the new code uses only keyword-default arguments, docstrings, `assertIn` and `for` loops. CI (3.9 on three operating systems and 3.13) is the authoritative runtime check.
+- Python 3.9 compatibility: `/usr/bin/python3` (3.9.6, Xcode) runs the full suite, `Ran 148 tests` / `OK`, and so do 3.11.6 and 3.14.7. The execution-time report said no 3.9 interpreter existed on this machine; that was wrong, and so were later revisions of this record. The 3.9 and 3.11 runs matter: 3.14 defers evaluating annotations, so it would not catch a name that is used only in an annotation. CI remains the 3.9 check for the other operating systems.
 
 ## Independent review round 1 and fixes
 
@@ -141,13 +141,13 @@ Disposition of each finding (orchestrator, each checked against source):
 | CR-01 mandatory pass can be defeated; the gate accepted a bare label | Fixed. `gsd_evidence` requires a `## Coding standards pass` heading in each final record. The skill states its dependency on the calling reviewer instead of asserting precedence, and the `codex-review` Adoption section requires a known-defective fixture for the pass. | `8f8e82d`, `2936ebf`, `75d1130` |
 | WR-01 a clean diff had no permitted outcome | Fixed: findings, an explicit no-violations line, or an explicit not-applicable line. | `2936ebf` |
 | WR-02 the skill claimed to enforce the whole page | Fixed by stating that the nine checks are the whole pass. Not adopted: routing every Required rule of each page to the engine. The request defines the pass as the nine-item checklist and names the formatter and linter half as separate. | `2936ebf`, `75d1130` |
-| WR-03 handbook pytest and mypy rules versus this repository's `unittest` mandate | Fixed by narrowing the rule line to the pass and by keeping test frameworks and tooling out of the nine checks. The owner question (adopt that tooling or record a deviation) stays open and is listed in the PR body. | `2936ebf`, `75d1130` |
+| WR-03 handbook pytest and mypy rules versus this repository's `unittest` mandate | Fixed by narrowing the rule line to the pass and by keeping test frameworks and tooling out of the nine checks. The owner question (adopt that tooling or record a deviation) stayed open at that point and is carried for the PR body by item 14 below. | `2936ebf`, `75d1130` |
 | WR-04 new signatures lacked type hints | Fixed: `Optional`, `str` and `None` annotations on the three signatures. | `8f8e82d`, `862da29` |
 | WR-05 tests did not pin the section name | Fixed: the test pins the section heading in both skills and the not-a-review sentence, and uses the gate's own heading constant. | `862da29` |
 | WR-06 rule line pointed at the conflicting landing page | Fixed: the line states that the language page governs over the landing page. | `2936ebf` |
 | WR-07 dead-code row had no acceptance path | Fixed: the row says it is an owner checklist item, not a handbook rule, and is cited as a row. | `2936ebf` |
 | WR-08 Dart ownership cell widened its page | Fixed to "view models and event/command structs crossing the FFI boundary", here and in CONTEXT. | `2936ebf` |
-| IN-01 open PRs need fresh evidence after a policy change | No repository change; stated in the PR body. | none |
+| IN-01 open PRs need fresh evidence after a policy change | No repository change; carried for the PR body by item 15 below. | none |
 | IN-02 `gda.py` line over the column limit | Fixed: tuple wrapped. | `8f8e82d` |
 | IN-03 URL literals over 100 columns | Accepted: the URLs are the objects under test and 120 columns is allowed. | none |
 | IN-04 "vendored" had no page grounding | Fixed: named as a reviewer convention, not a handbook rule. | `2936ebf` |
@@ -169,7 +169,7 @@ Engine: Codex `gpt-6.3-astra`, effort `low`, gate `pr` attempt 2 of 2, on revisi
 
 | Finding | Disposition |
 |---|---|
-| R2-WR-01 the gate check was a line-prefix match; README overstated it | Fixed in code. `has_markdown_section` in `gda.py` requires a `## Coding standards pass` heading at column 0 outside code fences and HTML comments, followed by a line that is neither blank nor a rule before the next heading of the same or higher level. A suffix after the heading, such as the ` (round 2)` the engine writes, is accepted; a longer word such as `passed` is not. `MarkdownSectionTests` covers eleven real sections and sixteen look-alikes, and one gate-level test sends a quoted heading through `gsd_evidence`. README unchanged, because it is now accurate. |
+| R2-WR-01 the gate check was a line-prefix match; README overstated it | Fixed in code. `has_markdown_section` in `gda.py` requires a `## Coding standards pass` heading at column 0 outside code fences and HTML comments, followed by a line that is neither blank nor a rule before the next heading of the same or higher level. A suffix after the heading, such as the ` (round 2)` the engine writes, is accepted; a longer word such as `passed` is not. `MarkdownSectionTests` covers fifteen real sections and nineteen look-alikes, and one gate-level test sends a quoted heading through `gsd_evidence`. README unchanged, because it is now accurate. |
 | R2-WR-02 adoption demonstration covered only part of the reviewer behaviour | Fixed: the `codex-review` Adoption section names two fixtures (known-defective, and one with no covered-language source); the skill names both. |
 | R2-WR-03 dead-code check contradicted the "drawn from the handbook" claim | Fixed: eight checks from the handbook plus the owner's dead-code check, in the skill, its description, `rules/core.md` and README; findings cite a handbook section or a checklist row; an owner checklist item is accepted by a fix or a stated reason. |
 | R2-WR-04 records said commit `8f8e82d` could be dropped alone | Fixed in CONTEXT and here (item 8 below). It cannot: two test files read the heading constant, and that commit also carries the tuple wrap, the README sentence and the `write_record` annotations. |
@@ -182,7 +182,7 @@ After the first round 2 fixes: `Ran 147 tests` / `OK` and `gda.py check` exit 0,
 
 ## Adversarial verification after round 2 and fixes
 
-The round 2 fixes were then checked by nine same-model agents in a read-only workflow: one adversary per group of fixes, three trying to break the new heading check from different angles, and two critics. **This is not the independent gate.** It used no external engine, and it does not change the review record's verdict.
+The round 2 fixes were then checked by nine same-model agents in a read-only workflow (run `wf_67fd0501-a31`): one adversary per group of fixes, three trying to break the new heading check from different angles, and two critics. **This is not the independent gate.** It used no external engine, and it does not change the review record's verdict.
 
 What it found, and what was done:
 
@@ -195,9 +195,24 @@ What it found, and what was done:
 | The precedence sentence covered the dead-code row, which cites no page; "a second fixture" was ambiguous; the list of what the gate verifies omitted the new checks. | Fixed in `3d8d2cd`. |
 | Stale or incomplete statements in CONTEXT and SUMMARY, including which tests read the heading constant. | Fixed in this record update. |
 
-Known limits of the heading check, accepted for now: it does not parse blockquotes, raw HTML blocks other than comments, setext headings, or list structure beyond a fence opened on a list item, and it does not read the section's meaning. A section that says the pass was skipped still passes, as the README states.
+Known limits of the heading check, accepted for now: it does not parse blockquotes, raw HTML blocks other than comments, setext headings, inline code spans, or list structure beyond a fence opened on a list-item line; a tab counts as one column; and it does not read the section's meaning. A section that says the pass was skipped still passes, which is consistent with the README's statement that the check verifies labels, not truth.
 
-After these fixes: `Ran 148 tests` / `OK` on Python 3.14.7 and on Python 3.11.6, and `gda.py check` exit 0, all run by the orchestrator with directly captured exit codes. Python 3.9 is not installed here; the three edited Python files parse under the 3.9 grammar, and CI remains the 3.9 check.
+After the first set of these fixes: `Ran 148 tests` / `OK` on Python 3.14.7 and on Python 3.11.6, and `gda.py check` exit 0, all run by the orchestrator with directly captured exit codes. An earlier revision of this paragraph said Python 3.9 was not installed here; that was wrong.
+
+## Second adversarial verification and fixes
+
+Five more same-model agents then checked the rewritten heading check and the updated records (run `wf_844f1e5b-2c5`): three trying to break the check, one checking the records, one critic. Again, this is not the independent gate. The owner then directed that no further verification cycles be run; the demonstrated defects below were fixed and the work moved on.
+
+| Finding | Disposition |
+|---|---|
+| A `<!--` mentioned in prose, such as a review noting a stray `<!--` in an HTML file, opened a comment and hid the real pass heading, which would block a legitimate PR. | Fixed in `b368eb3`: only a line that begins with a comment opens one. |
+| A code fence opened on a list-item line and closed by a fence at column 0 let the heading through as real; a list-marker line inside an ordinary fence closed it; a link definition under the heading counted as content. | Fixed in `b368eb3`: a list item's fence ends where the item does, a closing fence never carries a list marker, and a link definition is not content. |
+| Six new lines tested strings and match objects by truthiness. | Fixed in `b368eb3`: explicit comparisons. |
+| Lines were split on Unicode separators, which Markdown does not treat as line endings. | Fixed in `b368eb3`: only LF, CR and CRLF end a line. |
+| This record said no Python 3.9 interpreter exists here, and that CI was the only 3.9 check. False: `/usr/bin/python3` is 3.9.6. | Fixed in this record; the suite now runs on 3.9.6. |
+| Stale or incomplete statements in CONTEXT and SUMMARY: the count of codex-review edits, which tests block removal of the gate check, the known limits, the fixture counts, a stale line pointer. | Fixed in this record update. |
+
+Final verification after these fixes: `Ran 148 tests` / `OK` on Python 3.9.6, 3.11.6 and 3.14.7, and `gda.py check` exit 0, all run by the orchestrator with directly captured exit codes. `MarkdownSectionTests` now holds fifteen real sections and nineteen look-alikes.
 
 ## Orchestrator defaults the PR body must carry (proposed, not owner-confirmed)
 
@@ -206,11 +221,11 @@ Listed so the owner can reverse any of them in review. Source: CONTEXT "Orchestr
 1. **Rule line location: `rules/core.md`, not the C++ rules block the request named.** `core.md` is the section every repository adopts; `cpp.md` reaches only C++ repositories (README line 12). Still one rule line.
 2. **C++ authority link: `rules/cpp.md` line 5 repointed to the handbook C++ page.** The owner named that page as the C++ standard; leaving the superseded 2020 file linked would name two conflicting authorities (Revision 1.0 Standard 102 "use exceptions" vs Revision 2.0 section 7.1 `outcome::result<T>`). The two documentation lines are corrected in the same, separable commit.
 3. **Pass scope: added and modified code in the diff.** A violation already present at the base revision is inherited debt: listed separately, never blocking.
-4. **Findings: never Info.** A violation is a rule violation, not a style preference. `Warning`, or `Critical` when it also causes or risks a bug. An unaccepted finding withholds `gate_verdict: APPROVED`. Acceptance is a fix, or a recorded reason (team-lead approval for a Required rule, a compelling reason for a Recommended rule).
+4. **Findings: never Info.** A violation of a rule or a checklist item is not a style preference. `Warning`, or `Critical` when it also causes or risks a bug. An unaccepted finding withholds `gate_verdict: APPROVED`. Acceptance is a fix, or a recorded reason (team-lead approval for a Required rule, a compelling reason for a Recommended rule, a stated reason for an owner checklist item).
 5. **One pass inside the existing review call, at every depth** (quick, standard, deep). No added review round, no added engine invocation.
 6. **Not applicable is stated, never implied.** A diff with no covered-language source records the reason; the engine result is still required.
 7. **Generated and vendored files are skipped.** Generated files by handbook rule; vendored trees as a reviewer convention.
-8. **The gate requires the pass section, not only the field** (review rounds 1 and 2, CR-01 and R2-WR-01). This goes beyond the request's wording, "add a coding_standards field", to meet its stated purpose. It began in commit `8f8e82d` and was rewritten in `90246c1` and `fef287f`. It cannot be dropped alone: `tests/test_skill_text.py` and `tests/test_gsd_evidence.py` read the heading constant, and `8f8e82d` also carries the tuple wrap, the README sentence and the `write_record` annotations. Removing the check also strands `has_markdown_section` and its tests.
+8. **The gate requires the pass section, not only the field** (review rounds 1 and 2, CR-01 and R2-WR-01). This goes beyond the request's wording, "add a coding_standards field", to meet its stated purpose. It began in commit `8f8e82d` and was rewritten in `90246c1`, `fef287f` and `b368eb3`. It cannot be dropped alone. Removing the two lines that call the check in `gsd_evidence` fails `test_coding_standards_reference_without_pass_section_fails` and `test_quoted_pass_heading_does_not_pass_the_gate`, strands `has_markdown_section`, `strip_code_and_comments` and the Markdown constants with their tests, and leaves false the README sentence on line 208 and the codex-review sentence on what the gate verifies. Removing the heading constant as well also breaks assertions in both test files. Commit `8f8e82d` additionally carries the tuple wrap and the `write_record` annotations.
 9. **The pass is exactly the nine checks.** Test frameworks, layout and tooling stay with each project's own instructions and tools.
 10. **The rule line mandates the pass, not the whole handbook page.**
 11. **The pass depends on the calling reviewer** (review round 1, CR-01). The reviewer re-rates standards findings the engine reports as Info, keeps findings in test files, and still invokes the engine when no covered-language source remains. Adoption must demonstrate that with two fixtures, as the `codex-review` Adoption section now requires. The reviewer agent's own rules file (style under Info, test files skipped, early exit when no source files remain) lives in the GSD toolkit, which this repository does not control.
