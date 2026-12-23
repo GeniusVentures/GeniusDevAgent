@@ -235,7 +235,7 @@ Implements the owner's sections 2 to 19. Each part names the requirement it serv
 
 | File | Namespace | Content |
 | --- | --- | --- |
-| `coding-standards.md` | `CORE`, `ARCH`, `TEST`, `DOC` | Common entry point: handbook landing-page requirements, the language index, precedence and loading rules, architecture index, testing and documentation requirements |
+| `coding-standards.md` | `CORE`, `ARCH` | Common entry point: handbook landing-page requirements, the language index, precedence and loading rules, the topic index, architecture index. `TEST` and `DOC` are reserved and hold no rule in this version: each cross-cutting testing and documentation requirement already has one home in `REV`, `CLEAN` or `AUTO` |
 | `cpp.md` | `CPP` | Handbook C++ Revision 2.0 |
 | `dart.md` | `DART` | Handbook Dart Revision 1.0 |
 | `python.md` | `PY` | Handbook Python page |
@@ -246,19 +246,21 @@ Implements the owner's sections 2 to 19. Each part names the requirement it serv
 | `manifest.json` | | Version, sources, document hashes, namespaces, superseded and retired mappings |
 | `sources/*.txt` | | Normalized text of the five handbook pages, produced by the tool |
 
-**One authoritative definition per rule.** Handbook rules live only in the language and common files. The nine-check table in `skills/coding-standards-review/SKILL.md` becomes a list of rule groups that name rule IDs. The "C++ implementation rules" list in `rules/cpp.md`, which restates handbook rules, becomes a reference to the `CPP` rules. Policy that the managed rules block already carries, such as the C++ hard invariants and the Workflow cost rules, stays where it is: the standards reference it by ID and location and do not restate it. The eight hard invariants get `ARCH-001` to `ARCH-008` labels in their headings in `rules/cpp.md`.
+**One authoritative definition per rule.** Handbook rules live only in the language and common files. The nine-check table in `skills/coding-standards-review/SKILL.md` becomes a list of rule groups that name rule IDs. The "C++ implementation rules" list in `rules/cpp.md`, which restates handbook rules, becomes a reference to the `CPP` rules. Policy that the managed rules block already carries, such as the C++ hard invariants and the Workflow cost rules, stays where it is: the standards reference it by ID and location and do not restate it. The nine hard invariants get `ARCH-001` to `ARCH-009` labels in their headings in `rules/cpp.md`.
 
 **Rule format.** One source of truth: the Markdown. Every rule is a level-3 heading, one metadata line of backticked `key=value` tokens, then the requirement text.
 
 ```
-### CPP-014 · Compile-time constants and magic numbers
+### CPP-020 · Compile-time constants and magic numbers
 
-`origin=handbook` `classification=Required+Recommended` `applies=C++` `severity=Warning` `check=clang-tidy:cppcoreguidelines-avoid-magic-numbers` `manual=none` `source=cpp:4.5` `exceptions=team-lead`
+`origin=handbook` `classification=Required+Recommended` `applies=C++` `severity=Warning` `check=clang-tidy:cppcoreguidelines-avoid-magic-numbers` `manual=Confirm the check ran clean on the whole file` `source=cpp:4.5` `exceptions=team-lead,compelling-reason`
 
 Requirement text.
 ```
 
-Keys: `origin` is `handbook` or `policy`. `classification` is `Required`, `Recommended` or `Required+Recommended`, and the text says which part is which. `applies` is a comma list such as `C++`, `Dart`, `Python`, `TypeScript`, `all`, `tests`, `build`. `severity` is `Warning` or `Critical`. `check` is `tool:rule` or `none`. `manual` says what a reviewer verifies by reading, or `none`. `source` is `document:section` for the handbook, comma-separated when several, or `policy:reference`. `exceptions` is one or more of `team-lead`, `compelling-reason`, `owner-approval`, `project-exception`, or `none`.
+Keys: `origin` is `handbook` or `policy`. `classification` is `Required`, `Recommended` or `Required+Recommended`, and the text says which part is which. `applies` is a comma list without spaces such as `C++`, `Dart`, `Python`, `TypeScript`, `TypeScript,JavaScript`, `all`, `tests`, `build`, `generated`. `severity` is `Warning` or `Critical`. `check` is `tool:rule`, `tool:config-file` or `tool:all` for a whole-tool run, or `none`. `manual` says what a reviewer verifies by reading, or `none`. `source` is `document:section`, with the document ID as the manifest names the page (`cpp`, `dart`, `python`, `typescript`, `handbook`), comma-separated when several, or `policy:reference`. `exceptions` is one or more of `team-lead`, `compelling-reason`, `owner-approval`, `project-exception`, or `none`.
+
+A principle the page states without a label is Recommended, never Required, so the package does not make mandatory what the page leaves unlabelled. An unlabelled sentence in the page's own imperative words, such as shall, always, never or do not, is Required. A rule of Genius Ventures policy is not tied to a page and lives in the document of its namespace; a rule about one repository, such as this repository's own tooling exceptions, lives in that repository's exceptions file and not in the shared package.
 
 Identifiers match `[A-Z][A-Z0-9]*-[0-9]{3}`. Numbers are never reused. `manifest.json` lists `retired` IDs, and the validator rejects a document that defines one.
 
@@ -320,13 +322,14 @@ Standard library only, Python 3.9+. The installer copies it into the skill folde
   "cleanup": {"reviewed_in_full": ["gda.py"], "corrected": 0, "remaining": [], "excluded": []},
   "findings": [],
   "missing_verification": [],
+  "exceptions": [],
   "disposition": "pass"
 }
 ```
 
-`outcome` is `no_violations`, `findings`, `not_applicable` or `generated_only`. `not_applicable` needs a `reason` and may leave `languages` empty. Each finding has `id`, `rule`, `severity` (`warning` or `critical`), `path`, `line`, `description`, `evidence`, `correction`, `disposition` (`fixed`, `accepted` or `open`) and `exception`. Each `missing_verification` entry has `check`, `impact` and `exception`.
+`outcome` is `no_violations`, `findings`, `not_applicable` or `generated_only`. `not_applicable` needs a `reason` and may leave `languages` empty. Each finding has `id`, `rule`, `severity` (`warning` or `critical`), `origin` (`introduced` for a violation new in the change, `existing` for one the full-file cleanup found in a modified file), `path`, `line`, `description`, `evidence`, `correction`, `disposition` (`fixed`, `accepted` or `open`) and `exception`. Each `missing_verification` entry has `check`, `impact` and `exception`. `exceptions` lists the IDs of the project's approved exceptions the review applies.
 
-The gate requires: a real section, as today; the block to parse and to carry every key with the right type; `standards_version` to equal the approved package's version, read through one function in `gda.py`; every finding's `rule` to be a well-formed ID and no finding to be `open`; check statuses to be `passed`, `failed`, `not_run` or `unavailable`, with a result for `passed`; `manual_rules` to be non-empty unless the outcome is `not_applicable`; and every changed file in a covered language to be either in `cleanup.reviewed_in_full` or in `cleanup.excluded` with a reason. The Markdown parser gains no features: its fence tracking is refactored to expose the blocks it already finds.
+The gate requires: a real section, as today; the block to parse and to carry every key with the right type; `standards_version` to equal the approved package's version, read through one function in `gda.py`; every finding's `rule` to be a well-formed ID and no finding to be `open`; check statuses to be `passed`, `failed`, `not_run` or `unavailable`, with a result for `passed`; `manual_rules` to be non-empty unless the outcome is `not_applicable`; every exception named, in `exceptions` or in a finding, to exist in the project's exceptions file at the base revision; and every changed file in a covered language that still exists at the head to be either in `cleanup.reviewed_in_full` or in `cleanup.excluded` with a reason. The Markdown parser gains no features: its fence tracking is refactored to expose the blocks it already finds.
 
 ### 7. Autonomous decisions, ownership, exceptions (sections 14, 15, 16)
 
