@@ -51,7 +51,9 @@ class GsdEvidenceTests(unittest.TestCase):
         (self.task / stage_name).write_text("Supporting evidence without final review frontmatter.\n")
         return base, self.commit("candidate")
 
-    def write_record(self, name, reviewed, base, reviewer="codex/test", implementer="claude/main"):
+    def write_record(self, name, reviewed, base, reviewer="codex/test", implementer="claude/main",
+                     coding_standards="body"):
+        """Write a final review record whose frontmatter carries every PR-gate field."""
         meta = ["reviewer: " + reviewer]
         if implementer is not None:
             meta.append("implementer: " + implementer)
@@ -62,6 +64,8 @@ class GsdEvidenceTests(unittest.TestCase):
                  "reasoning_effort: medium",
                  "architecture_memory: body", "architecture_review: body",
                  "consistency_review: body", "invocation_evidence: body"]
+        if coding_standards is not None:
+            meta.append("coding_standards: " + coding_standards)
         (self.task / name).write_text("---\n" + "\n".join(meta) + "\n---\n"
                                       "Synthetic fixture; not actual review evidence.\n")
 
@@ -120,6 +124,15 @@ class GsdEvidenceTests(unittest.TestCase):
         code, err = self.evidence(base, head)
         self.assertEqual(code, 1)
         self.assertIn("implementer", err)
+
+    def test_missing_coding_standards_evidence_fails(self):
+        """A record without the coding_standards reference is not a passing review."""
+        base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md")
+        self.write_record("REVIEW.md", reviewed, base, coding_standards=None)
+        head = self.commit("review")
+        code, err = self.evidence(base, head)
+        self.assertEqual(code, 1)
+        self.assertIn("missing coding_standards evidence reference", err)
 
     def test_malformed_reviewer_field_fails(self):
         base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md")

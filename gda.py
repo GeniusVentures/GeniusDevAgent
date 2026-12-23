@@ -606,7 +606,7 @@ GSD_SKILLS = {
     # The executor builds; it does not review.
     "gsd-executor": ("architecture-memory",),
     "gsd-verifier": ("architecture-memory", "architecture-review", "gsd-consistency-review"),
-    "gsd-code-reviewer": ("architecture-memory", "architecture-review", "gsd-consistency-review", "codex-review"),
+    "gsd-code-reviewer": ("architecture-memory", "architecture-review", "gsd-consistency-review", "codex-review", "coding-standards-review"),
 }
 
 _SKILL_PREFIXES = ("global:", ".claude/skills/", "./.claude/skills/", ".agents/skills/", "./.agents/skills/")
@@ -792,7 +792,7 @@ def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
                 if meta.get("reasoning_effort") not in ("low", "medium", "high", "xhigh"):
                     raise ValueError(record + ": missing/invalid reasoning effort")
                 for field in ("architecture_memory", "architecture_review", "consistency_review",
-                              "invocation_evidence"):
+                              "invocation_evidence", "coding_standards"):
                     if not meta.get(field, "").strip():
                         raise ValueError(record + ": missing " + field + " evidence reference")
                 if not body.strip():
