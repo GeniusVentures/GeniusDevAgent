@@ -1,27 +1,14 @@
 # GSD architecture and consistency review playbook
 
-Purpose: preserve the lessons from repeated human and independent AI reviews of GSD planning documents, implementation plans and executed changes. Use this reference with the centrally approved architecture-review skill. It supplements GSD's own checkers; it neither replaces their output contracts nor overrides a project's approved architecture.
+Purpose: preserve the lessons from repeated human and independent AI reviews of GSD planning documents, implementation plans and executed changes. Use this reference with the centrally approved architecture-review skill. It supplements GSD's own checkers; it neither replaces their output contracts nor overrides a project's approved architecture. This playbook is an on-demand reference: the architecture-review skill carries the default stage checklist; read only the section a stage or topic needs.
 
 These are reusable engineering checks, not a product architecture. Do not copy a particular project's language, database, state machine, payment provider, deployment model, phase numbers or dependencies into another project. Apply the checks that match the actual requirements and risk. A small change does not need a large review ceremony.
-
-## Contents
-
-1. Authority, evidence and independence
-2. Review gates throughout GSD
-3. Cross-document consistency
-4. Implementation-plan and dependency checks
-5. Domain ownership and distributed correctness
-6. Verification and regression preservation
-7. Correction loops and owner decisions
-8. Findings, readiness and durable evidence
-9. Automation and adoption
-10. Regression examples for future checkers
 
 ## 1. Authority, evidence and independence
 
 - Resolve the repository, target ref, base/head commits, phase, workstream and current task. Inspect the exact revision being reviewed, including relevant submodule revisions and generated contract inputs. Do not mix evidence from different branches or superseded phases.
 - Verify the effective governing instructions, owner-approved architecture, coding standards, requirements, explicit decisions and phase exclusions. Project-specific approved mandates govern technical placement. Generic review policy governs the quality of the review. Neither can silently override the other.
-- Verify the provenance of the loaded central skill AND every supporting reference used in review against the approved GeniusDevAgent revision. An implementation branch must not supply or relax its own review policy. Treat changed or unverifiable policy, unresolved authority conflicts and missing required evidence as blocked/incomplete, not as a pass.
+- Review-policy provenance is `gda.py`'s job, not the reviewer's: `gda.py rules check` verifies the project's AGENTS.md rules block was not hand-edited (body hash against the block marker) and, with `--latest`, that its pinned commit matches the installed GeniusDevAgent revision; `gda.py gsd evidence` checks committed review records against the supplied approved policy SHA. Do not compute revisions or content hashes of loaded skills. An implementation branch must not supply or relax its own review policy. Treat unauthorized policy changes, unresolved authority conflicts and missing required evidence as blocked/incomplete, not as a pass.
 - Read the actual source, callers, tests, interfaces, generators, dependencies and storage contracts. A research claim, old review, plan-checker pass or green CI badge is a lead to verify, not proof.
 - Separate verified source facts, proposed design, inherited debt, plausible failure scenarios and unverified claims. For a source claim, record a path and line or symbol at the reviewed revision. For planned work, say it is planned; do not invent a file, endpoint, test or available capability.
 - A reviewer must independently evaluate the complete affected artifact set, not merely repeat the author's explanation or confirm that requested keywords were added. Prefer a separate reviewer context; use a different model or provider where practical. Verify its findings against source before accepting or rejecting them. Independence is a process property, not a model name.
@@ -140,15 +127,9 @@ The test substrate is a prerequisite, not an afterthought. Verify the verifier.
 - Use explicit manual scenarios when automation cannot prove hardware, deployment, accessibility, outage or visual behavior. Record the actual platform, setup, expected result, observed result and evidence. Required manual rows must be completed or the phase remains blocked/incomplete; do not silently convert them to optional follow-ups.
 - Record commands, revision, relevant configuration, exit status, test counts/names, failures and what was not run. Distinguish structural checks from executed tests. No blind CI reruns: find the cause and verify the fix is in the exact ref before rerunning. Do not use costly remote CI as an exploratory probe.
 
-## 7. Correction loops and owner decisions
+## 7. Convergence rules
 
-- A GSD iteration cap is a workflow limit, not an authorization to proceed with a known blocker. After the cap, report the remaining findings and take the supported targeted correction path or stop affected work. Never force execution by changing severity, removing an assertion or suppressing required evidence.
-- Correct the smallest affected document and plan set. Preserve approved decisions and unaffected scope. Recheck corrections independently and inspect the consequences for neighboring tasks and invariants, not just the original issues.
-- Separate mechanical fixes from architectural decisions. Automatically fix clear mechanical defects when the workflow grants edit authority; reviewers otherwise return findings for the planner to fix. Require explicit owner approval for substantial changes to established architecture or phase scope.
-- Batch genuine unresolved owner choices. Explain concrete consequences, existing alternatives and a recommended option in plain language. Do not ask the owner to choose between two artificial options when the architecture requires a third. Do not reopen settled questions without new evidence.
-- Record the owner decision with date, source and scope in the current context/decision table. Append historical discussion. Propagate the ruling through research, specification, plans and validation. A checked box or AI recommendation does not establish authority on its own.
-- Avoid endless review churn. Once required gates pass, proceed; defer unrelated debt and optional improvements to their proper phase. Do not chase a theoretical score of 10 at the cost of expanding the phase.
-- If a configured independent reviewer cannot run, record blocked status and follow the approved recovery procedure. A one-run authorized model-routing bypass, if policy permits one, is not a waiver of architectural correctness, required evidence or independent human approval. Unattended runs must not silently fall back.
+The full convergence rule set lives in the Workflow cost section of the AGENTS.md rules block (`rules/core.md` in GeniusDevAgent), including the iteration-cap and owner-decision rules; that section is the single full copy. Apply it at every gate and correction loop described in this playbook.
 
 ## 8. Findings, readiness and durable evidence
 
@@ -167,11 +148,11 @@ Assess readiness by gate, not by averaging scores. A single unresolved blocker p
 
 Maintain a durable review record at the established phase path or PR review surface. Include:
 - Review stage, phase/workstream, exact base/head SHA or reproducible input digest, reviewed artifact paths and hashes as needed.
-- Approved project architecture, trusted central skill and referenced content revisions, effective loaded paths and content hashes; reviewer identity/model and actual invocation evidence where available.
+- Approved project architecture and the trusted central policy revision recorded by `gda.py` (the AGENTS.md rules-block commit); reviewer identity/model and actual invocation evidence where available.
 - Traceability/coverage result, dependency graph result, prioritized findings, corrections and explicit owner decisions.
 - Verification performed and not performed; required manual evidence, deferred scope, residual risks, and the verdict for this specific gate.
 
-Re-review relevant changes to source, plans, requirements, dependencies, build/test gates or review policy. An earlier approval is not a blanket authorization for a later revision. Never claim a phase, PR or release is complete merely because its planning artifacts are approved.
+Re-review scope follows the convergence rules in the Workflow cost section of the shared rules block ([rules/core.md](../../../rules/core.md)). An earlier approval is not a blanket authorization for a later revision. Never claim a phase, PR or release is complete merely because its planning artifacts are approved.
 
 ## 9. Automation and adoption
 

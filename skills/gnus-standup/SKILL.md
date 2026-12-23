@@ -21,6 +21,11 @@ the shared evidence and reporting rules below.
 If no adapter exists for your host, follow the generic rules and flag
 data-quality gaps in the report instead of guessing.
 
+Structured pairing (provisional): the fenced text block governs the
+report format only. Follow `presentation.md` for the paired record,
+the local preview and the consent rules; worked examples live in
+`examples/`.
+
 ## [Project / Module] — YYYY-MM-DD
 - Completed:
 - Human contributions:

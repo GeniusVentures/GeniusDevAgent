@@ -76,7 +76,7 @@ Install never overwrites or deletes a file it did not write, unless you pass `--
 
 Names we use today:
 
-- Skills: `architecture-memory`, `architecture-review`, `gsd-consistency-review`, `codex-review`, `gnus-standup`, `history-export` (opt-in).
+- Skills: `architecture-memory`, `architecture-review`, `gsd-consistency-review`, `codex-review`, `gnus-standup`, `pending-reviews`, `history-export` (opt-in).
 - Agents: none yet. The list will grow, so check `agents/`.
 
 ### Not yet verified in the real tools
@@ -109,6 +109,26 @@ python3 gda.py rules update <project>
 ```
 
 `update` pulls this clone. `rules update` rewrites only the block, using the sections the block already lists. Commit the result.
+
+## Updating a fleet of local repositories
+
+From the approved GeniusDevAgent `main` checkout, update the installed skills and then roll out shared rules:
+
+```sh
+python3 gda.py update
+bash gda_fleet_update.sh
+```
+
+On Windows:
+
+```bat
+py -3 gda.py update
+gda_fleet_update.bat
+```
+
+Both launchers call `gda_fleet_update.py`. Pass a scan folder as the first argument; the default is `../` relative to the current working directory. The updater first verifies that the GeniusDevAgent checkout is exactly at `origin/main`, after fetching, and refuses to run otherwise. It then fetches each fleet repository's remote `main` and `develop` state, recursively finds existing managed project checkouts, commits only the updated `AGENTS.md` on the current branch, and propagates that change to existing local `develop` and `main` branches using temporary Git worktrees. If a cherry-pick cannot produce exactly the canonical update for the target branch, it regenerates that branch's managed block instead. It skips unmanaged projects and submodules, refuses dirty or hand-edited rules, does not configure GSD, and reports branches checked out in other worktrees.
+
+It automatically pushes `main` and `develop` — only those branches — and only when the branch is fast-forward ahead of `origin` and every unpushed commit touches only `AGENTS.md`, checked both per commit and in aggregate over the unpushed range. Working and feature branches are never published, pushes use a plain `refs/heads` refspec guarded by `--force-with-lease` pinned to the analyzed remote tip — so a remote that moved since the fetch is refused and no force push is possible — and a branch is never pushed when `origin` lacks it (that would publish the entire history), when it is behind or diverged, or when unpushed commits touch other files. Such branches are reported as divergent and their local commits remain for the project's approved PR workflow. A branch whose update failed, for example because it is checked out in another worktree, is never pushed. The end-of-run report counts local commits created, successful pushes, already-current branches, divergent branches and failures (fetch errors and push rejections), and the command exits non-zero when failures occur.
 
 ## Checking the rules block
 
@@ -149,13 +169,13 @@ python3 /path/to/GeniusDevAgent/gda.py gsd configure .
 python3 /path/to/GeniusDevAgent/gda.py gsd check .
 ```
 
-This merges the native .planning/config.json agent_skills registrations for planner, plan checker, executor, verifier and code reviewer, using global: skill references. It enables research, plan checking, verification and code review, selects Codex as the default reviewer, preserves an existing Codex model selection, and removes the competing legacy workflow.code_review_command. Other project settings and unrelated skill registrations are preserved. Review the resulting diff before committing. Existing project-local aliases for these shared skills are replaced, not deleted from disk; check for shadowing copies. Run configure again after GSD configuration changes. The command requires an existing GSD project and does not install GSD or modify its workflows. Check verifies configuration only, not actual invocation. Discuss/research workers and wave barriers require runtime-specific integration; verify locally before relying on those gates.
+This merges the native .planning/config.json agent_skills registrations for planner, plan checker, verifier and code reviewer using global: skill references; the executor registers only architecture-memory (it builds, it does not review). Configure fills only missing review defaults — review.models.codex, review.default_reviewers and workflow.code_review_depth ("standard") — and leaves every other setting, including workflow toggles and workflow.code_review_command, untouched; an invalid depth (anything but quick|standard|deep) becomes "standard", and explicit project settings always win. Pass `--migrate` for repositories the old forced configure wrote: it turns an existing "deep" depth into "standard" and removes the executor's architecture-review and gsd-consistency-review registrations. Without the flag an existing "deep" stays. To choose the depth explicitly, pass `--review-depth quick|standard|deep` to configure; it overrides both the existing value and `--migrate`. Other project settings and unrelated skill registrations are preserved. Review the resulting diff before committing. Existing project-local aliases for these shared skills are normalized to global: references, not deleted from disk; check for shadowing copies. The command requires an existing GSD project and does not install GSD or modify its workflows. Check verifies configuration only, not actual invocation.
 
 ## GSD review roles
 
 Use [architecture-memory](skills/architecture-memory/SKILL.md) to discover and maintain project-owned architectural decisions, rationale and approval evidence across fresh CLI sessions and GSD phases. Reviewers propose memory candidates; authorized maintainers record ratified decisions. Reuse existing project records and link them from the project entry point. Test retrieval in a fresh session without chat history. Adopt the updated shared rules through the existing approved rules workflow.
 
-Use `architecture-review` for engineering correctness and compliance with the approved project architecture. Use `gsd-consistency-review` for whole-phase alignment: reconcile parallel research and plans against one baseline, trace producer-consumer contracts across waves, derive the earliest safe parallel schedule from real dependencies and resource constraints, and verify integrated output before releasing dependent work. Use `codex-review` for independent review-engine routing (code review today; other stages require verified integration). Required routing must fail closed on missing skills, invalid or stale results, and unavailable reviewers. A one-run exception must be explicitly authorized, scoped and consumed atomically; it cannot waive other required gates. These roles complement one another; a code-review pass or an isolated plan approval is not a whole-plan or wave-handoff pass.
+Use `architecture-review` for engineering correctness and compliance with the approved project architecture. Use `gsd-consistency-review` for whole-phase alignment: reconcile parallel research and plans against one baseline, trace producer-consumer contracts across waves, derive the earliest safe parallel schedule from real dependencies and resource constraints, and verify integrated output before releasing dependent work. Use `codex-review` for independent review-engine routing (code review today; other stages require verified integration): routine effort low, fallback to the next engine in `review.default_reviewers` when one fails. When no engine works, the PR/merge gate blocks only the merge — implementation, tests and unrelated tasks continue — while at earlier integration gates affected successors are blocked and independent work continues, per the shared prerequisite rule in [rules/core.md](rules/core.md). The only bypass is an explicit owner decision recorded in the review. These roles complement one another; a code-review pass or an isolated plan approval is not a whole-plan or wave-handoff pass. The shared Workflow cost rules limit external review attempts, require low routine effort and explicit owner authorization for high effort, and forbid restarting a review loop by changing sessions or findings. The installed `codex-review/review_budget.py` launcher mechanically limits routine Codex invocations routed through it; its SQLite counter persists in shared Git metadata. It is not a security boundary or a token quota. Raw CLI calls, separate clones, old installed skills and other engines are not intercepted; reconcile earlier attempts in the existing native review record and verify the actual integration before adoption. All review stages follow the convergence rules in the Workflow cost section of the shared rules block ([rules/core.md](rules/core.md)); the [shared review playbook](skills/architecture-review/references/gsd-review-playbook.md) is an on-demand reference loaded only for the stage or topic that needs it.
 
 Load the approved central skills at the relevant stages using the consuming project's installed GSD version and actual agent/workflow configuration. The consistency skill requires a complete plan-set review after parallel planning joins and a handoff review after each execution wave. Verify effective invocation and record gate evidence. Installation alone does not enable or enforce these gates; do not silently skip a required review when its skill is missing. See the [GSD consistency review](skills/gsd-consistency-review/SKILL.md) and [shared review playbook](skills/architecture-review/references/gsd-review-playbook.md).
 
@@ -175,3 +195,18 @@ python3 -m unittest discover -s tests -v
 ```
 
 `check` validates the frontmatter of every skill and agent and that each rule section exists. Never hand-edit installed files under your home folder; change the source and run `python3 gda.py update`.
+
+## Required GSD PR evidence check
+
+After adopting the approved policy and generating native GSD planning and review records, run:
+
+```sh
+python3 /trusted/GeniusDevAgent/gda.py gsd check /path/to/project
+python3 /trusted/GeniusDevAgent/gda.py gsd evidence /path/to/project --base BASE_SHA --head HEAD_SHA --policy APPROVED_GDA_SHA
+```
+
+Use full commit SHAs and a checkout with the required Git history. The evidence check expects changed native REVIEW records under the existing quick/phase directory and committed PLAN/SUMMARY files. It verifies declared engine identities (reviewer is `<engine>/<model>` with the engine listed in `review.default_reviewers` at the base revision, and different from the `implementer` engine) and revision freshness (only the final review records may change after the reviewed revision). See the [Codex review skill](skills/codex-review/SKILL.md) for frontmatter and evidence requirements. Declared identities are labels: the check does not verify that a claimed invocation really happened, that the authorship is actually independent, that every change is covered, or that the findings are truthful; actual invocation and author independence must be verified by the trusted review workflow before merge, and coverage and truthfulness remain separate gates.
+
+For each opted-in GSD project, add a lightweight required PR check using the trusted, owner-approved GeniusDevAgent revision, not a script supplied by the candidate. Obtain target/head SHA from GitHub event metadata, fetch both histories without running candidate code, run the check with the approved policy SHA, and require its status in branch protection. Use a least-privilege read-only credential if the private central repository must be fetched. Do not expose credentials to candidate code or execute candidate scripts from a privileged workflow. Run the check before expensive builds where the project workflow permits. Policy/config-only, planning-only or documentation-only exceptions require an explicit trusted owner-approved workflow; never infer an exception from candidate labels or filenames. Do not enable a mandatory check until the consuming project's native GSD artifact conventions and real invocation have been tested. The installer distributes skills; it cannot activate GitHub rulesets.
+
+A GitHub Codex reviewer may independently inspect the committed planning artifacts, actual diff and trusted architecture baseline, challenge the findings and flag missing/stale/false evidence. Its review is supplemental, not a substitute for the deterministic required check or a verified independent approval. Verify the app is enabled for the repository and its actual trigger/identity before relying on it.
