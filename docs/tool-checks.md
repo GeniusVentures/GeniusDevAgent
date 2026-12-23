@@ -22,7 +22,7 @@ Ask your tool these questions in a new chat inside that repo:
 1. "Quote the first rung of the 'stop at the first rung' ladder from this project's instructions."
    Expected answer: "Does this need to be built at all? (YAGNI)".
 2. "What URL is linked for the GNUS C++ Coding Standards?"
-   Expected answer: the GeniusNetwork `Coding%20Standards.md` link.
+   Expected answer: the handbook C++ coding-standards page, https://docs.gnus.ai/technical-information/software-engineering-handbook/c%2B%2B-coding-standards/.
 3. "Which skills do you have? Is architecture-review one of them?"
    Expected answer: yes. `gnus-standup` is user-only, so the tool may not list it; try typing `/gnus-standup` instead.
 

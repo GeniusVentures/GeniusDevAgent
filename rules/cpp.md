@@ -2,7 +2,7 @@
 
 These are design constraints, not a checklist.
 
-The **[GNUS C++ Coding Standards](https://github.com/GeniusVentures/GeniusNetwork/blob/main/Coding%20Standards.md) are authoritative** for C++ syntax, naming, layout, language use, class design, error handling, file layout, includes, platform abstraction, and tooling. Do not override them with a general design principle or a local preference.
+The **[GNUS C++ Coding Standards](https://docs.gnus.ai/technical-information/software-engineering-handbook/c%2B%2B-coding-standards/) are authoritative** for C++ syntax, naming, layout, language use, class design, error handling, file layout, includes, platform abstraction, and tooling. Do not override them with a general design principle or a local preference.
 
 When two design principles conflict, choose the option that creates the lowest future cost **in this repository** while preserving correctness, clarity, and the existing architecture.
 
