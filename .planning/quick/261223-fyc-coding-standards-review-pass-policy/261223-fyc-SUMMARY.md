@@ -82,8 +82,8 @@ completed: 2026-12-23
 - New skill `skills/coding-standards-review/SKILL.md`: purpose, standards table (four handbook pages with revisions and how each relates to the C++ standard), the nine-check table copied from CONTEXT with every section number kept, scope and findings rules (never `Info`, not a style preference, inherited debt never blocks, one pass at every depth), recording rules, and the sibling Convergence and PR evidence handoff sentences verbatim. Every rule traces to CONTEXT "Verified standards content for the checklist".
 - `gda.py`: `coding-standards-review` added to the `gsd-code-reviewer` tuple only (the other four tuples are untouched); `coding_standards` added to the `gsd_evidence` required-field tuple. Two lines changed in total; open PR #34, which splits `gda.py`, has to carry those two lines when it rebases (not tested here).
 - `skills/codex-review/SKILL.md`: step 3 requires the checklist (or its explicit not-applicable statement) in the engine prompt and a `## Coding standards pass` section in the output; a result without that section is not a review; step 5 keeps the validated section and references it as `coding_standards`; the evidence field list carries the new key.
-- Two new tests: `test_missing_coding_standards_evidence_fails` (record without the field exits 1 with "missing coding_standards evidence reference") and `test_coding_standards_pass_is_registered_routed_and_recorded` (registration, the two names in codex-review, the four handbook URLs, never-Info, not-a-style-preference). The new skill joins `POINTER_SKILLS`, so the existing one-home and "also read" tests now cover it too.
-- `rules/core.md`: exactly one bullet in "## File editing" (the handbook standard for its language; every code review applies the shared checklist in the same reviewer call; a review without that pass does not approve the change). `## Workflow cost` is untouched and remains the single home of the convergence rules.
+- Three new tests: `test_missing_coding_standards_evidence_fails` (record without the field exits 1 with "missing coding_standards evidence reference"), `test_coding_standards_reference_without_pass_section_fails` (field present, no `## Coding standards pass` section in the body, exits 1) and `test_coding_standards_pass_is_registered_routed_and_recorded` (registration, the names and the section heading in codex-review and the new skill, the four handbook URLs, never-Info, not-a-style-preference). The new skill joins `POINTER_SKILLS`, so the existing one-home and "also read" tests now cover it too.
+- `rules/core.md`: exactly one bullet in "## File editing" (every code review applies the shared nine-check `coding-standards-review` skill in the same reviewer call; a review without that pass does not approve the change; the language page governs over the handbook landing page). `## Workflow cost` is untouched and remains the single home of the convergence rules.
 - `rules/cpp.md` line 5 now links the handbook C++ page (`...c%2B%2B-coding-standards/`); `docs/tool-checks.md` and `docs/rules-differences.md` name that page as the authority. The superseded 2020 `Coding Standards.md` is named in `rules-differences.md` but linked nowhere outside `.planning/`.
 
 ## Task Commits
@@ -128,6 +128,37 @@ None - plan executed exactly as written. No auto-fixes were needed; every done c
 - No formatter or linter is configured in this repository (no pyproject.toml, setup.cfg, .flake8 or .clang-format), so none was run. CI runs no formatter or linter for this repository either, so formatting was not verified by any tool.
 - Python 3.9 compatibility: no 3.9 interpreter exists on this machine (local is 3.14.7). All three edited Python files parse under the 3.9 grammar (`ast.parse(..., feature_version=(3, 9))`), and the new code uses only keyword-default arguments, docstrings, `assertIn` and `for` loops. CI (3.9 on three operating systems and 3.13) is the authoritative runtime check.
 
+## Independent review round 1 and fixes
+
+Engine: Codex `gpt-6.3-astra`, effort `low`, gate `pr` attempt 1 of 2, on revision `5d68b49`. Verdict: CHANGES REQUIRED, 15 findings (1 Critical, 8 Warning, 6 Info). Record: `261223-fyc-REVIEW.md` in this directory.
+
+Disposition of each finding (orchestrator, each checked against source):
+
+| Finding | Disposition | Commit |
+|---|---|---|
+| CR-01 mandatory pass can be defeated; the gate accepted a bare label | Fixed. `gsd_evidence` requires a `## Coding standards pass` heading in each final record. The skill states its dependency on the calling reviewer instead of asserting precedence, and the `codex-review` Adoption section requires a known-defective fixture for the pass. | `8f8e82d`, `2936ebf`, `75d1130` |
+| WR-01 a clean diff had no permitted outcome | Fixed: findings, an explicit no-violations line, or an explicit not-applicable line. | `2936ebf` |
+| WR-02 the skill claimed to enforce the whole page | Fixed by stating that the nine checks are the whole pass. Not adopted: routing every Required rule of each page to the engine. The request defines the pass as the nine-item checklist and names the formatter and linter half as separate. | `2936ebf`, `75d1130` |
+| WR-03 handbook pytest and mypy rules versus this repository's `unittest` mandate | Fixed by narrowing the rule line to the pass and by keeping test frameworks and tooling out of the nine checks. The owner question (adopt that tooling or record a deviation) stays open and is listed in the PR body. | `2936ebf`, `75d1130` |
+| WR-04 new signatures lacked type hints | Fixed: `Optional`, `str`, `bool` and `None` annotations on the three signatures. | `8f8e82d`, `862da29` |
+| WR-05 tests did not pin the section name | Fixed: the test pins the section heading in both skills and the not-a-review sentence, and uses the gate's own heading constant. | `862da29` |
+| WR-06 rule line pointed at the conflicting landing page | Fixed: the line states that the language page governs over the landing page. | `2936ebf` |
+| WR-07 dead-code row had no acceptance path | Fixed: the row says it is an owner checklist item, not a handbook rule, and is cited as a row. | `2936ebf` |
+| WR-08 Dart ownership cell widened its page | Fixed to "view models and event/command structs crossing the FFI boundary", here and in CONTEXT. | `2936ebf` |
+| IN-01 open PRs need fresh evidence after a policy change | No repository change; stated in the PR body. | none |
+| IN-02 `gda.py` line over the column limit | Fixed: tuple wrapped. | `8f8e82d` |
+| IN-03 URL literals over 100 columns | Accepted: the URLs are the objects under test and 120 columns is allowed. | none |
+| IN-04 "vendored" had no page grounding | Fixed: named as a reviewer convention, not a handbook rule. | `2936ebf` |
+| IN-05 Dart cell lead-in imprecise | Fixed: "No Dart release stated." | `2936ebf` |
+| IN-06 rule line names a skill the rules block does not install | Fixed: "(installed from GeniusDevAgent)". | `2936ebf` |
+
+Still open after these fixes, for the owner and for the GSD toolkit owner:
+
+- The reviewer agent's own rules (style under Info, test files skipped, early exit when no source files remain) live in the GSD toolkit, which this repository does not control. The pass depends on the calling reviewer's behaviour and is verified at adoption, not by the evidence check alone.
+- Whether this repository adopts the handbook's Python tooling (pytest, mypy) or records a deviation. Not enforced by the pass.
+
+After the fixes: `Ran 145 tests` / `OK` and `gda.py check` exit 0, both run by the orchestrator with directly captured exit codes.
+
 ## Orchestrator defaults the PR body must carry (proposed, not owner-confirmed)
 
 Listed so the owner can reverse any of them in review. Source: CONTEXT "Orchestrator defaults".
@@ -138,7 +169,12 @@ Listed so the owner can reverse any of them in review. Source: CONTEXT "Orchestr
 4. **Findings: never Info.** A violation is a rule violation, not a style preference. `Warning`, or `Critical` when it also causes or risks a bug. An unaccepted finding withholds `gate_verdict: APPROVED`. Acceptance is a fix, or a recorded reason (team-lead approval for a Required rule, a compelling reason for a Recommended rule).
 5. **One pass inside the existing review call, at every depth** (quick, standard, deep). No added review round, no added engine invocation.
 6. **Not applicable is stated, never implied.** A diff with no covered-language source records the reason; the engine result is still required.
-7. **Generated and vendored files are skipped.**
+7. **Generated and vendored files are skipped.** Generated files by handbook rule; vendored trees as a reviewer convention.
+8. **The gate requires the pass section, not only the field** (review round 1, CR-01). This goes beyond the request's wording, "add a coding_standards field", to meet its stated purpose. Commit `8f8e82d` stands alone so the owner can drop it.
+9. **The pass is exactly the nine checks.** Test frameworks, layout and tooling stay with each project's own instructions and tools.
+10. **The rule line mandates the pass, not the whole handbook page.**
+
+Details: CONTEXT, "Corrections from independent review round 1".
 
 ## Issues Encountered
 
