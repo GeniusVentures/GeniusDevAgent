@@ -8,11 +8,18 @@ import gda  # noqa: E402
 SKILLS = gda.ROOT / "skills"
 PLAYBOOK = SKILLS / "architecture-review" / "references" / "gsd-review-playbook.md"
 CONVERGENCE_HOME = gda.ROOT / "rules" / "core.md"
+HANDBOOK_PAGES = [
+    "https://docs.gnus.ai/technical-information/software-engineering-handbook/c%2B%2B-coding-standards/",
+    "https://docs.gnus.ai/technical-information/software-engineering-handbook/dart-coding-standards/",
+    "https://docs.gnus.ai/technical-information/software-engineering-handbook/python-coding-standards/",
+    "https://docs.gnus.ai/technical-information/software-engineering-handbook/typescript-coding-standards/",
+]
 POINTER_SKILLS = [
     SKILLS / "architecture-review" / "SKILL.md",
     SKILLS / "gsd-consistency-review" / "SKILL.md",
     SKILLS / "architecture-memory" / "SKILL.md",
     SKILLS / "codex-review" / "SKILL.md",
+    SKILLS / "coding-standards-review" / "SKILL.md",
     PLAYBOOK,
 ]
 
@@ -35,6 +42,18 @@ class SkillTextTests(unittest.TestCase):
         # Blocked-gate scope and one-run exception binding.
         self.assertIn("at earlier integration gates, block the affected successors", text)
         self.assertIn("bind any exception to the exact revision, stage and gate", text)
+
+    def test_coding_standards_pass_is_registered_routed_and_recorded(self):
+        """The standards pass is registered for the reviewer, routed through the engine and recorded."""
+        self.assertIn("coding-standards-review", gda.GSD_SKILLS["gsd-code-reviewer"])
+        codex = self.read(SKILLS / "codex-review" / "SKILL.md")
+        self.assertIn("coding-standards-review", codex)
+        self.assertIn("`coding_standards`", codex)
+        text = self.read(SKILLS / "coding-standards-review" / "SKILL.md")
+        for url in HANDBOOK_PAGES:
+            self.assertIn(url, text)
+        self.assertIn("never `Info`", text)
+        self.assertIn("not a style preference", text)
 
     def test_effective_skill_verification_is_fail_closed(self):
         text = self.read(SKILLS / "architecture-review" / "SKILL.md")

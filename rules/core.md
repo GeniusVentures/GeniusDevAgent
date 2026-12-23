@@ -32,6 +32,7 @@ Rules:
 - If native editing tools are unavailable, check a unified diff with `git apply --check` and apply it with `git apply`. If the patch fails, reread the file and correct the patch. Do not use ad hoc Python, Perl, Ruby or shell rewrites as an editing shortcut.
 - Use scripts for automation, structured migrations and project tooling. For generated files, edit the source or template and run the project's generator.
 - Review the resulting diff, including new files, and run relevant checks before reporting success.
+- New and modified code follows the [GNUS.AI Software Engineering Handbook](https://docs.gnus.ai/technical-information/software-engineering-handbook/) coding standard for its language (C++, Dart, Python, TypeScript); every code review applies the shared `coding-standards-review` checklist in the same reviewer call; a review without that pass does not approve the change.
 
 ## Workflow cost
 
