@@ -1,0 +1,171 @@
+# Quick Task 261223-fyc: Coding-standards review pass (policy) - Context
+
+**Gathered:** 2026-12-23
+**Status:** Ready for planning
+
+<domain>
+## Task Boundary
+
+Owner request, verbatim (passed to `/gsd-quick` on 2026-12-23):
+
+```
+<DATA_START>
+conversation to be be able to make sure coding standards are being met, which they aren't currently.
+
+Why standards get through today
+The code review pass has three layers, and none of them reviews coding standards:
+• The reviewer agent (~/.claude/agents/gsd-code-reviewer.md, from the GSD toolkit) lists naming and magic numbers under "code quality", but its hard rules say "DO NOT flag style preferences as warnings" and file style issues under Info.
+• The architecture review (skills/architecture-review/SKILL.md in GeniusDevAgent) treats the GNUS C++ Coding Standards as authoritative context, then says of its lowest level: "omit trivial style nits". It has no standards checklist.
+• The external engine (Codex, via skills/codex-review/SKILL.md) is the one that actually writes the review. It is given "criteria from CLAUDE.md and AGENTS.md" and run at low effort, and nothing asks it for a standards pass.
+Separately, nothing in CI or a hook runs clang-format, clang-tidy or dart format, which is why 71 of 93 C++ files drifted and why nothing cleaned up those braces.
+
+GeniusDevAgent, for what needs judgment. These live there, so the fix belongs there and every repo gets it:
+• A shared coding-standards-review skill with the checklist a reviewer has to think about: naming that says intent, comments that say why, Doxygen headers, magic numbers, function size and cohesion, dead code, C++17 only, the error contract, ownership.
+• Register it for the code reviewer. That is one entry in the agent-skills table in gda.py (line 609).
+• Require the standards pass in the engine prompt, and add a coding_standards field to the PR evidence check (gda.py line 794), so a review without that pass fails the gate instead of being trusted.
+• One rule line in the C++ rules block making it policy.
+That is a policy change, so it goes here as its own PR for approval; an implementation PR can't change the policy that reviews it. For reference, PR #29 has been rebased and merged.
+<DATA_END>
+```
+
+Readings of the boundary:
+
+- In scope: the judgment half that lives in GeniusDevAgent, so that every repo gets it. That is the shared checklist skill, its registration for the code reviewer, the engine-prompt requirement plus the `coding_standards` PR evidence field, and one rule line making it policy. It includes the mirrors that keep this repository truthful: the README skill names and review roles, the tests, and the documentation lines that name the C++ standards link.
+- Out of scope: the formatter and linter half (running `clang-format`, `clang-tidy` or `dart format` in CI or a hook). The request names it as a separate gap.
+- Delivery: one policy PR for independent owner approval, separate from any implementation PR (README: "Submit review-policy changes separately for independent owner approval"). Branch `policy/coding-standards-review-pass`, created from `origin/main` 720f1bb. PR #29 is merged on that base, so `rules/cpp.md` there already carries invariant 9.
+- This repository has no `.planning/STATE.md` and no `.planning/ROADMAP.md`. Neither is created.
+- Open PR #34 ("Split gda.py into one module per job") will conflict with any `gda.py` edit once it is rebased. Keep the two `gda.py` edits as small as possible.
+
+</domain>
+
+<decisions>
+## Implementation Decisions
+
+### Standards the pass enforces (owner decision)
+
+- **Decision:** the coding-standards pass enforces the GNUS.AI Software Engineering Handbook page for each language. This widens the pass from C++ only to four languages.
+  - C++: `https://docs.gnus.ai/technical-information/software-engineering-handbook/c%2B%2B-coding-standards/`
+  - Dart: `https://docs.gnus.ai/technical-information/software-engineering-handbook/dart-coding-standards/`
+  - Python: `https://docs.gnus.ai/technical-information/software-engineering-handbook/python-coding-standards/`
+  - TypeScript: `https://docs.gnus.ai/technical-information/software-engineering-handbook/typescript-coding-standards/`
+- **Date:** 2026-12-23.
+- **Source:** the owner's free-text answer, in this session, to the pre-flight question "Which C++ standard should the new coding-standards pass enforce?".
+- **Scope:** which standard is the authority, per language. For C++ that is Revision 2.0 (June 2026), which states that it supersedes Revision 1.0 (last revised March 2020), the `Coding Standards.md` file that `rules/cpp.md` line 5 links today.
+
+### What happens after the local commits (owner decision)
+
+- **Decision:** run the code review on the branch and resolve its findings, then push and open the draft PR.
+- **Date:** 2026-12-23.
+- **Source:** the owner's answer "Code review, then draft PR (Recommended)" to the pre-flight question "Once the change is committed on a local branch, what should happen next?".
+- **Scope:** the sequence after the quick task's commits. Pushing is authorized only after that review.
+
+### Orchestrator defaults (proposed, not owner-confirmed)
+
+These follow from the two owner decisions and from the repository's own structure. The PR body must list them so the owner can reverse any of them in review.
+
+- **Rule line location: `rules/core.md`, not the C++ rules block the request named.** The request was written for a C++-only pass. `core.md` is the section every repository adopts and `cpp.md` reaches only C++ repositories (README line 12), so a four-language rule reaches Dart, Python and TypeScript repositories only from `core.md`. It is still one rule line.
+- **C++ authority link: `rules/cpp.md` line 5 is repointed to the handbook C++ page.** The owner named that page as the C++ standard. Leaving the link on the superseded 2020 file would make the same rules block name two different authorities, and they conflict on real rules (Revision 1.0 Standard 102 says "Use exceptions rather than returning a failure status"; Revision 2.0 section 7.1 requires `outcome::result<T>`). The two documentation lines that name the old link are corrected in the same commit, which is separable from the rest.
+- **Pass scope: added and modified code in the diff.** A violation already present at the base revision is inherited debt: listed separately, never blocking. Grounding: C++ section 12.2 and TypeScript section 12.2 ("Required checks should pass clean on new and modified code"), and the architecture-review rule "distinguish new defects from inherited debt".
+- **Findings: never Info.** A violation is a rule violation, not a style preference. It is a `Warning`, or `Critical` when it also causes or risks a bug. An unaccepted finding withholds `gate_verdict: APPROVED`. Acceptance means a fix, or a recorded reason: team-lead approval for a Required rule, a compelling reason for a Recommended rule.
+- **One pass inside the existing review call, at every depth** (quick, standard, deep). No added review round and no added engine invocation (Workflow cost rule 1 in `rules/core.md`).
+- **Not applicable is stated, never implied.** A diff with no covered-language source records the reason explicitly; the engine result is still required.
+- **Generated and vendored files are skipped.** Dart section 3 forbids hand-editing generated files; C++ section 10.2 says the same.
+
+### Claude's Discretion
+
+- Wording and section order of the new skill, commit subjects and test names.
+- How the checklist is laid out (table or list), as long as every cell stays grounded in the verified content below.
+
+</decisions>
+
+<specifics>
+## Verified touchpoints (origin/main 720f1bb)
+
+- `gda.py` line 609: `"gsd-code-reviewer": ("architecture-memory", "architecture-review", "gsd-consistency-review", "codex-review"),` in `GSD_SKILLS`. Add `"coding-standards-review"` to this tuple only.
+- `gda.py` lines 794-797, in `gsd_evidence`: `for field in ("architecture_memory", "architecture_review", "consistency_review", "invocation_evidence"):` raising `record + ": missing " + field + " evidence reference"`. Add `"coding_standards"`.
+- `gda.py` line 654: `gsd_configure` adds missing registrations as `global:<name>`, so existing consumer repositories pick the new skill up with `gda.py gsd configure .`.
+- `gda.py` lines 65-74: the skill frontmatter check needs a single-line `name` equal to the folder and a non-empty single-line `description`.
+- `skills/codex-review/SKILL.md`:
+  - line 16, step 3: "Write the prompt file (stage, diff base, affected files, criteria from CLAUDE.md and AGENTS.md, required output; ...)".
+  - line 26: "output without an explicit verdict for the exact reviewed revision and the required scope (a refusal or truncated response is not a review)".
+  - line 28, step 5: "Write REVIEW.md in the native format: frontmatter `reviewer: <engine>/<model>` ... footer ...".
+  - line 50: "`architecture_memory`, `architecture_review`, `consistency_review`, `invocation_evidence`: references to actual evidence in the review body or committed supporting planning records."
+- `rules/core.md`: the "## File editing" list is lines 31-34; "## Workflow cost" is lines 36-48 and is the single home of the convergence rules.
+- `rules/cpp.md` line 5: the authority link to `https://github.com/GeniusVentures/GeniusNetwork/blob/main/Coding%20Standards.md`.
+- `README.md` line 79: "- Skills: `architecture-memory`, `architecture-review`, `gsd-consistency-review`, `codex-review`, `gnus-standup`, `pending-reviews`, `history-export` (opt-in)."
+- `README.md` line 178 ("GSD review roles"): one sentence per review skill.
+- `docs/tool-checks.md` lines 24-25: question 2 and its expected answer, "the GeniusNetwork `Coding%20Standards.md` link".
+- `docs/rules-differences.md` line 5: "The C++ standards document itself is `Coding Standards.md` in GeniusNetwork (...), linked from `cpp.md`."
+- `tests/test_gsd_evidence.py` lines 54-66: the `write_record` fixture builds the frontmatter field list.
+- `tests/test_skill_text.py` lines 11-17: `POINTER_SKILLS`; the one-home test requires "Workflow cost" and "rules/core.md" in each pointer skill and forbids the phrases listed at lines 65-74; another test forbids "also read" in each pointer skill.
+- `tests/test_gsd.py` lines 41-43 already loop over `gda.GSD_SKILLS`, so the registration is covered for configure behaviour.
+- Reviewer agent (GSD toolkit, not editable here) `~/.claude/agents/gsd-code-reviewer.md`: line 359 "DO NOT flag style preferences as warnings. Only flag issues that cause or risk bugs."; lines 243-248 file naming and magic numbers under Info; line 361 skips issues in test files; line 165 exits early when no source files remain.
+- Installed copies of `architecture-review`, `codex-review`, `gsd-consistency-review` and `architecture-memory` under the home folder are byte-identical to this repository's sources on 2026-12-23.
+
+## Why standards get through today (verified)
+
+- No file in this repository contains a coding-standards checklist. A search for magic number, Doxygen, Allman, naming and clang-format finds only the rule bullets in `rules/cpp.md` and generic mentions, so the new skill duplicates nothing.
+- `skills/architecture-review/SKILL.md` line 104: "**Info:** optional improvement; omit trivial style nits."
+- The formatter and linter gap the owner describes (no CI or hook runs `clang-format`, `clang-tidy` or `dart format`) is taken as the owner's finding. It was not re-verified here and is out of scope.
+
+## Verified standards content for the checklist
+
+All four pages and the handbook landing page were read on 2026-12-23. Every rule the skill states must come from this section.
+
+**Classifications.** Required is mandatory; deviations must be approved by the team lead. Recommended should be followed unless there is a compelling reason to deviate. C++ section 1 and TypeScript section 1 state both sentences; Dart ("Rules keep the same classifications as the C++ standard") and Python ("The classifications are identical") reuse them.
+
+**How the pages relate.** The Dart page is a delta document: "Everything not restated here applies unchanged ... Where Dart idiom conflicts with the C++ rule, this document wins for Dart code." The Python page "extends the SuperGenius C++ Coding Standards to Python source files". The TypeScript page is a self-contained adaptation for "TypeScript 5.x / ECMAScript 2022+ codebases" and covers "TypeScript and JavaScript source files".
+
+**Handbook landing page, "Coding Standards" (language-agnostic).** "Follow these standards to ensure consistency, readability, and maintainability across all languages". Relevant lines: "Naming Conventions: Use descriptive, meaningful names." and "Comments and Documentation: Write comments explaining "why," not "what."" Its other bullets (snake_case for C++, UPPERCASE constants, functions under 20-30 lines) conflict with the language pages and are not used; the language page governs.
+
+**The nine checks, per language.** Section numbers refer to that language's page.
+
+| Check | C++ (Revision 2.0, June 2026) | Dart (Revision 1.0, July 2026) | Python (undated) | TypeScript (Revision 1.0, July 2026) |
+| --- | --- | --- | --- | --- |
+| Naming that says intent | Types PascalCase (Required, 4.2). Functions and methods PascalCase verb-noun, locals and parameters camelCase, members `m_`, constants `k` + PascalCase (Recommended, 4.1: "New code shall follow this table"). Correct English spelling, no abbreviations except well-known domain terms, identifiers unique within a function (Required, 4.7). | Types PascalCase; functions, methods, variables and fields camelCase with no prefix; private names start with `_`; constants camelCase with no `k` prefix; files and packages snake_case (all Required, 2.2). | Modules, functions, methods and variables snake_case (functions verb-noun); classes and exceptions PascalCase; constants UPPER_CASE; non-public names start with `_`; no Hungarian notation (all Required, 3). | Types PascalCase with no `I` prefix on interfaces and no Hungarian notation (Required, 4.2). Functions and methods camelCase verb-noun, constants UPPER_CASE, correct English spelling (Required, 4.4-4.6). |
+| Comments that say why | Handbook line above. `//` for inline comments; block comments preferred over trailing comments (Required and Recommended, 2.3). | Handbook line above; inherits C++ comment discipline. Doxygen-style comments, not `///` dartdoc (Required, 2.5). | Handbook line above. `#` comments; block comments on their own line at the same indentation (Required, 1). | Handbook line above. `//` for inline comments, block comments over trailing comments (Required and Recommended, 2.2). Document workarounds and non-obvious decisions with a linked issue or spec reference (Recommended, 2.2). |
+| File and API documentation (Doxygen headers) | Doxygen top-of-file comment on every source and header file; header comments for all public functions and interfaces in the `.hpp` (Required, 2.1 and 2.2). | Doxygen `/** ... */` top-of-file comment on every file and on public APIs (Required, 2.5). | Module docstring; docstrings on all public classes, functions and modules, Google style (Required, 1). | TSDoc top-of-file comment; TSDoc on all exported functions, classes, interfaces and type aliases (Required, 2.1 and 2.2). |
+| Magic numbers | No magic numbers: `cppcoreguidelines-avoid-magic-numbers` is Required, with `0, 1, -1, 2` allowed in trivial contexts. No `#define` value constants (Required, 4.5 and 5.16). | Not restated; the page defers to the C++ standard where Dart idiom does not conflict. Constants are camelCase (2.2). | Wire-format and protocol magic numbers are named exactly once in a dedicated constants module (Required, 3). | No magic numbers; wire-format and protocol constants are named exactly once in a dedicated constants module (Required, 4.4). |
+| Function size and cohesion | About 100 lines per function, 10-15 pages per module file (Recommended, 8.4). Interfaces minimal and complete (Required, 6.1). | Extract a widget before its build method exceeds a screen of code (Recommended, 2.6). | About 100 lines per function; extract helpers rather than nesting logic (Recommended, 7). | About 100 lines per function, about 400 lines per file (Recommended, 8.1). |
+| Dead code | Owner checklist item. No page states it as a rule: unused functions, variables, imports, parameters and commented-out code are findings in every language. | Same. | Same. | Same. |
+| Language level (C++17 only) | C++17 only; no C++20 or later features (Required, 5.1). | No version rule stated. Sound null safety everywhere, no `// @dart=2.x` opt-outs, no `!` unless the alternative is measurably worse (Required, 2.3). | No version rule stated. Type hints on all public function signatures; mypy passes on new code (Required, 4). | TypeScript 5.x / ECMAScript 2022+ (scope). `strict: true`; no `any` in new code (Required, 5.1). |
+| The error contract | `outcome::result<T>` for fallible operations instead of exceptions in hot paths, declared `noexcept` unless there is a reason to throw; destructors never throw; failed construction through factory functions that return a result (Required, 7.1 and 7.3). | Typed exception classes, never bare strings or generic `Exception()`; FFI errors are converted at the repository or facade layer and never reach widgets (Required, 2.4). | Specific exception types; never bare `except:`; never `except Exception` without re-raising or wrapping; `assert` documents invariants only (Required, 6). | Throw `Error` subclasses; assertions document invariants only; cleanup paths never throw; a failed constructor leaves no partially usable object (Required, 7.1-7.3). A `Result<T, E>` return in hot paths and at API boundaries, one style per module (Recommended, 7.1). |
+| Ownership | Prefer the stack; heap through `std::unique_ptr` or `std::shared_ptr`; never raw `new`/`delete` in application code (Required, 5.17). | No ownership rule stated. View models and FFI-crossing structs are immutable value types (Required, 2.3). | Resources are acquired with context managers; files, sockets and locks never rely on `__del__` (Required, 4). | Resource-owning classes implement explicit cleanup and document the ownership contract (Recommended, 6.2). |
+
+**Test code.** The Python page names "test harnesses" in its scope, so the pass covers test files too.
+
+## Change set
+
+One new file and small edits. No other file changes.
+
+1. `skills/coding-standards-review/SKILL.md` (new). Frontmatter `name: coding-standards-review` and a single-line `description` that says when to use it. Body: purpose; the standards table (language, handbook page, revision, and how the page relates to the C++ standard); the nine-check table above; scope and findings rules (the orchestrator defaults above); how to record the pass (`## Coding standards pass` section in REVIEW.md, the explicit not-applicable line, the `coding_standards` frontmatter reference); a `## Convergence` section pointing to `rules/core.md` in the same words the sibling skills use; a `## PR evidence handoff` section pointing to `../codex-review/SKILL.md` in the same words the sibling skills use. It must also say that a standards finding is a rule violation and not the "style preference" the reviewer agent's hard rule excludes.
+2. `skills/codex-review/SKILL.md`. Four edits: step 3 (line 16) requires the checklist in the engine prompt for each language in the diff, or the explicit not-applicable statement; line 26 treats a result without the pass as not a review; step 5 (line 28) keeps the validated pass section and references it as `coding_standards`; line 50 adds `coding_standards` to the field list.
+3. `gda.py`. Two edits: the reviewer tuple at line 609 and the evidence field tuple at lines 794-795.
+4. `rules/core.md`. One rule line in "## File editing": new and modified code follows the handbook coding standard for its language, every code review applies the shared `coding-standards-review` checklist, and a review without that pass does not approve the change.
+5. `rules/cpp.md` line 5. The link goes to the handbook C++ page. `docs/tool-checks.md` line 25 and `docs/rules-differences.md` line 5 are corrected in the same commit.
+6. `README.md`. Line 79 adds the skill name; line 178 adds one sentence for its role.
+7. Tests. `tests/test_gsd_evidence.py`: the fixture gains `"coding_standards: body"` and one new test shows a record without it exits 1 with "missing coding_standards evidence reference". `tests/test_skill_text.py`: the new skill joins `POINTER_SKILLS`, and one new test pins the contract (the reviewer registration, the two names in `codex-review`, the four handbook pages in the new skill, and that a standards finding is never Info).
+
+## Constraints
+
+- Policy change only. No refactors, no renames, no new dependencies, standard library only, Python 3.9-compatible (CI runs 3.9 and 3.13).
+- The new skill must not contain "also read" or any phrase listed at `tests/test_skill_text.py` lines 65-74.
+- Never edit installed files under the home folder.
+- New and modified Python in this change must itself satisfy the Python standard: docstrings on new functions, UPPER_CASE constants, explicit comparisons.
+- Verification commands capture the exit code directly (`python3 -m unittest discover -s tests > FILE 2>&1; echo "exit=$?"`), never through a pipe.
+- Consumers adopt through the existing workflow: `python3 gda.py update`, then `gda.py gsd configure .` (new registration) and `gda.py rules update <project>` (rules block) in each project.
+
+</specifics>
+
+<canonical_refs>
+## Canonical References
+
+- C++ Coding Standards, Revision 2.0: `https://docs.gnus.ai/technical-information/software-engineering-handbook/c%2B%2B-coding-standards/`
+- Dart / Flutter Coding Standards, Revision 1.0: `https://docs.gnus.ai/technical-information/software-engineering-handbook/dart-coding-standards/`
+- Python Coding Standards: `https://docs.gnus.ai/technical-information/software-engineering-handbook/python-coding-standards/`
+- TypeScript Coding Standards, Revision 1.0: `https://docs.gnus.ai/technical-information/software-engineering-handbook/typescript-coding-standards/`
+- Software Engineering Handbook (landing page): `https://docs.gnus.ai/technical-information/software-engineering-handbook/`
+- Superseded C++ Revision 1.0: `https://github.com/GeniusVentures/GeniusNetwork/blob/main/Coding%20Standards.md`
+- `skills/codex-review/SKILL.md` (engine prompt and PR evidence contract), `rules/core.md` (Workflow cost), `rules/cpp.md` (C++ authority and invariants), `README.md` (policy authority, GSD review roles).
+
+</canonical_refs>
