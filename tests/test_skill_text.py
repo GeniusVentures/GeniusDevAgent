@@ -55,6 +55,12 @@ class SkillTextTests(unittest.TestCase):
                       "or a result with no coding-standards pass is not a review)", codex)
         text = self.read(SKILLS / "coding-standards-review" / "SKILL.md")
         self.assertEqual(gda.CODING_STANDARDS_PASS_HEADING, "## coding standards pass")
+        # Every place that names the section, and the split the records promise.
+        self.assertIn("a required `## Coding standards pass` section", codex)
+        self.assertIn("Keep the validated `## Coding standards pass` section", codex)
+        self.assertIn("no covered-language source", codex)
+        self.assertIn("eight drawn from", text)
+        self.assertIn("plus the dead-code check", self.read(CONVERGENCE_HOME))
         for skill_text in (codex, text):
             self.assertIn(gda.CODING_STANDARDS_PASS_HEADING, skill_text.lower())
         for url in HANDBOOK_PAGES:

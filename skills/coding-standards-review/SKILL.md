@@ -22,7 +22,7 @@ Required is mandatory; deviations must be approved by the team lead. Recommended
 
 ## The nine checks
 
-Section numbers refer to that language's page. The handbook landing page supplies the language-agnostic lines the table cites as the handbook line: "Naming Conventions: Use descriptive, meaningful names." and "Comments and Documentation: Write comments explaining "why," not "what."" The language page governs where the landing page conflicts, and the handbook page governs when this table and the page differ, so a stale cell can never become the rule.
+Section numbers refer to that language's page. The handbook landing page supplies the language-agnostic lines the table cites as the handbook line: "Naming Conventions: Use descriptive, meaningful names." and "Comments and Documentation: Write comments explaining "why," not "what."" The language page governs where the landing page conflicts, and where a row cites a page the handbook page governs when this table and the page differ, so a stale cell can never become the rule. The owner governs the dead-code row.
 
 | Check | C++ (Revision 2.0, June 2026) | Dart (Revision 1.0, July 2026) | Python (undated) | TypeScript (Revision 1.0, July 2026) |
 | --- | --- | --- | --- | --- |
@@ -43,7 +43,7 @@ Section numbers refer to that language's page. The handbook landing page supplie
 - Generated files are skipped (Dart section 3 forbids hand-editing generated files; C++ section 10.2 says the same). Vendored third-party trees are skipped as a reviewer convention, not a handbook rule.
 - One pass inside the existing review call at every depth (quick, standard, deep): no added review round and no added engine invocation.
 - Not applicable is stated explicitly, never implied: when no covered-language source remains after the exclusions above, the pass records that reason, and the engine result is still required.
-- A standards finding is a rule violation, not a style preference, and is never `Info`: it is a `Warning`, or `Critical` when it also causes or risks a bug, and the calling reviewer re-rates any the engine reports as `Info`. An unaccepted finding withholds `gate_verdict: APPROVED`. Acceptance is a fix or a recorded reason: team-lead approval for a Required rule, a compelling reason for a Recommended rule, a stated reason for an owner checklist item.
+- A standards finding is a violation of a rule or a checklist item, not a style preference, and is never `Info`: it is a `Warning`, or `Critical` when it also causes or risks a bug, and the calling reviewer re-rates any the engine reports as `Info`. An unaccepted finding withholds `gate_verdict: APPROVED`. Acceptance is a fix or a recorded reason: team-lead approval for a Required rule, a compelling reason for a Recommended rule, a stated reason for an owner checklist item.
 - The pass depends on the calling reviewer. The reviewer keeps standards findings, including those in test files, even when its own defaults would file them as style or skip test files, and it still invokes the engine when no covered-language source remains. The trusted review workflow verifies that behaviour at adoption with two fixtures, as the Adoption section of `codex-review` requires: a known-defective one and one with no covered-language source.
 
 ## Recording the pass
