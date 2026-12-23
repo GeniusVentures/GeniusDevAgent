@@ -16,6 +16,10 @@ ROOT = Path(__file__).resolve().parent
 RULE_SECTIONS = ("core", "cpp")
 STATE = Path(".gda/state.json")
 SKILL_TARGETS = (Path(".claude/skills"), Path(".agents/skills"))
+STANDARDS_DIR = Path("standards")
+STANDARDS_TOOL = Path("standards_tool.py")
+CODING_STANDARDS_SKILL = Path("coding-standards-review")
+STANDARDS_COMMANDS = ("check", "index", "resolve", "upstream", "snapshot", "freeze")
 # Folders that are never removed, even when empty.
 KEEP_DIRS = (
     Path(".claude/skills"), Path(".agents/skills"), Path(".claude/agents"),
@@ -88,7 +92,52 @@ def check(root: Path) -> List[str]:
         rule = root / "rules" / (section + ".md")
         if not rule.is_file() or not rule.read_text(encoding="utf-8").strip():
             errors.append("rules/{}.md: missing or empty rule section '{}'".format(section, section))
+    errors += _standards_errors(root)
     return errors
+
+
+def _standards_errors(root: Path) -> List[str]:
+    """Run the standards package check through this clone's tool and return its lines.
+
+    Args:
+        root: The repository whose package is checked.
+
+    Returns:
+        One error when it has no package; otherwise the tool's "path: message" lines,
+        which are empty when the package passes.
+    """
+    base = root / STANDARDS_DIR
+    if not base.is_dir():
+        return ["standards: package missing"]
+    tool = ROOT / STANDARDS_TOOL
+    if not tool.is_file():
+        return ["standards_tool.py: missing"]
+    try:
+        proc = subprocess.run([sys.executable, str(tool), "check", "--standards", str(base), "--repo", str(root)],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    except OSError as exc:
+        return ["standards: package check could not run: {}".format(exc)]
+    lines = [line for line in proc.stdout.splitlines() if line.strip()]
+    if proc.returncode == 0:
+        return []
+    return lines or ["standards: package check failed"]
+
+
+def run_standards_tool(command: str, extra: List[str]) -> int:
+    """Run this clone's standards tool on this clone's package and return its exit code.
+
+    Args:
+        command: One of the tool's commands.
+        extra: The remaining arguments, passed through after the repository's own.
+    """
+    tool = ROOT / STANDARDS_TOOL
+    if not tool.is_file():
+        print("standards_tool.py: missing", file=sys.stderr)
+        return 1
+    own = ["--standards", str(ROOT / STANDARDS_DIR)]
+    if command in ("check", "resolve"):
+        own += ["--repo", str(ROOT)]
+    return subprocess.call([sys.executable, str(tool), command] + own + extra)
 
 
 def _git(args: List[str], cwd: Path) -> Tuple[int, str]:
@@ -170,6 +219,33 @@ def _agent_targets(home: Path, name: str, codex_rel: Optional[str]) -> List[Tupl
     return targets
 
 
+def _standards_files(root: Path) -> List[Tuple[Path, bytes]]:
+    """Return the standards package to install beside its skill: the tool, the documents and the manifest.
+
+    Args:
+        root: The clone being installed from.
+
+    Returns:
+        (path under the skill folder, bytes) pairs. The tool is always present. The
+        documents and manifest come from standards/ when it exists; snapshots never install.
+    """
+    entries = []  # type: List[Tuple[Path, bytes]]
+    tool = root / STANDARDS_TOOL
+    if tool.is_file():
+        entries.append((CODING_STANDARDS_SKILL / STANDARDS_TOOL, _lf(tool.read_bytes())))
+    else:
+        print("warning: {} is missing; the standards tool is not installed".format(STANDARDS_TOOL), file=sys.stderr)
+    base = root / STANDARDS_DIR
+    if not base.is_dir():
+        print("warning: {}: package missing; no standards documents are installed".format(STANDARDS_DIR),
+              file=sys.stderr)
+        return entries
+    for src in sorted(base.glob("*.md")) + [base / "manifest.json"]:
+        if src.is_file():
+            entries.append((CODING_STANDARDS_SKILL / STANDARDS_DIR / src.name, _lf(src.read_bytes())))
+    return entries
+
+
 def desired_files(root: Path, home: Path, gsm: bool, env: Mapping[str, str]) -> Dict[Path, bytes]:
     files = {}  # type: Dict[Path, bytes]
     codex_rel = _codex_home_rel(home, env)
@@ -195,6 +271,9 @@ def desired_files(root: Path, home: Path, gsm: bool, env: Mapping[str, str]) -> 
             data = _lf(src.read_bytes())
             for target in SKILL_TARGETS:
                 files[home / target / skill.name / rel] = data
+    for rel, data in _standards_files(root):
+        for target in SKILL_TARGETS:
+            files[home / target / rel] = data
     return files
 
 
@@ -930,6 +1009,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     gsd.add_argument("--head", help="full PR head SHA for evidence check")
     gsd.add_argument("--policy", help="full approved GeniusDevAgent policy SHA")
     sub.add_parser("check", help="validate this repo")
+    std = sub.add_parser("standards", help="run the standards tool on this repository's package")
+    std.add_argument("tool_command", choices=STANDARDS_COMMANDS)
+    std.add_argument("tool_args", nargs=argparse.REMAINDER)
     inst = sub.add_parser("install", help="copy skills into your home")
     inst.add_argument("--gsm", action="store_true", help="include the GSM skills")
     inst.add_argument("--force", action="store_true", help="overwrite files we did not write")
@@ -955,6 +1037,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         for error in errors:
             print(error, file=sys.stderr)
         return 1 if errors else 0
+    if args.command == "standards":
+        return run_standards_tool(args.tool_command, args.tool_args)
     if args.command == "rules":
         repo = Path(args.repo).resolve()
         if not repo.is_dir():

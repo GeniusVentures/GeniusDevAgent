@@ -11,6 +11,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import gda  # noqa: E402
 from test_check import make_tree, write  # noqa: E402
+from test_standards import DOCS  # noqa: E402
 
 
 def run(func, *args, **kwargs):
@@ -181,7 +182,11 @@ class InstallTests(unittest.TestCase):
         self.assertTrue((self.home / ".claude" / "skills").is_dir())
         self.assertTrue((self.home / ".agents" / "skills").is_dir())
         self.assertTrue(keep.is_file())
-        self.assertEqual([k for k in self.state()["files"] if "/skills/" in k], [])
+        # The standards package is not a skill and is not retired with one.
+        remaining = [k for k in self.state()["files"] if "/skills/" in k]
+        self.assertTrue(remaining)
+        self.assertTrue(all(k.startswith((".claude/skills/coding-standards-review/",
+                                         ".agents/skills/coding-standards-review/")) for k in remaining), remaining)
 
     def test_retired_but_edited_file_kept(self) -> None:
         self.install()
@@ -257,6 +262,77 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn(str(self.root), out)
         self.assertIn(str(other), out)
+
+    def test_install_copies_the_tool_and_standards_into_both_skill_folders(self) -> None:
+        code, out = self.install()
+        self.assertEqual(code, 0)
+        self.assertNotIn("warning:", out)
+        installed = [k for k in self.state()["files"] if "coding-standards-review" in k]
+        self.assertEqual(sorted(installed), sorted(
+            "{}/skills/coding-standards-review/{}".format(folder, name)
+            for folder in (".claude", ".agents")
+            for name in ("standards_tool.py", "standards/manifest.json", "standards/coding-standards.md",
+                         "standards/cpp.md", "standards/dart.md", "standards/python.md", "standards/typescript.md",
+                         "standards/review-checklist.md")))
+        for folder in (".claude", ".agents"):
+            skill = self.home / folder / "skills" / "coding-standards-review"
+            self.assertEqual((skill / "standards_tool.py").read_text(encoding="utf-8"),
+                             "# placeholder for the clone's tool\n")
+            self.assertEqual((skill / "standards" / "cpp.md").read_bytes(),
+                             (self.root / "standards" / "cpp.md").read_bytes())
+            self.assertFalse((skill / "standards" / "sources").exists())
+
+    def test_edited_standards_document_is_reported_like_a_skill_file(self) -> None:
+        self.install()
+        target = self.home / ".claude" / "skills" / "coding-standards-review" / "standards" / "cpp.md"
+        rel = ".claude/skills/coding-standards-review/standards/cpp.md"
+        recorded = self.state()["files"][rel]
+        write(target, "edited\n")
+        write(self.root / "standards" / "cpp.md", DOCS["cpp.md"] + "Changed upstream.\n")
+        write(self.root / "standards" / "python.md", DOCS["python.md"] + "Changed upstream.\n")
+        code, out = self.install()
+        self.assertEqual(code, 1)
+        self.assertEqual(target.read_bytes(), b"edited\n")
+        self.assertIn("skipped (edited): " + str(target), out)
+        self.assertIn("Changed upstream.", (target.parent / "python.md").read_text(encoding="utf-8"))
+        self.assertEqual(self.state()["files"][rel], recorded)
+        code, _ = self.install(force=True)
+        self.assertEqual(code, 0)
+        self.assertIn("Changed upstream.", target.read_text(encoding="utf-8"))
+
+    def test_uninstall_removes_the_tool_and_standards(self) -> None:
+        self.install()
+        code, out = run(gda.uninstall, self.home)
+        self.assertEqual(code, 0)
+        for folder in (".claude", ".agents"):
+            self.assertFalse((self.home / folder / "skills" / "coding-standards-review").exists())
+        tool = self.home / ".claude" / "skills" / "coding-standards-review" / "standards_tool.py"
+        self.assertIn("removed: " + str(tool), out)
+
+    def test_upgrade_from_a_state_without_the_standards_writes_them(self) -> None:
+        # An older version recorded no standards: its state and home lack them both.
+        self.install()
+        state = self.state()
+        for rel in [k for k in state["files"] if "coding-standards-review" in k]:
+            del state["files"][rel]
+        (self.home / ".gda" / "state.json").write_text(json.dumps(state), encoding="utf-8")
+        shutil.rmtree(str(self.home / ".claude" / "skills" / "coding-standards-review"))
+        shutil.rmtree(str(self.home / ".agents" / "skills" / "coding-standards-review"))
+        code, out = self.install()
+        self.assertEqual(code, 0)
+        self.assertIn("16 written", out)
+        self.assertIn(".agents/skills/coding-standards-review/standards/manifest.json", self.state()["files"])
+        self.assertTrue((self.home / ".claude" / "skills" / "coding-standards-review" / "standards_tool.py").is_file())
+
+    def test_tool_installs_without_a_package_and_one_warning_names_it(self) -> None:
+        import shutil
+        shutil.rmtree(str(self.root / "standards"))
+        code, out = self.install()
+        self.assertEqual(code, 0)
+        self.assertEqual(out.count("warning:"), 1)
+        self.assertIn("warning: standards: package missing; no standards documents are installed", out)
+        self.assertTrue((self.home / ".claude" / "skills" / "coding-standards-review" / "standards_tool.py").is_file())
+        self.assertFalse((self.home / ".claude" / "skills" / "coding-standards-review" / "standards").exists())
 
 
 if __name__ == "__main__":
