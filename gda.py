@@ -606,7 +606,8 @@ GSD_SKILLS = {
     # The executor builds; it does not review.
     "gsd-executor": ("architecture-memory",),
     "gsd-verifier": ("architecture-memory", "architecture-review", "gsd-consistency-review"),
-    "gsd-code-reviewer": ("architecture-memory", "architecture-review", "gsd-consistency-review", "codex-review", "coding-standards-review"),
+    "gsd-code-reviewer": ("architecture-memory", "architecture-review", "gsd-consistency-review",
+                          "codex-review", "coding-standards-review"),
 }
 
 _SKILL_PREFIXES = ("global:", ".claude/skills/", "./.claude/skills/", ".agents/skills/", "./.agents/skills/")
@@ -685,6 +686,10 @@ def gsd_configure(repo: Path, check_only: bool = False, migrate: bool = False,
         print("gsd: {}".format(exc), file=sys.stderr)
         return 1
 
+
+
+# Heading every final review record must carry: the coding-standards pass.
+CODING_STANDARDS_PASS_HEADING = "## coding standards pass"
 
 
 def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
@@ -797,6 +802,9 @@ def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
                         raise ValueError(record + ": missing " + field + " evidence reference")
                 if not body.strip():
                     raise ValueError(record + ": empty review body")
+                if not any(line.strip().lower().startswith(CODING_STANDARDS_PASS_HEADING)
+                           for line in body.splitlines()):
+                    raise ValueError(record + ": missing coding standards pass section")
                 reviewed = revision(meta.get("reviewed_revision", ""))
                 if subprocess.call(["git", "merge-base", "--is-ancestor", reviewed, head],
                                    cwd=str(repo), stdout=subprocess.DEVNULL,

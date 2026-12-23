@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
+from typing import Optional
 
 import gda
 
@@ -51,8 +52,9 @@ class GsdEvidenceTests(unittest.TestCase):
         (self.task / stage_name).write_text("Supporting evidence without final review frontmatter.\n")
         return base, self.commit("candidate")
 
-    def write_record(self, name, reviewed, base, reviewer="codex/test", implementer="claude/main",
-                     coding_standards="body"):
+    def write_record(self, name: str, reviewed: str, base: str, reviewer: str = "codex/test",
+                     implementer: Optional[str] = "claude/main",
+                     coding_standards: Optional[str] = "body", pass_section: bool = True) -> None:
         """Write a final review record whose frontmatter carries every PR-gate field."""
         meta = ["reviewer: " + reviewer]
         if implementer is not None:
@@ -66,8 +68,10 @@ class GsdEvidenceTests(unittest.TestCase):
                  "consistency_review: body", "invocation_evidence: body"]
         if coding_standards is not None:
             meta.append("coding_standards: " + coding_standards)
-        (self.task / name).write_text("---\n" + "\n".join(meta) + "\n---\n"
-                                      "Synthetic fixture; not actual review evidence.\n")
+        body = "Synthetic fixture; not actual review evidence.\n"
+        if pass_section:
+            body += "\n## Coding standards pass\n\nSynthetic pass section; not actual review evidence.\n"
+        (self.task / name).write_text("---\n" + "\n".join(meta) + "\n---\n" + body)
 
     def evidence(self, base, head, policy=POLICY):
         stderr = io.StringIO()
@@ -125,7 +129,7 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("implementer", err)
 
-    def test_missing_coding_standards_evidence_fails(self):
+    def test_missing_coding_standards_evidence_fails(self) -> None:
         """A record without the coding_standards reference is not a passing review."""
         base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md")
         self.write_record("REVIEW.md", reviewed, base, coding_standards=None)
@@ -133,6 +137,15 @@ class GsdEvidenceTests(unittest.TestCase):
         code, err = self.evidence(base, head)
         self.assertEqual(code, 1)
         self.assertIn("missing coding_standards evidence reference", err)
+
+    def test_coding_standards_reference_without_pass_section_fails(self) -> None:
+        """A coding_standards reference whose body has no pass section does not pass."""
+        base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md")
+        self.write_record("REVIEW.md", reviewed, base, pass_section=False)
+        head = self.commit("review")
+        code, err = self.evidence(base, head)
+        self.assertEqual(code, 1)
+        self.assertIn("missing coding standards pass section", err)
 
     def test_malformed_reviewer_field_fails(self):
         base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md")
