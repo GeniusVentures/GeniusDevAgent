@@ -1,13 +1,13 @@
 ---
 name: coding-standards-review
-description: Apply the nine-check coding-standards checklist, drawn from the GNUS.AI handbook page for each language in a diff (C++, Dart, Python, TypeScript), as a pass inside every code review, at every depth. Use when writing or validating a code review, preparing the review-engine prompt, or recording the `coding_standards` evidence.
+description: Apply the nine-check coding-standards checklist, eight checks drawn from the GNUS.AI handbook page for each language in a diff (C++, Dart, Python, TypeScript) plus the dead-code check, as a pass inside every code review, at every depth. Use when writing or validating a code review, preparing the review-engine prompt, or recording the `coding_standards` evidence.
 ---
 
 # Coding standards review
 
 ## Purpose
 
-The three review layers (the reviewer agent, architecture-review, the external engine prompt) review none of the coding standards, so violations merge. This skill is the checklist every code review applies: the nine checks below, each drawn from the GNUS.AI Software Engineering Handbook page for the language in the diff. The nine checks are the whole pass. Rules on those pages outside them, including layout, test frameworks and tooling, are enforced by each project's own instructions and tools. It is one pass inside the existing review, not a new gate.
+The three review layers (the reviewer agent, architecture-review, the external engine prompt) review none of the coding standards, so violations merge. This skill is the checklist every code review applies: the nine checks below, eight drawn from the GNUS.AI Software Engineering Handbook page for the language in the diff and one, dead code, named by the owner. The nine checks are the whole pass. Rules on those pages outside them, including layout, test frameworks and tooling, are enforced by each project's own instructions and tools. It is one pass inside the existing review, not a new gate.
 
 ## Standards
 
@@ -43,13 +43,13 @@ Section numbers refer to that language's page. The handbook landing page supplie
 - Generated files are skipped (Dart section 3 forbids hand-editing generated files; C++ section 10.2 says the same). Vendored third-party trees are skipped as a reviewer convention, not a handbook rule.
 - One pass inside the existing review call at every depth (quick, standard, deep): no added review round and no added engine invocation.
 - Not applicable is stated explicitly, never implied: when no covered-language source remains after the exclusions above, the pass records that reason, and the engine result is still required.
-- A standards finding is a rule violation, not a style preference, and is never `Info`: it is a `Warning`, or `Critical` when it also causes or risks a bug, and the calling reviewer re-rates any the engine reports as `Info`. An unaccepted finding withholds `gate_verdict: APPROVED`. Acceptance is a fix or a recorded reason: team-lead approval for a Required rule, a compelling reason for a Recommended rule.
-- The pass depends on the calling reviewer. The reviewer keeps standards findings, including those in test files, even when its own defaults would file them as style or skip test files, and it still invokes the engine when no covered-language source remains. The trusted review workflow verifies that behaviour at adoption with a known-defective fixture, as the Adoption section of `codex-review` requires.
+- A standards finding is a rule violation, not a style preference, and is never `Info`: it is a `Warning`, or `Critical` when it also causes or risks a bug, and the calling reviewer re-rates any the engine reports as `Info`. An unaccepted finding withholds `gate_verdict: APPROVED`. Acceptance is a fix or a recorded reason: team-lead approval for a Required rule, a compelling reason for a Recommended rule, a stated reason for an owner checklist item.
+- The pass depends on the calling reviewer. The reviewer keeps standards findings, including those in test files, even when its own defaults would file them as style or skip test files, and it still invokes the engine when no covered-language source remains. The trusted review workflow verifies that behaviour at adoption with two fixtures, as the Adoption section of `codex-review` requires: a known-defective one and one with no covered-language source.
 
 ## Recording the pass
 
 - The calling reviewer puts the nine checks for the languages in the diff into the engine prompt.
-- The engine result carries a `## Coding standards pass` section with one of three outcomes: findings, each with its handbook section; an explicit no-violations line naming the languages reviewed; or an explicit not-applicable line naming the reason.
+- The engine result carries a `## Coding standards pass` section with one of three outcomes: findings, each with its handbook section or checklist row; an explicit no-violations line naming the languages reviewed; or an explicit not-applicable line naming the reason.
 - The validated section is kept in REVIEW.md and referenced from its frontmatter as `coding_standards`.
 - `gda.py gsd evidence` requires that field and that section.
 

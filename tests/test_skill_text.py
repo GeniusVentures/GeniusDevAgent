@@ -49,10 +49,12 @@ class SkillTextTests(unittest.TestCase):
         codex = self.read(SKILLS / "codex-review" / "SKILL.md")
         self.assertIn("coding-standards-review", codex)
         self.assertIn("`coding_standards`", codex)
-        # A result without the pass section is not a review, under the heading
-        # the evidence gate requires.
-        self.assertIn("without the `## Coding standards pass` section", codex)
+        # A result without the pass section is not a review, and both skills name
+        # the section under the heading the evidence gate requires.
+        self.assertIn("without the `## Coding standards pass` section (a refusal, a truncated response "
+                      "or a result with no coding-standards pass is not a review)", codex)
         text = self.read(SKILLS / "coding-standards-review" / "SKILL.md")
+        self.assertEqual(gda.CODING_STANDARDS_PASS_HEADING, "## coding standards pass")
         for skill_text in (codex, text):
             self.assertIn(gda.CODING_STANDARDS_PASS_HEADING, skill_text.lower())
         for url in HANDBOOK_PAGES:
