@@ -1,5 +1,6 @@
 import contextlib
 import io
+import os
 import subprocess
 import sys
 import tempfile
@@ -48,6 +49,8 @@ class FleetUpdateTests(unittest.TestCase):
         self.git(self.repo, "config", "user.name", "Test")
         self.git(self.repo, "config", "user.email", "test@example.invalid")
         write(self.repo / "README.md", "project\n")
+        write(self.repo / "sub" / "AGENTS.md", "nested project doc\n")
+        write(self.repo / "sub" / "src.py", "print('app')\n")
         self.git(self.repo, "add", ".")
         self.git(self.repo, "commit", "-m", "initial commit")
         self.git(self.repo, "branch", "-M", "main")
@@ -101,18 +104,24 @@ class FleetUpdateTests(unittest.TestCase):
         self.git(self.repo, "branch", "develop")
         self.git(self.repo, "push", "-u", "origin", "develop")
 
-    def advance_bare(self, bare, branch, name):
+    def advance_bare(self, bare, branch, name, note="remote work\n"):
         """Advance <branch> on a bare origin from an explicit-branch clone."""
         remote = Path(self.tmp.name) / name
         self.git(Path(self.tmp.name), "clone", str(bare), str(remote))
         self.git(remote, "config", "user.name", "Test")
         self.git(remote, "config", "user.email", "test@example.invalid")
         self.git(remote, "checkout", "--quiet", "-B", branch, "origin/" + branch)
-        write(remote / "remote-note.txt", "remote work\n")
+        write(remote / "remote-note.txt", note)
         self.git(remote, "add", ".")
         self.git(remote, "commit", "-m", "remote work on " + branch)
         self.git(remote, "push", "origin", branch)
         return remote
+
+    def local_diverge(self, name):
+        """Commit a local change touching files other than AGENTS.md."""
+        write(self.repo / name, "local work\n")
+        self.git(self.repo, "add", name)
+        self.git(self.repo, "commit", "-m", "local work")
 
     def test_stale_rules_updates_and_pushes(self):
         self.add_develop()
@@ -320,7 +329,7 @@ class FleetUpdateTests(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.object(gda_fleet_update, "git", failing_git), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            gda_fleet_update.publish(self.repo, "main", report)
+            gda_fleet_update.publish(self.gda_root, self.repo, "main", report)
         self.assertEqual(len(report["failed"]), 1)
         self.assertEqual(report["pushed"], [])
 
@@ -566,6 +575,252 @@ class FleetUpdateTests(unittest.TestCase):
         # Nothing was published, so no rewind of origin/main either.
         self.assertEqual(self.remote_sha("main"), before)
         self.assertNotIn("refs/heads/feature", self.remote_refs())
+
+    def test_diverged_branches_update_remote_tips(self):
+        self.add_develop()
+        self.advance_root()
+        self.advance_bare(self.origin, "main", "remote-main")
+        self.advance_bare(self.origin, "develop", "remote-dev")
+        tips = {"main": self.remote_sha("main"), "develop": self.remote_sha("develop")}
+        self.local_diverge("notes.txt")
+        self.git(self.repo, "checkout", "--quiet", "develop")
+        self.local_diverge("devnotes.txt")
+        self.git(self.repo, "checkout", "--quiet", "main")
+        locals_ = {"main": self.rev("main"), "develop": self.rev("develop")}
+        config = self.repo / ".git" / "config"
+        before_config = config.read_bytes()
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertEqual(config.read_bytes(), before_config)
+        self.assertIn("main: divergent", out)
+        self.assertIn("develop: divergent", out)
+        self.assertIn("origin main: pushed", out)
+        self.assertIn("origin develop: pushed", out)
+        self.assertIn("commits: 2, pushed: 2, current: 0, divergent: 2, failed branches: 0", out)
+        for branch, tip in tips.items():
+            new = self.remote_sha(branch)
+            self.assertNotEqual(new, tip)
+            # exactly one rules-only commit on top of the fetched remote tip
+            self.assertEqual(
+                self.git(self.repo, "rev-list", "--parents", "-n", "1", new).stdout.split(),
+                [new, tip])
+            self.assertEqual(
+                self.git(self.repo, "diff", "--name-only", "--no-renames", tip, new).stdout.split(),
+                ["AGENTS.md"])
+            # every remote file survives; no local-only commit leaks
+            for path in ("README.md", "remote-note.txt", "CLAUDE.md",
+                         "sub/AGENTS.md", "sub/src.py"):
+                self.assertEqual(
+                    self.git(self.repo, "cat-file", "-e", new + ":" + path, check=False).returncode, 0)
+            for path in ("notes.txt", "devnotes.txt"):
+                self.assertNotEqual(
+                    self.git(self.repo, "cat-file", "-e", new + ":" + path, check=False).returncode, 0)
+        # local history keeps its own commits and its own rules update
+        for branch, sha in locals_.items():
+            self.assertEqual(self.git(self.repo, "merge-base", "--is-ancestor",
+                                      sha, branch, check=False).returncode, 0)
+            self.assertNotEqual(self.rev(branch), sha)
+        # the pushed block is the current managed rules
+        probe = Path(self.tmp.name) / "verify"
+        self.git(Path(self.tmp.name), "clone", "--quiet", str(self.origin), str(probe))
+        result = subprocess.run(
+            [sys.executable, str(self.gda_root / "gda.py"), "rules", "check", "--latest", str(probe)],
+            cwd=str(self.gda_root), capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_ahead_touching_other_files_updates_remote(self):
+        self.advance_root()
+        base = self.remote_sha("main")
+        self.local_diverge("notes.txt")
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("main: divergent", out)
+        self.assertIn("unpushed commits touch: notes.txt", out)
+        self.assertIn("origin main: pushed", out)
+        new = self.remote_sha("main")
+        self.assertEqual(
+            self.git(self.repo, "rev-list", "--parents", "-n", "1", new).stdout.split(), [new, base])
+        self.assertEqual(
+            self.git(self.repo, "diff", "--name-only", "--no-renames", base, new).stdout.split(),
+            ["AGENTS.md"])
+        self.assertNotEqual(
+            self.git(self.repo, "cat-file", "-e", new + ":notes.txt", check=False).returncode, 0)
+
+    def test_remote_update_worktree_sparse_and_unpopulated(self):
+        self.advance_root()
+        self.advance_bare(self.origin, "main", "remote-adv")
+        self.local_diverge("notes.txt")
+        real_git = gda_fleet_update.git
+        seen = {}
+
+        def spying_git(repo, *args, check=True):
+            wt = seen.get("wt")
+            if wt is not None:
+                watching = os.path.realpath(str(repo)) == os.path.realpath(str(wt)) or (
+                    args[:2] == ("worktree", "remove")
+                    and os.path.realpath(str(args[-1])) == os.path.realpath(str(wt)))
+                if watching:
+                    seen.setdefault("during", set()).update(
+                        p.name for p in wt.iterdir() if p.name != ".git")
+            result = real_git(repo, *args, check=check)
+            if args[:2] == ("worktree", "add") and "--no-checkout" in args:
+                seen["wt"] = Path(args[-2])
+                seen["after_add"] = sorted(p.name for p in seen["wt"].iterdir())
+            return result
+
+        with mock.patch.object(gda_fleet_update, "git", spying_git):
+            code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("origin main: pushed", out)
+        # the worktree starts empty and only the root AGENTS.md is ever populated
+        self.assertEqual(seen["after_add"], [".git"])
+        self.assertEqual(seen["during"], {"AGENTS.md"})
+        # no worktree registration or shared sparse state is left behind
+        entries = [chunk for chunk in self.git(self.repo, "worktree", "list", "--porcelain")
+                   .stdout.split("\n\n") if chunk.strip()]
+        self.assertEqual(len(entries), 1)
+        self.assertNotEqual(
+            self.git(self.repo, "config", "--get", "extensions.worktreeConfig", check=False).returncode, 0)
+        self.assertNotEqual(
+            self.git(self.repo, "config", "--get", "core.sparseCheckout", check=False).returncode, 0)
+        self.assertTrue((self.repo / "README.md").is_file())
+        self.assertTrue((self.repo / "sub" / "src.py").is_file())
+
+    def test_remote_update_rerun_already_current(self):
+        self.advance_root()
+        self.advance_bare(self.origin, "main", "remote-adv")
+        self.local_diverge("notes.txt")
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("origin main: pushed", out)
+        after = self.remote_sha("main")
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("origin main: already current", out)
+        self.assertIn("commits: 0, pushed: 0, current: 1, divergent: 1, failed branches: 0", out)
+        self.assertEqual(self.remote_sha("main"), after)
+
+    def test_remote_hand_edited_rules_report_conflict(self):
+        remote = Path(self.tmp.name) / "remote-edit"
+        self.git(Path(self.tmp.name), "clone", str(self.origin), str(remote))
+        self.git(remote, "config", "user.name", "Test")
+        self.git(remote, "config", "user.email", "test@example.invalid")
+        agents = remote / "AGENTS.md"
+        lines = agents.read_text().splitlines(keepends=True)
+        write(agents, "".join(lines[:1] + ["hand edit inside the block\n"] + lines[1:]))
+        self.git(remote, "add", "AGENTS.md")
+        self.git(remote, "commit", "-m", "hand edit on origin")
+        self.git(remote, "push", "origin", "main")
+        tip = self.remote_sha("main")
+        self.local_diverge("notes.txt")
+        code, out = self.run_fleet()
+        self.assertEqual(code, 1)
+        self.assertIn("main: divergent", out)
+        self.assertIn("origin main: conflict", out)
+        self.assertIn("failed branches: 1", out)
+        self.assertEqual(self.remote_sha("main"), tip)
+        # failure path cleans up too
+        entries = [chunk for chunk in self.git(self.repo, "worktree", "list", "--porcelain")
+                   .stdout.split("\n\n") if chunk.strip()]
+        self.assertEqual(len(entries), 1)
+        self.assertNotEqual(
+            self.git(self.repo, "config", "--get", "extensions.worktreeConfig", check=False).returncode, 0)
+
+    def test_remote_rewind_after_fetch_rejected(self):
+        self.advance_root()
+        rewind = self.remote_sha("main")
+        self.advance_bare(self.origin, "main", "remote-adv")
+        self.local_diverge("notes.txt")
+        real_git = gda_fleet_update.git
+        moved = []
+
+        def moving_git(repo, *args, check=True):
+            if args[0] == "push" and not moved and \
+                    any(str(arg).startswith("--force-with-lease=refs/heads/main:") for arg in args):
+                moved.append(True)
+                self.git(self.origin, "update-ref", "refs/heads/main", rewind)
+            return real_git(repo, *args, check=check)
+
+        with mock.patch.object(gda_fleet_update, "git", moving_git):
+            code, out = self.run_fleet()
+        self.assertEqual(code, 1)
+        self.assertIn("origin main: rejected", out)
+        self.assertIn("failed branches: 1", out)
+        self.assertEqual(self.remote_sha("main"), rewind)
+
+    def test_remote_advance_after_fetch_rejected(self):
+        self.advance_root()
+        self.advance_bare(self.origin, "main", "remote-adv")
+        self.local_diverge("notes.txt")
+        tip = self.remote_sha("main")
+        real_git = gda_fleet_update.git
+        landed = []
+
+        def advancing_git(repo, *args, check=True):
+            # A genuinely new commit lands on origin main between the
+            # fetch and the lease push.
+            if args[0] == "push" and not landed and \
+                    any(str(arg).startswith("--force-with-lease=refs/heads/main:") for arg in args):
+                self.advance_bare(self.origin, "main", "remote-mid", "concurrent work\n")
+                landed.append(self.remote_sha("main"))
+            return real_git(repo, *args, check=check)
+
+        config = self.repo / ".git" / "config"
+        before_config = config.read_bytes()
+        with mock.patch.object(gda_fleet_update, "git", advancing_git):
+            code, out = self.run_fleet()
+        self.assertEqual(code, 1)
+        self.assertIn("origin main: rejected", out)
+        self.assertIn("failed branches: 1", out)
+        self.assertNotEqual(landed[0], tip)
+        self.assertEqual(self.remote_sha("main"), landed[0])
+        # the failure path still removes the temporary worktree and
+        # leaves the shared config untouched
+        entries = [chunk for chunk in self.git(self.repo, "worktree", "list", "--porcelain")
+                   .stdout.split("\n\n") if chunk.strip()]
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(config.read_bytes(), before_config)
+
+    def test_remote_update_leaves_local_worktree_untouched(self):
+        self.advance_root()
+        self.advance_bare(self.origin, "main", "remote-adv")
+        self.local_diverge("notes.txt")
+        write(self.repo / "staged.txt", "staged\n")
+        self.git(self.repo, "add", "staged.txt")
+        write(self.repo / "sub" / "src.py", "print('dirty')\n")
+        write(self.repo / "untracked.txt", "untracked\n")
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("origin main: pushed", out)
+        status = self.git(self.repo, "status", "--porcelain").stdout
+        self.assertIn("A  staged.txt", status)
+        self.assertIn(" M sub/src.py", status)
+        self.assertIn("?? untracked.txt", status)
+        self.assertTrue((self.repo / "untracked.txt").is_file())
+        self.assertEqual(self.git(self.repo, "diff", "--cached", "--name-only").stdout.split(),
+                         ["staged.txt"])
+
+    def test_worktree_config_extension_preserved_when_set(self):
+        self.advance_root()
+        self.advance_bare(self.origin, "main", "remote-adv")
+        self.local_diverge("notes.txt")
+        self.git(self.repo, "config", "extensions.worktreeConfig", "true")
+        self.git(self.repo, "config", "--worktree", "fleet.sentinel", "keep")
+        self.git(self.repo, "config", "core.sparseCheckout", "true")
+        self.git(self.repo, "config", "core.sparseCheckoutCone", "false")
+        info = self.repo / ".git" / "info"
+        info.mkdir(parents=True, exist_ok=True)
+        write(info / "sparse-checkout", "/*\n!/sub/\n")
+        code, out = self.run_fleet()
+        self.assertEqual(code, 0)
+        self.assertIn("origin main: pushed", out)
+        self.assertEqual(self.git(self.repo, "config", "--get", "extensions.worktreeConfig").stdout.strip(),
+                         "true")
+        self.assertEqual(self.git(self.repo, "config", "--get", "fleet.sentinel").stdout.strip(), "keep")
+        self.assertEqual((info / "sparse-checkout").read_text(), "/*\n!/sub/\n")
+        self.assertEqual(self.git(self.repo, "config", "--get", "core.sparseCheckout").stdout.strip(),
+                         "true")
+        self.assertTrue((self.repo / "README.md").is_file())
 
 
 if __name__ == "__main__":
