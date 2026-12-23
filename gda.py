@@ -687,9 +687,32 @@ def gsd_configure(repo: Path, check_only: bool = False, migrate: bool = False,
         return 1
 
 
-
 # Heading every final review record must carry: the coding-standards pass.
 CODING_STANDARDS_PASS_HEADING = "## coding standards pass"
+
+
+def has_markdown_section(body: str, heading: str) -> bool:
+    """Report whether a Markdown body carries ``heading`` as a section with content."""
+    title = re.compile(re.escape(heading) + r"\b.*", re.IGNORECASE)
+    in_fence = False
+    pending = False
+    for line in body.splitlines():
+        stripped = line.strip()
+        if in_fence:
+            in_fence = not stripped.startswith(("```", "~~~"))
+        elif stripped.startswith(("```", "~~~")):
+            # A fence after the heading is content; anywhere else it hides text.
+            if pending:
+                return True
+            in_fence = True
+        elif pending:
+            if line.startswith("#"):
+                return False
+            if stripped:
+                return True
+        elif title.fullmatch(line.rstrip()):
+            pending = True
+    return False
 
 
 def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
@@ -802,8 +825,7 @@ def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
                         raise ValueError(record + ": missing " + field + " evidence reference")
                 if not body.strip():
                     raise ValueError(record + ": empty review body")
-                if not any(line.strip().lower().startswith(CODING_STANDARDS_PASS_HEADING)
-                           for line in body.splitlines()):
+                if not has_markdown_section(body, CODING_STANDARDS_PASS_HEADING):
                     raise ValueError(record + ": missing coding standards pass section")
                 reviewed = revision(meta.get("reviewed_revision", ""))
                 if subprocess.call(["git", "merge-base", "--is-ancestor", reviewed, head],

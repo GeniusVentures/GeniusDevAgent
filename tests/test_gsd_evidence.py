@@ -54,7 +54,8 @@ class GsdEvidenceTests(unittest.TestCase):
 
     def write_record(self, name: str, reviewed: str, base: str, reviewer: str = "codex/test",
                      implementer: Optional[str] = "claude/main",
-                     coding_standards: Optional[str] = "body", pass_section: bool = True) -> None:
+                     coding_standards: Optional[str] = "body",
+                     pass_text: Optional[str] = "Synthetic pass section.\n") -> None:
         """Write a final review record whose frontmatter carries every PR-gate field."""
         meta = ["reviewer: " + reviewer]
         if implementer is not None:
@@ -69,8 +70,8 @@ class GsdEvidenceTests(unittest.TestCase):
         if coding_standards is not None:
             meta.append("coding_standards: " + coding_standards)
         body = "Synthetic fixture; not actual review evidence.\n"
-        if pass_section:
-            body += "\n## Coding standards pass\n\nSynthetic pass section; not actual review evidence.\n"
+        if pass_text is not None:
+            body += "\n## Coding standards pass\n\n" + pass_text
         (self.task / name).write_text("---\n" + "\n".join(meta) + "\n---\n" + body)
 
     def evidence(self, base, head, policy=POLICY):
@@ -141,7 +142,7 @@ class GsdEvidenceTests(unittest.TestCase):
     def test_coding_standards_reference_without_pass_section_fails(self) -> None:
         """A coding_standards reference whose body has no pass section does not pass."""
         base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md")
-        self.write_record("REVIEW.md", reviewed, base, pass_section=False)
+        self.write_record("REVIEW.md", reviewed, base, pass_text=None)
         head = self.commit("review")
         code, err = self.evidence(base, head)
         self.assertEqual(code, 1)
@@ -215,3 +216,34 @@ class GsdEvidenceTests(unittest.TestCase):
         (self.repo / "source.txt").write_text("changed after review\n")
         stale = self.commit("stale")
         self.assertEqual(self.evidence(base, stale)[0], 1)
+
+
+class MarkdownSectionTests(unittest.TestCase):
+    """The gate's heading check must accept a real section and reject look-alikes."""
+
+    HEADING = gda.CODING_STANDARDS_PASS_HEADING
+    REAL_SECTIONS = (
+        "## Coding standards pass\n\nNo violations in the two Python files.\n",
+        "## Coding standards pass (round 2)\n\nFindings below.\n",
+        "## Coding standards pass  \n\n```text\nengine result\n```\n",
+    )
+    LOOK_ALIKES = (
+        "```markdown\n## Coding standards pass\nquoted template\n```\n## Evidence\nrun\n",
+        "  ## Coding standards pass\n  indented list item\n",
+        "## Coding standards passed to owner\ncontent\n",
+        "## Coding standards pass\n\n## Invocation evidence\ncontent\n",
+        "## Coding standards pass\n",
+        "",
+    )
+
+    def test_has_markdown_section_accepts_a_real_section(self) -> None:
+        """An unindented heading with content passes, in any letter case."""
+        for body in self.REAL_SECTIONS:
+            with self.subTest(body=body):
+                self.assertTrue(gda.has_markdown_section(body, self.HEADING))
+
+    def test_has_markdown_section_rejects_look_alikes(self) -> None:
+        """A quoted, indented, longer or empty heading is not a recorded pass."""
+        for body in self.LOOK_ALIKES:
+            with self.subTest(body=body):
+                self.assertFalse(gda.has_markdown_section(body, self.HEADING))
