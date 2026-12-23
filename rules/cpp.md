@@ -69,7 +69,7 @@ A refactor must preserve observable behavior, including error results, ordering,
 
 ## Hard invariants
 
-### 1. One owning module per domain rule
+### 1. One owning module per domain rule (ARCH-001)
 
 Every domain rule must have one clear owner.
 
@@ -97,7 +97,7 @@ A local include, helper, callback, global, or dependency inversion used only to 
 
 ---
 
-### 2. Never duplicate domain knowledge
+### 2. Never duplicate domain knowledge (ARCH-002)
 
 Before writing new business or protocol logic, search the repository for:
 
@@ -128,7 +128,7 @@ A behavior change belongs in a separate change.
 
 ---
 
-### 3. No domain logic in adapters or presentation layers
+### 3. No domain logic in adapters or presentation layers (ARCH-003)
 
 API handlers, RPC adapters, CLI code, UI/view code, serializers, transport handlers, and other boundary code should translate data and delegate work.
 
@@ -138,7 +138,7 @@ Compute domain results in the owning C++ module and pass the result outward.
 
 ---
 
-### 4. Ownership and lifetime must be explicit
+### 4. Ownership and lifetime must be explicit (ARCH-004)
 
 Use RAII.
 
@@ -156,7 +156,7 @@ Make object lifetime and ownership clear from the interface.
 
 ---
 
-### 5. Prefer the smallest C++ abstraction that fits
+### 5. Prefer the smallest C++ abstraction that fits (ARCH-005)
 
 For stateless operations that do not require private class data, prefer non-member, non-friend functions as required by the GNUS C++ standards.
 
@@ -170,7 +170,7 @@ Do not create an interface for a single implementation unless it represents a re
 
 ---
 
-### 6. Keep public contracts small and stable
+### 6. Keep public contracts small and stable (ARCH-006)
 
 Public headers are contracts.
 
@@ -184,7 +184,7 @@ Changes to public headers deserve more scrutiny than equivalent `.cpp` changes b
 
 ---
 
-### 7. Errors are part of the contract
+### 7. Errors are part of the contract (ARCH-007)
 
 Use the project's established `outcome::result<T>` pattern for fallible operations, especially hot paths.
 
@@ -198,7 +198,7 @@ Destructors must never throw.
 
 ---
 
-### 8. Preserve portability
+### 8. Preserve portability (ARCH-008)
 
 Keep platform-specific behavior behind the project's platform abstraction.
 
@@ -210,7 +210,7 @@ Do not add compiler-specific behavior unless it is isolated behind the same kind
 
 ---
 
-### 9. Transport-independent application results
+### 9. Transport-independent application results (ARCH-009)
 
 Domain modules own business error definitions and semantic result categories. Transport adapters own protocol-specific status mapping. Serialized response bodies must never be parsed to recover result metadata already known by the producing code.
 
@@ -222,30 +222,7 @@ Clients must preserve structured application errors independently of transport s
 
 ## C++ implementation rules
 
-For every new or modified C++ file:
-
-- Target **C++17 only**. Do not introduce C++20 or later features.
-- Follow the repository `.clang-format`; do not hand-format against it.
-- Follow Required `.clang-tidy` checks.
-- Use the GNUS naming conventions for new code.
-- Use Allman braces and always brace control statements.
-- Initialize variables at declaration.
-- Use `nullptr` for null pointers.
-- Use explicit C++ casts where conversion is required.
-- Preserve `const` correctness.
-- Use `enum class` instead of unscoped enums.
-- Do not use `goto`.
-- Do not compare floating-point values directly for equality.
-- Prefer `constexpr` or `inline constexpr` to value macros.
-- Use `.hpp` for C++ headers and `.cpp` for C++ sources.
-- Keep public functions and interfaces documented in the header.
-- Give every source/header the required Doxygen-compatible file header.
-- Prefer standard algorithms and range-based loops when they make the code clearer.
-- Keep functions focused; roughly 100 lines is the upper guideline, not a target.
-- Include only what a header directly needs.
-- Use project-root-relative paths for internal includes.
-- Use angle brackets for standard and third-party headers.
-- Keep class member ordering consistent with the GNUS standard.
+For every new or modified C++ file, meet the C++ rules of the installed engineering standards, the `CPP` rules in `standards/cpp.md` distributed with the `coding-standards-review` skill; this block does not restate them. Run the repository's `clang-format` and `clang-tidy` on the whole file.
 
 Do not invent a competing local C++ style.
 
