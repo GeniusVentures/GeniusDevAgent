@@ -80,9 +80,9 @@ completed: 2026-12-23
 ## Accomplishments
 
 - New skill `skills/coding-standards-review/SKILL.md`: purpose, standards table (four handbook pages with revisions and how each relates to the C++ standard), the nine-check table copied from CONTEXT with every section number kept, scope and findings rules (never `Info`, not a style preference, inherited debt never blocks, one pass at every depth), recording rules, and the sibling Convergence and PR evidence handoff sentences verbatim. Every rule traces to CONTEXT "Verified standards content for the checklist".
-- `gda.py`: `coding-standards-review` added to the `gsd-code-reviewer` tuple only (the other four tuples are untouched); `coding_standards` added to the `gsd_evidence` required-field tuple. Two lines changed in total; open PR #34, which splits `gda.py`, has to carry those two lines when it rebases (not tested here).
+- `gda.py`: `coding-standards-review` added to the `gsd-code-reviewer` tuple only (the other four tuples are untouched); `coding_standards` added to the `gsd_evidence` required-field tuple. After review rounds 1 and 2 four places change in total (the tuple, the field, the heading constant with `has_markdown_section`, and the section check); open PR #34, which splits `gda.py`, has to carry them when it rebases (not tested here).
 - `skills/codex-review/SKILL.md`: step 3 requires the checklist (or its explicit not-applicable statement) in the engine prompt and a `## Coding standards pass` section in the output; a result without that section is not a review; step 5 keeps the validated section and references it as `coding_standards`; the evidence field list carries the new key.
-- Three new tests: `test_missing_coding_standards_evidence_fails` (record without the field exits 1 with "missing coding_standards evidence reference"), `test_coding_standards_reference_without_pass_section_fails` (field present, no `## Coding standards pass` section in the body, exits 1) and `test_coding_standards_pass_is_registered_routed_and_recorded` (registration, the names and the section heading in codex-review and the new skill, the four handbook URLs, never-Info, not-a-style-preference). The new skill joins `POINTER_SKILLS`, so the existing one-home and "also read" tests now cover it too.
+- Five new tests: `test_missing_coding_standards_evidence_fails` (record without the field exits 1 with "missing coding_standards evidence reference"), `test_coding_standards_reference_without_pass_section_fails` (field present, no `## Coding standards pass` section in the body, exits 1), `test_has_markdown_section_accepts_a_real_section` and `test_has_markdown_section_rejects_look_alikes` (the gate's heading check), and `test_coding_standards_pass_is_registered_routed_and_recorded` (registration, the names and the section heading in codex-review and the new skill, the four handbook URLs, never-Info, not-a-style-preference). The new skill joins `POINTER_SKILLS`, so the existing one-home and "also read" tests now cover it too.
 - `rules/core.md`: exactly one bullet in "## File editing" (every code review applies the shared nine-check `coding-standards-review` skill in the same reviewer call; a review without that pass does not approve the change; the language page governs over the handbook landing page). `## Workflow cost` is untouched and remains the single home of the convergence rules.
 - `rules/cpp.md` line 5 now links the handbook C++ page (`...c%2B%2B-coding-standards/`); `docs/tool-checks.md` and `docs/rules-differences.md` name that page as the authority. The superseded 2020 `Coding Standards.md` is named in `rules-differences.md` but linked nowhere outside `.planning/`.
 
@@ -99,7 +99,7 @@ Executed in worktree branch `worktree-agent-a6bc4d74f21f2d7c8`, based on `1c9d01
 ## Files Created/Modified
 
 - `skills/coding-standards-review/SKILL.md` - new: the nine-check checklist, four handbook pages, scope, findings and recording rules
-- `skills/codex-review/SKILL.md` - four single-replacement edits: prompt requires the pass; absence is not a review; keep and reference the section; field list
+- `skills/codex-review/SKILL.md` - five edits: prompt requires the pass; absence is not a review; keep and reference the section; field list; the Adoption section names the two fixtures for the pass
 - `gda.py` - reviewer tuple gains `coding-standards-review`; evidence tuple gains `coding_standards`
 - `tests/test_gsd_evidence.py` - `write_record` gains `coding_standards="body"` and a docstring; new exit-1 test
 - `tests/test_skill_text.py` - `HANDBOOK_PAGES` constant; new skill in `POINTER_SKILLS`; new contract test
@@ -111,11 +111,11 @@ Executed in worktree branch `worktree-agent-a6bc4d74f21f2d7c8`, based on `1c9d01
 
 ## Decisions Made
 
-None beyond the plan - followed plan as specified. Wording and section order of the new skill follow the plan's seven-section order; the HANDBOOK_PAGES constant holds the four full URLs literally so the test pins the exact pages.
+None beyond the plan in the execution itself - it followed the plan as specified. Wording and section order of the new skill follow the plan's seven-section order; the HANDBOOK_PAGES constant holds the four full URLs literally so the test pins the exact pages. The two independent review rounds that followed changed more; both are recorded below.
 
 ## Deviations from Plan
 
-None - plan executed exactly as written. No auto-fixes were needed; every done criterion matched on the first run.
+None in the execution - the plan was executed exactly as written, with no auto-fixes, and every done criterion matched on the first run. Changes made afterwards came from independent review rounds 1 and 2, not from the execution, and are recorded below.
 
 ## Verification (real results, exit codes captured directly)
 
@@ -157,7 +157,26 @@ Still open after these fixes, for the owner and for the GSD toolkit owner:
 - The reviewer agent's own rules (style under Info, test files skipped, early exit when no source files remain) live in the GSD toolkit, which this repository does not control. The pass depends on the calling reviewer's behaviour and is verified at adoption, not by the evidence check alone.
 - Whether this repository adopts the handbook's Python tooling (pytest, mypy) or records a deviation. Not enforced by the pass.
 
-After the fixes: `Ran 145 tests` / `OK` and `gda.py check` exit 0, both run by the orchestrator with directly captured exit codes.
+After the round 1 fixes: `Ran 145 tests` / `OK` and `gda.py check` exit 0, both run by the orchestrator with directly captured exit codes.
+
+## Independent review round 2 and fixes
+
+Engine: Codex `gpt-6.3-astra`, effort `low`, gate `pr` attempt 2 of 2, on revision `c245be5`. Verdict: CHANGES REQUIRED, eight new findings (0 Critical, 5 Warning, 3 Info). Twelve of the fifteen round 1 findings were confirmed resolved or acceptably deferred; three carried residuals that became round 2 Warnings. The record is the same `261223-fyc-REVIEW.md`, round 2 section.
+
+**The external review budget for this gate is exhausted.** The fixes below were made after the last permitted engine run, so the engine has not re-verified them. The review record still says CHANGES REQUIRED for `c245be5`, and the merge gate stays blocked until the owner authorizes another review attempt or accepts the fixes in the PR.
+
+| Finding | Disposition |
+|---|---|
+| R2-WR-01 the gate check was a line-prefix match; README overstated it | Fixed in code: `has_markdown_section` in `gda.py` requires an unindented `## Coding standards pass` heading outside a code fence, followed by content. Two new tests cover a real section and six look-alikes (quoted, indented, longer heading, empty section, heading at end, no body). README unchanged, because it is now accurate. |
+| R2-WR-02 adoption demonstration covered only part of the reviewer behaviour | Fixed: the `codex-review` Adoption section names two fixtures (known-defective, and one with no covered-language source); the skill names both. |
+| R2-WR-03 dead-code check contradicted the "drawn from the handbook" claim | Fixed: eight checks from the handbook plus the owner's dead-code check, in the skill, its description, `rules/core.md` and README; findings cite a handbook section or a checklist row; an owner checklist item is accepted by a fix or a stated reason. |
+| R2-WR-04 records said commit `8f8e82d` could be dropped alone | Fixed in CONTEXT and here (item 8 below). It cannot: a later test reads its constant, and it bundles the tuple wrap and the `write_record` annotations. |
+| R2-WR-05 the PR-body list omitted material decisions | Fixed: items 11 to 15 below. |
+| R2-IN-01 test pinned a fragment of the rejection rule | Fixed: pins the clause with its consequence, and asserts the heading constant's value. |
+| R2-IN-02 record inventories described the round 1 tree | Fixed: CONTEXT carries a note on the three narrowed cells and updated change-set counts; the stale statements here are updated. |
+| R2-IN-03 three blank lines before the new constant | Fixed. |
+
+After the round 2 fixes: `Ran 147 tests` / `OK` and `gda.py check` exit 0, both run by the orchestrator with directly captured exit codes.
 
 ## Orchestrator defaults the PR body must carry (proposed, not owner-confirmed)
 
@@ -170,15 +189,20 @@ Listed so the owner can reverse any of them in review. Source: CONTEXT "Orchestr
 5. **One pass inside the existing review call, at every depth** (quick, standard, deep). No added review round, no added engine invocation.
 6. **Not applicable is stated, never implied.** A diff with no covered-language source records the reason; the engine result is still required.
 7. **Generated and vendored files are skipped.** Generated files by handbook rule; vendored trees as a reviewer convention.
-8. **The gate requires the pass section, not only the field** (review round 1, CR-01). This goes beyond the request's wording, "add a coding_standards field", to meet its stated purpose. Commit `8f8e82d` stands alone so the owner can drop it.
+8. **The gate requires the pass section, not only the field** (review rounds 1 and 2, CR-01 and R2-WR-01). This goes beyond the request's wording, "add a coding_standards field", to meet its stated purpose. It began in commit `8f8e82d`. It cannot be dropped alone: `tests/test_skill_text.py` reads the heading constant, and that commit also carries the tuple wrap and the `write_record` annotations.
 9. **The pass is exactly the nine checks.** Test frameworks, layout and tooling stay with each project's own instructions and tools.
 10. **The rule line mandates the pass, not the whole handbook page.**
+11. **The pass depends on the calling reviewer** (review round 1, CR-01). The reviewer re-rates standards findings the engine reports as Info, keeps findings in test files, and still invokes the engine when no covered-language source remains. Adoption must demonstrate that with two fixtures, as the `codex-review` Adoption section now requires. The reviewer agent's own rules file (style under Info, test files skipped, early exit when no source files remain) lives in the GSD toolkit, which this repository does not control.
+12. **Three permitted outcomes.** A pass section holds findings, an explicit no-violations line naming the languages reviewed, or an explicit not-applicable line naming the reason.
+13. **Dead code is an owner checklist item, not a handbook rule.** It is cited as a checklist row, and a deliberately unused interface parameter is excluded when a comment says so.
+14. **Open owner question, not implemented.** The handbook Python page marks pytest tests and a mypy pass as Required; this repository mandates `unittest` and the standard library only. The pass does not check those rules. Whether to adopt that tooling or record a deviation is undecided.
+15. **Migration notice for open PRs.** Once a consumer's trusted checker moves to the new policy revision, an open PR needs fresh review evidence that carries the pass. There is no legacy exemption.
 
-Details: CONTEXT, "Corrections from independent review round 1".
+Details: CONTEXT, "Corrections from independent review round 1" and "Corrections from independent review round 2".
 
 ## Issues Encountered
 
-None.
+- The external review budget for gate `pr` is exhausted after two attempts. The round 2 fixes are verified only by the local test suite and `gda.py check`, not by the independent engine. The review record's verdict is CHANGES REQUIRED for `c245be5`.
 
 ## User Setup Required
 
@@ -186,8 +210,8 @@ None for this plan. Consumers adopt through the existing workflow after the PR m
 
 ## Next Phase Readiness
 
-- Per the owner decision, the next steps are outside this plan: run the code review on the branch and resolve its findings, then push and open the draft PR for independent owner approval (policy change, submitted separately from any implementation PR).
-- Open PR #34 ("Split gda.py into one module per job") will rebase over the two `gda.py` lines; the diff there is two lines.
+- The owner decision was: code review, then draft PR. The code review ran twice. Its gate is blocked: the verdict for `c245be5` is CHANGES REQUIRED, the round 2 fixes have not been re-verified by the engine, and the external review budget for this gate is exhausted. Pushing and opening the draft PR wait for the owner, who can authorize one more review attempt or open the draft PR with the fixes unverified by the engine.
+- Open PR #34 ("Split gda.py into one module per job") will have to carry the four `gda.py` changes when it rebases (not tested here).
 
 ## Self-Check: PASSED
 
