@@ -1,3 +1,5 @@
+import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -8,12 +10,17 @@ import gda  # noqa: E402
 SKILLS = gda.ROOT / "skills"
 PLAYBOOK = SKILLS / "architecture-review" / "references" / "gsd-review-playbook.md"
 CONVERGENCE_HOME = gda.ROOT / "rules" / "core.md"
-HANDBOOK_PAGES = [
-    "https://docs.gnus.ai/technical-information/software-engineering-handbook/c%2B%2B-coding-standards/",
-    "https://docs.gnus.ai/technical-information/software-engineering-handbook/dart-coding-standards/",
-    "https://docs.gnus.ai/technical-information/software-engineering-handbook/python-coding-standards/",
-    "https://docs.gnus.ai/technical-information/software-engineering-handbook/typescript-coding-standards/",
+# The files install writes beside the coding-standards-review skill, under standards/.
+INSTALLED_STANDARDS_FILES = [
+    "coding-standards.md", "cpp.md", "dart.md", "python.md", "typescript.md",
+    "review-checklist.md", "cleanup.md", "autonomy.md", "manifest.json",
 ]
+# The top-level keys of the evidence block the PR gate validates.
+EVIDENCE_BLOCK_KEYS = (
+    "standards_version", "outcome", "languages", "files", "automated_checks",
+    "manual_rules", "cleanup", "findings", "missing_verification", "exceptions", "disposition",
+)
+RULE_ID = re.compile(r"[A-Z][A-Z0-9]*-[0-9]{3}")
 POINTER_SKILLS = [
     SKILLS / "architecture-review" / "SKILL.md",
     SKILLS / "gsd-consistency-review" / "SKILL.md",
@@ -55,18 +62,88 @@ class SkillTextTests(unittest.TestCase):
                       "or a result with no coding-standards pass is not a review)", codex)
         text = self.read(SKILLS / "coding-standards-review" / "SKILL.md")
         self.assertEqual(gda.CODING_STANDARDS_PASS_HEADING, "## coding standards pass")
-        # Every place that names the section, and the split the records promise.
+        # Every place that names the section, and the rules block that makes the pass mandatory.
         self.assertIn("a required `## Coding standards pass` section", codex)
         self.assertIn("Keep the validated `## Coding standards pass` section", codex)
         self.assertIn("no covered-language source", codex)
-        self.assertIn("eight drawn from", text)
         self.assertIn("plus the dead-code check", self.read(CONVERGENCE_HOME))
         for skill_text in (codex, text):
             self.assertIn(gda.CODING_STANDARDS_PASS_HEADING, skill_text.lower())
-        for url in HANDBOOK_PAGES:
-            self.assertIn(url, text)
+        # The skill carries no rule text: it loads the installed standards through the
+        # tool and names the nine installed files, not the handbook pages.
+        self.assertIn("standards_tool.py resolve", text)
+        for name in INSTALLED_STANDARDS_FILES:
+            self.assertIn(name, text)
+        self.assertNotIn("https://docs.gnus.ai", text)
         self.assertIn("never `Info`", text)
         self.assertIn("not a style preference", text)
+
+    def test_coding_standards_skill_records_the_evidence_block(self) -> None:
+        """The skill is the one place the evidence block's shape is written."""
+        text = self.read(SKILLS / "coding-standards-review" / "SKILL.md")
+        example = json.loads(text.split("```json", 1)[1].split("```", 1)[0])
+        for key in EVIDENCE_BLOCK_KEYS:
+            self.assertIn(key, example)
+        # A finding carries its origin, and the two origins and three dispositions are named.
+        for token in ("origin", "introduced", "existing", "fixed", "accepted", "open",
+                      "warning", "critical", "not_applicable", "generated_only"):
+            self.assertIn("`{}`".format(token), text)
+        self.assertIn("REV-029", text)
+
+    def test_mandatory_standards_findings_stay_reportable(self) -> None:
+        """No shared review text drops a mandatory standards violation as a nit."""
+        for path in sorted(SKILLS.rglob("*.md")):
+            with self.subTest(path=str(path.relative_to(gda.ROOT))):
+                text = self.read(path).lower()
+                self.assertNotIn("omit trivial style nits", text)
+                self.assertNotIn("omit cosmetic nits", text)
+        review = self.read(SKILLS / "architecture-review" / "SKILL.md")
+        self.assertIn("A violation of a mandatory rule of the installed engineering standards, and incomplete "
+                      "full-file cleanup, is never Info", review)
+        # Full-file cleanup of a modified file stays reportable, as cleanup and not as churn.
+        self.assertIn("the full-file cleanup policy, the `CLEAN` rules, requires the whole file to be brought "
+                      "into compliance", review)
+        self.assertIn("Cleanup that an applicable mandatory standard requires of a modified file is not "
+                      "cosmetic churn.", review)
+        self.assertIn("Omit subjective preferences, never a violation of a mandatory rule of the installed "
+                      "engineering standards or incomplete full-file cleanup.", self.read(PLAYBOOK))
+
+    def test_every_rule_id_outside_the_package_names_a_rule(self) -> None:
+        """Skills, rules, README and docs name rule IDs; each names a rule that exists."""
+        known = set()
+        for document in sorted((gda.ROOT / "standards").glob("*.md")):
+            known.update(RULE_ID.findall("\n".join(
+                line for line in self.read(document).splitlines() if line.startswith("### "))))
+        self.assertTrue(known)
+        # A token is a rule ID only in a namespace the package defines: SHA-256 and the
+        # standup examples' STU-202 and COR-202 are not rules.
+        namespaces = {rule.split("-")[0] for rule in known}
+        targets = [gda.ROOT / "README.md"]
+        for folder in ("skills", "rules", "docs"):
+            targets.extend(sorted((gda.ROOT / folder).rglob("*.md")))
+        this_file = Path(__file__).resolve()
+        for path in targets:
+            if path.resolve() == this_file:
+                continue
+            for number, line in enumerate(self.read(path).splitlines(), 1):
+                for token in RULE_ID.findall(line):
+                    if token.split("-")[0] not in namespaces:
+                        continue
+                    with self.subTest(path=str(path.relative_to(gda.ROOT)), line=number, token=token):
+                        self.assertIn(token, known)
+
+    def test_managed_rules_reference_the_standards_without_restating_them(self) -> None:
+        """The rules block points to the installed standards; it carries no rule text."""
+        core = self.read(CONVERGENCE_HOME)
+        for phrase in ("## Engineering standards", "standards_tool.py resolve", "standards-exceptions.json"):
+            self.assertIn(phrase, core)
+        # The section sits between File editing and Workflow cost, which stays the one home.
+        self.assertLess(core.index("## File editing"), core.index("## Engineering standards"))
+        self.assertLess(core.index("## Engineering standards"), core.index("## Workflow cost"))
+        cpp = self.read(gda.ROOT / "rules" / "cpp.md")
+        self.assertEqual(len(re.findall(r"^### [1-9]\. .* \(ARCH-00[1-9]\)$", cpp, re.M)), 9)
+        self.assertNotIn("Use `nullptr` for null pointers.", cpp)
+        self.assertIn("the `CPP` rules in `standards/cpp.md`", cpp)
 
     def test_effective_skill_verification_is_fail_closed(self):
         text = self.read(SKILLS / "architecture-review" / "SKILL.md")
