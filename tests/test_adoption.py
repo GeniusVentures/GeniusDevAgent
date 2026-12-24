@@ -288,17 +288,8 @@ class AdoptionTests(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("standards-exceptions.json: exceptions[0]: rule {} does not exist".format(MISSING_RULE), out)
 
-    @unittest.expectedFailure
     def test_check_repo_accepts_an_adopting_project(self) -> None:
-        """The README's rollout verification: the installed tool's check exits 0 for a project of each kind.
-
-        Expected failure, a product defect. Run from the installed skill folder, `check` reports the five
-        `standards/sources/*.txt` snapshots as missing and then every coverage row as "not a section of the
-        source page", because the installer never installs snapshots while `check` validates them; and it
-        reports "rules/cpp.md: missing, so ARCH-001 ... cannot be confirmed", because an adopting project
-        receives the invariants in its AGENTS.md block and has no rules/cpp.md. The README promises this
-        command validates the installed package and the project's standards-exceptions.json.
-        """
+        """The README's rollout verification: the installed tool's check exits 0 for a project of each kind."""
         home, _ = self.fixture("check")
         code, out = run(gda.install, gda.ROOT, home, False, {}, False)
         self.assertEqual(code, 0, out)

@@ -98,10 +98,10 @@ def check(root: Path) -> List[str]:
 
 
 def _standards_errors(root: Path) -> List[str]:
-    """Run the standards package check through this clone's tool and return its lines.
+    """Run the full standards package check through this clone's tool and return its lines.
 
     Args:
-        root: The repository whose package is checked.
+        root: The repository whose package is checked, with its snapshots and rules file.
 
     Returns:
         One error when it has no package; otherwise the tool's "path: message" lines,
@@ -114,7 +114,8 @@ def _standards_errors(root: Path) -> List[str]:
     if not tool.is_file():
         return ["standards_tool.py: missing"]
     try:
-        proc = subprocess.run([sys.executable, str(tool), "check", "--standards", str(base), "--repo", str(root)],
+        proc = subprocess.run([sys.executable, str(tool), "check", "--standards", str(base), "--repo", str(root),
+                               "--full"],
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
     except OSError as exc:
         return ["standards: package check could not run: {}".format(exc)]
@@ -128,7 +129,8 @@ def run_standards_tool(command: str, extra: List[str]) -> int:
     """Run this clone's standards tool on this clone's package and return its exit code.
 
     Args:
-        command: One of the tool's commands.
+        command: One of the tool's commands. ``check`` runs in full, against this clone's
+            snapshots and rules file.
         extra: The remaining arguments, passed through after the repository's own.
     """
     tool = ROOT / STANDARDS_TOOL
@@ -138,6 +140,8 @@ def run_standards_tool(command: str, extra: List[str]) -> int:
     own = ["--standards", str(ROOT / STANDARDS_DIR)]
     if command in ("check", "resolve"):
         own += ["--repo", str(ROOT)]
+    if command == "check":
+        own += ["--full"]
     return subprocess.call([sys.executable, str(tool), command] + own + extra)
 
 

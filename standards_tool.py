@@ -477,12 +477,13 @@ def parse_counts(cell: str) -> Optional[Tuple[int, int]]:
         else counts
 
 
-def coverage_problems(text: str, sections: Dict[str, Tuple[int, int]], rules: Dict[str, Meta]) -> List[str]:
-    """Check a document's source coverage table against its snapshots' sections.
+def coverage_problems(text: str, sections: Optional[Dict[str, Tuple[int, int]]], rules: Dict[str, Meta]) -> List[str]:
+    """Check a document's source coverage table, and against its snapshots' sections when they are given.
 
     Args:
         text: The document's Markdown.
-        sections: The snapshots' sections with their labelled-line counts.
+        sections: The snapshots' sections with their labelled-line counts, or None to stop after the
+            table and its rows are checked, which needs no snapshot.
         rules: The package's rules by ID, for the classification check.
 
     Returns:
@@ -523,6 +524,8 @@ def coverage_problems(text: str, sections: Dict[str, Tuple[int, int]], rules: Di
         if key in rows:
             problems.append("line {}: duplicate coverage row for '{}'".format(number, key))
         rows[key] = (number, stated, cited_ids, cited == NO_REQUIREMENT)
+    if sections is None:
+        return problems
     for key in sections:
         if key not in rows:
             problems.append("coverage table has no row for source section '{}'".format(key))
@@ -802,16 +805,23 @@ def exceptions_problems(standards: Path, repo: Path, rules: Dict[str, Meta]) -> 
     return problems
 
 
-def check(standards: Path, repo: Optional[Path]) -> int:
+def check(standards: Path, repo: Optional[Path], full: bool) -> int:
     """Validate the package, and the repository's exceptions file when one is given.
 
     Args:
         standards: The standards folder.
-        repo: The adopting repository, whose exceptions file and rules file are checked.
+        repo: The adopting repository, whose exceptions file is checked.
+        full: Also validate what only the owning repository has: every snapshot with its hash,
+            every coverage row and count against its snapshot, and every ARCH rule against the
+            repository's rules file. Without it a pass prints a second line naming what was not
+            checked. Needs ``repo``.
 
     Returns:
         0 when everything passes; otherwise 1, after printing each problem as ``path: message``.
     """
+    if full and repo is None:
+        print("standards: --full needs --repo, the repository that owns the package", file=sys.stderr)
+        return EXIT_ERROR
     problems = []  # type: List[str]
     manifest = None  # type: Optional[Dict[str, object]]
     try:
@@ -825,7 +835,8 @@ def check(standards: Path, repo: Optional[Path]) -> int:
         problems += found
         texts, found = document_problems(standards, documents)
         problems += found
-        problems += snapshot_problems(standards, manifest, snapshots)
+        if full:
+            problems += snapshot_problems(standards, manifest, snapshots)
         rules, found = rule_problems(standards, manifest, texts)
         problems += found
         for document in cast(List[Dict[str, object]], manifest.get("documents", [])):
@@ -838,15 +849,17 @@ def check(standards: Path, repo: Optional[Path]) -> int:
                 if COVERAGE_HEADING in texts[path]:
                     problems.append("{}: has a '{}' table but names no source pages".format(name, COVERAGE_HEADING))
                 continue
-            sections = {}  # type: Dict[str, Tuple[int, int]]
-            for source_id in sources:
-                snapshot = standards / snapshots.get(source_id, "")
-                if snapshot.is_file():
-                    for key, value in snapshot_sections(snapshot.read_text(encoding="utf-8")).items():
-                        sections.setdefault(key, value)
+            sections = None  # type: Optional[Dict[str, Tuple[int, int]]]
+            if full:
+                sections = {}
+                for source_id in sources:
+                    snapshot = standards / snapshots.get(source_id, "")
+                    if snapshot.is_file():
+                        for key, value in snapshot_sections(snapshot.read_text(encoding="utf-8")).items():
+                            sections.setdefault(key, value)
             problems += ["{}: {}".format(name, problem)
                          for problem in coverage_problems(texts[path], sections, rules)]
-        if repo is not None:
+        if full and repo is not None:
             problems += arch_problems(standards, repo, texts)
     if repo is not None:
         problems += exceptions_problems(standards, repo, rules)
@@ -854,6 +867,9 @@ def check(standards: Path, repo: Optional[Path]) -> int:
         print(problem)
     if not problems:
         print("standards: ok")
+        if not full:
+            print("standards: not checked here: source coverage and ARCH ownership, "
+                  "which gda.py check runs in the GeniusDevAgent repository")
     return EXIT_ERROR if problems else EXIT_OK
 
 
@@ -1052,6 +1068,9 @@ def build_parser() -> argparse.ArgumentParser:
     resolve_command.add_argument("--review", action="store_true", help="also load the review checklist")
     resolve_command.add_argument("--repo", default=None, help="adopting repository, for its exceptions file")
     sub.choices["check"].add_argument("--repo", default=None, help="adopting repository to check")
+    sub.choices["check"].add_argument("--full", action="store_true",
+                                      help="also check the snapshots and the ARCH rules against the owning "
+                                           "repository's rules/cpp.md; needs --repo")
     index_command = sub.choices["index"]
     index_command.add_argument("--namespace", default=None, help="only rules with this ID prefix")
     index_command.add_argument("--languages", default=None, help="only rules for these languages")
@@ -1075,7 +1094,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         if args.command == "resolve":
             return resolve(standards, split_languages(args.languages), args.review, repo)
         if args.command == "check":
-            return check(standards, repo)
+            return check(standards, repo, args.full)
         if args.command == "index":
             return index(standards, args.namespace, split_languages(args.languages))
         if args.command == "upstream":
