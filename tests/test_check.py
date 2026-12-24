@@ -101,10 +101,22 @@ class CheckTests(unittest.TestCase):
         package = str(self.root / "standards")
         with open(str(self.root / "standards_tool.py.calls"), encoding="utf-8") as handle:
             self.assertEqual([json.loads(line) for line in handle], [
-                ["check", "--standards", package, "--repo", str(self.root), "--extra"],
+                ["check", "--standards", package, "--repo", str(self.root), "--full", "--extra"],
                 ["index", "--standards", package, "--namespace", "CPP"]])
         with self.assertRaises(SystemExit):
             gda.main(["standards", "unknown"])
+
+    def test_check_runs_the_standards_tool_in_full(self) -> None:
+        # A double for the tool records what it is given and passes.
+        write(self.root / "standards_tool.py",
+              "import json, sys\nwith open(sys.argv[0] + '.calls', 'a') as handle:\n"
+              "    handle.write(json.dumps(sys.argv[1:]) + '\\n')\n")
+        with mock.patch.object(gda, "ROOT", self.root):
+            self.assertEqual(gda.check(self.root), [])
+        with open(str(self.root / "standards_tool.py.calls"), encoding="utf-8") as handle:
+            self.assertEqual([json.loads(line) for line in handle],
+                             [["check", "--standards", str(self.root / "standards"),
+                               "--repo", str(self.root), "--full"]])
 
     def test_real_repo_checks_clean(self) -> None:
         # The package arrives in another plan; until then this clone has exactly that one error.

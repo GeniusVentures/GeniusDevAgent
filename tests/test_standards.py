@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -66,6 +67,10 @@ DOC_NAMESPACES = {"coding-standards.md": "CORE", "cpp.md": "CPP", "dart.md": "DA
 EXCEPTIONS = {"repository": "example", "exceptions": [
     {"id": "EX-001", "rule": "CPP-002", "scope": ["tests/"], "reason": "Legacy names.",
      "alternative": "Rename in a follow-up.", "approval": "owner, 2026-12-23", "review": "each release"}]}
+# What a passing plain check prints: the pass, then the line naming what it left out.
+PLAIN_PASS = ("standards: ok\n"
+              "standards: not checked here: source coverage and ARCH ownership, "
+              "which gda.py check runs in the GeniusDevAgent repository\n")
 
 
 def write(path: Path, text: str) -> None:
@@ -109,13 +114,13 @@ class StandardsToolTests(unittest.TestCase):
         return run(command, "--standards", self.standards, *args)
 
     def check(self, *args: object) -> List[str]:
-        """Run check on the repository and require it to fail; return its lines."""
-        code, out = self.tool("check", "--repo", self.root, *args)
+        """Run the full check on the owning repository and require it to fail; return its lines."""
+        code, out = self.tool("check", "--repo", self.root, "--full", *args)
         self.assertEqual(code, tool.EXIT_ERROR, out)
         return [line for line in out.splitlines() if line != ""]
 
     def assert_clean(self) -> None:
-        code, out = self.tool("check", "--repo", self.root)
+        code, out = self.tool("check", "--repo", self.root, "--full")
         self.assertEqual((code, out), (tool.EXIT_OK, "standards: ok\n"))
 
     def assert_reported(self, expected: str) -> None:
@@ -279,6 +284,53 @@ class StandardsToolTests(unittest.TestCase):
         self.assert_reported("rules/cpp.md: ARCH-001 is named in the standards but not labelled here")
         write(self.root / "rules" / "cpp.md", "# C++ rules\n\n### ARCH-001 · One owning module per domain rule\n")
         self.assert_clean()
+
+    def test_check_without_full_passes_on_a_copy_that_has_no_snapshots(self) -> None:
+        """A plain check exits 0 on a copy of the package without its sources folder and prints the two lines exactly."""
+        installed = self.root / "installed"
+        shutil.copytree(str(self.standards), str(installed))
+        shutil.rmtree(str(installed / "sources"))
+        for args in ((), ("--repo", self.root)):
+            with self.subTest(args=args):
+                code, out = run("check", "--standards", installed, *args)
+                self.assertEqual((code, out), (tool.EXIT_OK, PLAIN_PASS))
+
+    def test_check_without_full_needs_no_rules_file_for_arch(self) -> None:
+        """A plain check with a repository that has no rules/cpp.md says nothing about ARCH; the full check does."""
+        write(self.standards / "coding-standards.md",
+              DOCS["coding-standards.md"] + rule("ARCH-001", "One owner", applies="all", **POLICY))
+        self.assertEqual(self.tool("freeze")[0], tool.EXIT_OK)
+        code, out = self.tool("check", "--repo", self.root)
+        self.assertEqual((code, out), (tool.EXIT_OK, PLAIN_PASS))
+        self.assert_reported("rules/cpp.md: missing, so ARCH-001 cannot be confirmed")
+
+    def test_check_without_full_still_requires_a_coverage_table(self) -> None:
+        """A document that names source pages and has no coverage table is reported by the plain check too."""
+        write(self.standards / "cpp.md", CPP_DOC.split("\n## Source coverage")[0] + "\n")
+        self.assertEqual(self.tool("freeze")[0], tool.EXIT_OK)
+        code, out = self.tool("check", "--repo", self.root)
+        self.assertEqual(code, tool.EXIT_ERROR, out)
+        self.assertIn("standards/cpp.md: no '## Source coverage' section for its source pages", out)
+
+    def test_check_full_needs_a_repo(self) -> None:
+        """--full without --repo exits 1 with its message."""
+        code, out = self.tool("check", "--full")
+        self.assertEqual((code, out), (tool.EXIT_ERROR,
+                                       "standards: --full needs --repo, the repository that owns the package\n"))
+
+    def test_check_full_reports_a_missing_snapshot(self) -> None:
+        """A missing snapshot is reported by the full check and by nothing else."""
+        self.snapshot.unlink()
+        self.assert_reported("standards/sources/cpp.txt: missing")
+        code, out = self.tool("check", "--repo", self.root)
+        self.assertEqual((code, out), (tool.EXIT_OK, PLAIN_PASS))
+
+    def test_check_full_reports_a_tampered_snapshot(self) -> None:
+        """A tampered snapshot is reported by the full check and by nothing else."""
+        write(self.snapshot, tool.extract_text(PAGE_HTML) + "Required: extra.\n")
+        self.assert_reported("standards/sources/cpp.txt: hash differs from the manifest")
+        code, out = self.tool("check", "--repo", self.root)
+        self.assertEqual((code, out), (tool.EXIT_OK, PLAIN_PASS))
 
     def test_index_output_shape_and_filters(self) -> None:
         code, out = self.tool("index")
