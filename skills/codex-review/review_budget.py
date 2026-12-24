@@ -2,6 +2,11 @@
 
 This is an operational guard, not a security boundary or an approval mechanism.
 Only invoke it for an actual required gate of the existing native GSD task.
+
+``--extension REFERENCE`` is the one authorized way past the routine gate limit: an
+owner's explicit, recorded authorization of one further attempt at a gate. The
+reference must name the owner decision recorded in the native review record; it is
+stored beside the attempt and never resets or removes an earlier count.
 """
 import argparse
 import os
@@ -11,8 +16,10 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+from typing import Tuple
 
 MAX_GATE_ATTEMPTS = 2
+MAX_EXTENSIONS_PER_GATE = 1
 MAX_TASK_ATTEMPTS = 12
 MAX_PROMPT_BYTES = 64 * 1024
 MAX_RESULT_BYTES = 32 * 1024
@@ -40,26 +47,48 @@ def review_context(repo, task, stage):
     return root, git_path(root, "--git-common-dir") / "gda-review-attempts.sqlite3"
 
 
-def reserve(db_path, task, stage, effort):
-    # One transaction prevents concurrent subagents from racing the limits.
+def reserve(db_path: Path, task: str, stage: str, effort: str, extension: str = "") -> Tuple[int, int]:
+    """Consume one attempt at a gate and return its gate and task ordinals.
+
+    Args:
+        db_path: The SQLite file shared by every worktree of the repository.
+        task: The native task directory, such as ``.planning/phases/01-example``.
+        stage: The gate, such as ``plan``, ``verify``, ``pr`` or ``wave-2``.
+        effort: The reasoning effort the invocation will use.
+        extension: The reference to the owner's recorded authorization of one further
+            attempt, or ``""`` for a routine attempt. One extension at most per gate.
+
+    Raises:
+        ValueError: With ``REVIEW_BUDGET_EXHAUSTED`` when the gate, its extension or the
+            task total is used up.
+    """
+    if extension != "" and extension.strip() == "":
+        raise ValueError("an extension needs the reference to the owner's recorded decision")
+    # One transaction prevents concurrent subagents from racing the limits or the schema step.
     with sqlite3.connect(str(db_path), timeout=10) as db:
+        db.execute("BEGIN IMMEDIATE")
         db.execute("""CREATE TABLE IF NOT EXISTS attempts (
             task TEXT NOT NULL, stage TEXT NOT NULL, effort TEXT NOT NULL,
             started TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )""")
-        db.execute("BEGIN IMMEDIATE")
-        total, gate = db.execute(
-            "SELECT COUNT(*), COUNT(CASE WHEN stage = ? THEN 1 END) "
-            "FROM attempts WHERE task = ?", (stage, task)
+        if "extension" not in {row[1] for row in db.execute("PRAGMA table_info(attempts)")}:
+            # A database written by the previous version keeps its rows; the column is added.
+            db.execute("ALTER TABLE attempts ADD COLUMN extension TEXT NOT NULL DEFAULT ''")
+        total, gate, extended = db.execute(
+            "SELECT COUNT(*), COUNT(CASE WHEN stage = ? THEN 1 END), "
+            "COUNT(CASE WHEN stage = ? AND extension != '' THEN 1 END) "
+            "FROM attempts WHERE task = ?", (stage, stage, task)
         ).fetchone()
-        if gate >= MAX_GATE_ATTEMPTS or total >= MAX_TASK_ATTEMPTS:
+        limit = MAX_GATE_ATTEMPTS + (MAX_EXTENSIONS_PER_GATE if extension else 0)
+        if (extension and extended >= MAX_EXTENSIONS_PER_GATE) or gate >= limit \
+                or total >= MAX_TASK_ATTEMPTS:
             raise ValueError(
                 f"REVIEW_BUDGET_EXHAUSTED: {task}/{stage}: "
-                f"{gate}/{MAX_GATE_ATTEMPTS} gate attempts, "
+                f"{gate}/{limit} gate attempts, {extended}/{MAX_EXTENSIONS_PER_GATE} extensions, "
                 f"{total}/{MAX_TASK_ATTEMPTS} task attempts; no further invocation"
             )
-        db.execute("INSERT INTO attempts(task, stage, effort) VALUES (?, ?, ?)",
-                   (task, stage, effort))
+        db.execute("INSERT INTO attempts(task, stage, effort, extension) VALUES (?, ?, ?, ?)",
+                   (task, stage, effort, extension))
         return gate + 1, total + 1
 
 
@@ -73,10 +102,15 @@ def main(argv=None):
     parser.add_argument("--effort", choices=("low", "medium"), default="low")
     parser.add_argument("--risk", choices=RISKS)
     parser.add_argument("--reason", default="")
+    parser.add_argument("--extension", default="",
+                        help="reference to the owner's recorded authorization of one further attempt")
     args = parser.parse_args(argv)
+    extension = args.extension.strip()
     try:
         if os.environ.get("GDA_REVIEW_ACTIVE"):
             raise ValueError("nested review invocation is forbidden")
+        if args.extension != "" and extension == "":
+            raise ValueError("--extension needs the reference to the owner's recorded decision")
         if args.effort == "medium" and (not args.risk or not args.reason.strip()):
             raise ValueError("medium requires a concrete --risk and --reason")
         if not args.model.strip():
@@ -86,8 +120,9 @@ def main(argv=None):
             prompt = prompt_file.read(MAX_PROMPT_BYTES + 1)
         if not prompt.strip() or len(prompt) > MAX_PROMPT_BYTES:
             raise ValueError("empty or oversized review prompt; scope to affected inputs")
-        attempt, total = reserve(db, args.task, args.stage, args.effort)
-        print(f"gda review: gate attempt {attempt}/{MAX_GATE_ATTEMPTS}; "
+        attempt, total = reserve(db, args.task, args.stage, args.effort, extension)
+        limit = MAX_GATE_ATTEMPTS + (MAX_EXTENSIONS_PER_GATE if extension else 0)
+        print(f"gda review: gate attempt {attempt}/{limit}; "
               f"task attempt {total}/{MAX_TASK_ATTEMPTS}; effort={args.effort}",
               file=sys.stderr, flush=True)
         # The slot is consumed before launch, including failures and timeouts.

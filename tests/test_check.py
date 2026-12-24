@@ -1,10 +1,13 @@
+import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import gda  # noqa: E402
+from test_standards import DOCS, build_package  # noqa: E402
 
 
 def write(path: Path, text: str) -> None:
@@ -19,13 +22,15 @@ def make_tree(root: Path) -> None:
     write(root / "agents" / "rev.md", "---\nname: rev\ndescription: Reviews.\nmodel: opus\n---\nBody\n")
     write(root / "rules" / "core.md", "core text\n")
     write(root / "rules" / "cpp.md", "cpp text\n")
+    write(root / "standards_tool.py", "# placeholder for the clone's tool\n")
+    build_package(root)
 
 
 class CheckTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
+        self.root = Path(self.tmp.name).resolve()
         make_tree(self.root)
 
     def test_valid_tree_has_no_errors(self) -> None:
@@ -73,8 +78,38 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertIn("cpp", errors[0])
 
+    def test_tree_without_standards_reports_the_missing_package(self) -> None:
+        import shutil
+        shutil.rmtree(str(self.root / "standards"))
+        self.assertEqual(gda.check(self.root), ["standards: package missing"])
+
+    def test_broken_package_reports_the_tool_lines(self) -> None:
+        write(self.root / "standards" / "python.md", DOCS["python.md"] + "edited by hand\n")
+        errors = gda.check(self.root)
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith("standards/python.md: hash differs from the manifest"), errors[0])
+
+    def test_standards_subcommand_passes_arguments_and_exit_code_through(self) -> None:
+        # A double for the tool records what it is given and exits with a code of its own.
+        calls = self.root / "calls.jsonl"
+        write(self.root / "standards_tool.py",
+              "import json, sys\nwith open(sys.argv[0] + '.calls', 'a') as handle:\n"
+              "    handle.write(json.dumps(sys.argv[1:]) + '\\n')\nsys.exit(3)\n")
+        with mock.patch.object(gda, "ROOT", self.root):
+            self.assertEqual(gda.main(["standards", "check", "--extra"]), 3)
+            self.assertEqual(gda.main(["standards", "index", "--namespace", "CPP"]), 3)
+        package = str(self.root / "standards")
+        with open(str(self.root / "standards_tool.py.calls"), encoding="utf-8") as handle:
+            self.assertEqual([json.loads(line) for line in handle], [
+                ["check", "--standards", package, "--repo", str(self.root), "--extra"],
+                ["index", "--standards", package, "--namespace", "CPP"]])
+        with self.assertRaises(SystemExit):
+            gda.main(["standards", "unknown"])
+
     def test_real_repo_checks_clean(self) -> None:
-        self.assertEqual(gda.check(gda.ROOT), [])
+        # The package arrives in another plan; until then this clone has exactly that one error.
+        expected = [] if (gda.ROOT / "standards").is_dir() else ["standards: package missing"]
+        self.assertEqual(gda.check(gda.ROOT), expected)
 
 
 if __name__ == "__main__":
