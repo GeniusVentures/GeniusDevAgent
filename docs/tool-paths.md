@@ -22,6 +22,7 @@ Source: `docs/research/agent-hosts-packaging-2026-11-26.md`.
 - The Codex folder follows `CODEX_HOME` when it is inside the home folder. When it is outside, Codex agents are skipped with a warning.
 - Cursor CLI and Cloud Agents do not read home-folder agents; they need agents committed to a project `.cursor/agents/`.
 - `--gsm` adds `gsm/skills/` (`history-export`) to the same two skill folders only.
+- The `coding-standards-review` skill folder also receives `standards_tool.py` and, under `standards/`, the eight standards documents and `manifest.json`, in both skill folders, so the skill loads the standards from a local path and no consuming project needs a checkout of this repository. The `standards/sources/` snapshots are not installed: they serve the `upstream` comparison, which runs from a checkout of this repository.
 - Every file is written with LF line endings and recorded in `~/.gda/state.json`.
 
 ## A skill of the user's with the same name as ours

@@ -17,8 +17,8 @@ Prefer the smallest sound design that meets the requirements. Optimize for corre
 
 ## Established architecture and review authority
 
-- Treat explicit owner-approved project architecture, GNUS C++ Coding Standards, protocol contracts, and previously approved engineering decisions as authoritative. Project-specific architectural mandates take precedence over generic recommendations and exceptions in this skill. Flag conflicts and seek an explicit owner decision; do not resolve them by silently weakening the governing rule.
-- Apply this skill primarily to proposed changes and new implementations. Do not classify existing code as defective merely because it predates this skill or differs from a general engineering preference.
+- Treat explicit owner-approved project architecture, the installed engineering standards (the GeniusDevAgent standards package), protocol contracts, and previously approved engineering decisions as authoritative. Project-specific architectural mandates take precedence over generic recommendations and exceptions in this skill. Flag conflicts and seek an explicit owner decision; do not resolve them by silently weakening the governing rule.
+- Apply this skill primarily to proposed changes and new implementations. Do not classify existing code as defective merely because it predates this skill or differs from a general engineering preference. A violation of an applicable mandatory standard in a file the change modifies is not that case: the full-file cleanup policy, the `CLEAN` rules, requires the whole file to be brought into compliance, so report it under the coding standards pass.
 - Before proposing an architectural change, identify the original design rationale, supported platforms, performance and security requirements, dependency constraints, and compatibility requirements.
 - Distinguish intentional architectural complexity from accidental implementation complexity; replicated execution from duplicated source code; local atomicity from distributed finality; eventual consistency from invalid state.
 - Require a reproducible defect, violated invariant, measured performance problem, security weakness, or demonstrable maintenance cost before recommending substantial refactoring. Do not undertake speculative refactoring solely to satisfy an LLM-generated review.
@@ -80,7 +80,7 @@ For any GSD document, plan-set, execution or phase-completion review, apply the 
 - Ask what can be removed or reused. Avoid unnecessary indirection, one-use abstractions, speculative generalization, duplicate state, code generators for trivial code, and workarounds for broken prerequisites. Keep comments focused on invariants and non-obvious reasoning; leave phase/task bookkeeping to planning artifacts.
 - Require tests that exercise actual public behavior and production paths: malformed input, boundary cases, concurrency/recovery when relevant, and clean builds. A corpus is useful; it is not a substitute for shared code. Do not test a shadow implementation as if it were the production path.
 - Verify test registration and expected coverage across supported configurations; reject silent skips, zero-test success, and tests disabled merely to get green CI. Keep independent backend tests independent of frontend build flags.
-- Avoid unrelated refactors, arbitrary line-count limits, and cosmetic churn. Identify inherited debt separately; block only if it compromises the phase's correctness, architecture, or required guarantees. Propose a follow-up for unrelated debt.
+- Avoid unrelated refactors, arbitrary line-count limits, and cosmetic churn. Cleanup that an applicable mandatory standard requires of a modified file is not cosmetic churn. Identify inherited debt separately; block only if it compromises the phase's correctness, architecture, or required guarantees. Propose a follow-up for unrelated debt.
 - Do not run CI as a probe. Use static inspection first and focused local checks only as needed. Never blindly rerun failed CI; verify the fix is in the exact ref to be built. Do not trigger remote builds during pre-execution review without approval.
 
 ### Human-verify scope (automation first)
@@ -101,7 +101,7 @@ Return a concise, prioritized report. For each material finding include severity
 
 - **Blocker:** breaks an invariant, materially duplicates avoidable business logic, introduces unsafe or missing dependency wiring, creates a significant correctness/security/recovery risk, or otherwise violates a required engineering rule. Revise before execution.
 - **Warning:** meaningful maintainability or performance issue that should be addressed, but does not itself prevent safe execution. Explain tradeoffs.
-- **Info:** optional improvement; omit trivial style nits.
+- **Info:** optional improvement; omit subjective preferences. A violation of a mandatory rule of the installed engineering standards, and incomplete full-file cleanup, is never Info: record it under the coding standards pass with its rule ID.
 
 For GSD plan-checker invocation, preserve the orchestrator's required output contract: `## ISSUES FOUND` with the native structured YAML issues (plan, dimension, severity, description, task when known, fix_hint) if findings require revisions, or `## VERIFICATION PASSED` only if the required checks pass. Use `architecture_quality` as a dimension for these checks. Do not replace GSD's other required checks. Require the planner to fix the affected PLAN tasks; never clear a blocker by relabeling it as advisory. Re-review scope follows the convergence rules in the Workflow cost section of the shared rules block.
 
