@@ -93,6 +93,20 @@ class SkillTextTests(unittest.TestCase):
             self.assertIn("`{}`".format(token), text)
         self.assertIn("REV-029", text)
 
+    def test_the_engine_prompt_carries_the_standards_and_the_evidence(self) -> None:
+        """Registration alone is not enforcement: the prompt contract names every input."""
+        codex = self.read(SKILLS / "codex-review" / "SKILL.md")
+        step = codex.split("3. Before each external invocation", 1)[1].split("\n4. ", 1)[0]
+        for required in ("standards references and the rule IDs for the languages in the diff",
+                         "changed-file inventory", "full-file cleanup requirement",
+                         "formatter and static-analysis evidence", "manual review requirements",
+                         "approved exceptions", "required `## Coding standards pass` section"):
+            self.assertIn(required, step)
+        # Every GSD agent that plans, checks, builds, verifies or reviews loads the skill.
+        for agent in ("gsd-planner", "gsd-plan-checker", "gsd-executor", "gsd-verifier",
+                      "gsd-code-reviewer"):
+            self.assertIn("coding-standards-review", gda.GSD_SKILLS[agent])
+
     def test_mandatory_standards_findings_stay_reportable(self) -> None:
         """No shared review text drops a mandatory standards violation as a nit."""
         for path in sorted(SKILLS.rglob("*.md")):
