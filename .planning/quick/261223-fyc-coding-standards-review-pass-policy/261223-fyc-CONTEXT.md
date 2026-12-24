@@ -314,7 +314,7 @@ Standard library only, Python 3.9+. The installer copies it into the skill folde
 {
   "standards_version": "1.0.0",
   "outcome": "no_violations",
-  "languages": ["Python"],
+  "languages": ["python"],
   "files": ["gda.py"],
   "automated_checks": [{"tool": "python -m unittest discover -s tests", "status": "passed",
                         "result": "Ran 150 tests, OK, exit 0", "files": ["tests"]}],
@@ -343,7 +343,57 @@ The policy already lets the owner extend the budget, but nothing implements it. 
 
 - The architecture invariants stay in the managed block. Dart-only, Python-only and TypeScript-only repositories do not receive them.
 - The gate checks the shape and the bindings of the evidence. It does not read its meaning.
-- This pull request does not clean up the whole of `gda.py`. Its existing violations are listed in the summary with a recommended follow-up, because a full cleanup collides with the module split that PR #34 is preparing.
+- The Python files this change touches are cleaned up as a whole, in plans 06, 07 and 09. Part 10 records what that covers and what stays open for the owner's decision.
 - No production repository is changed from this branch. Adoption is exercised with temporary fixture repositories, and the rollout commands are documented.
+
+### 10. Whole-file cleanup of this change's Python files (plans 06, 07, 09)
+
+The limit this part first recorded, that this pull request leaves `gda.py` as it is because the cleanup collides with PR #34, is withdrawn. The owner's sections 7 and 9 require the cleanup of every modified file and forbid dismissing a violation because it predates the task. The collision with PR #34 is a cost of sequencing, not a reason to keep the violations.
+
+An `ast` inventory of the ten Python files, taken on 2026-12-23 at `74e629d`:
+
+| File | Functions | Without docstring | Public without hints | Truthiness conditions | Backslash continuations | Names not verb-noun |
+| --- | --- | --- | --- | --- | --- | --- |
+| `gda.py` | 75 | 59 | 10 | about 70 | 7 | 20 public, 18 private |
+| `standards_tool.py` | 36 | 4 | 0 | about 44 | 3 | about 18 public |
+| `skills/codex-review/review_budget.py` | 4 | 3 | 3 | about 10 | 1 | 2 public |
+| Seven test modules | 156 | 135 | 19 | a few | 7 | 16 helpers |
+
+Ten of the public functions without hints are the evidence helpers this change added, and `standards_tool.py` and two test modules are new files, so part of the debt was introduced here.
+
+Decisions, each routine under the decision order of `AUTO-002`:
+
+- **D10.1 Order and commits.** Documentation and hints, then the hoisting of the evidence checks, then names, then conditions and layout, then f-strings, then removals. One commit for each, and each leaves the suite green.
+- **D10.2 Column limit.** 120, which `PY-004` accepts for consistency with C++. The base revision's `gda.py` already had 19 lines between 101 and 120 columns and one over 120. Lines that exist stay; lines that are written or changed stay within 100 columns where wrapping is enough.
+- **D10.3 Names.** Every function in the touched production modules and test modules is verb-noun, with `PY-008` rated above the repository's naming convention by the decision order. That includes `rules_add`, `rules_update`, `rules_check`, `gsd_configure` and `gsd_evidence`, which become `add_rules`, `update_rules`, `check_rules`, `configure_gsd` and `check_gsd_evidence`. The command names do not change, and `main` keeps its name. A search of all of `GeniusVentures` for Python that imports `gda`, `gda_fleet_update` or `standards_tool`, on 2026-12-23, found only this repository's own test suite, so no rename crosses a consumer.
+- **D10.4 The evidence gate.** The ten functions nested in `gsd_evidence` become module-level private helpers that take `repo` as their first argument, and the checks made on one review record become `_validate_review_record`. PR #34's `gdalib/gsd_evidence.py` makes the same cuts; its helper names are not reused because they are not verb-noun.
+- **D10.5 Conditions.** `PY-011` is applied as written. Every condition that is not already a boolean becomes an explicit comparison, in a commit of its own because a wrong comparison changes behavior.
+- **D10.6 Strings and paths.** `.format()` calls become f-strings and `os.path` calls become `pathlib` calls where a method does exactly the same thing.
+
+Recorded, not done. Each of these needs an owner decision or a design change, so it is not ordinary cleanup:
+
+- **`PY-010`, Required.** The closed vocabularies are tuples of strings checked by membership: in `gda.py` `RULE_SECTIONS`, `SKILL_TARGETS`, `STANDARDS_COMMANDS`, `EVIDENCE_OUTCOMES`, `EVIDENCE_LANGUAGES`, `CHECK_STATUSES`, `FINDING_SEVERITIES`, `FINDING_DISPOSITIONS` and `FINDING_ORIGINS`; in `standards_tool.py` `COMMANDS`. Converting them to `enum.Enum` changes how values cross the JSON, Git and command-line boundaries. Recommended action: the owner either approves a project exception or asks for the conversion in a change of its own.
+- **`PY-017`, Recommended.** 23 `break` or `continue` statements in `gda.py` and 25 in `standards_tool.py`, most of them the `for` and `else` search idiom. Removing them rewrites the control flow of loops for no change in behavior.
+- **`PY-003`, `PY-008`, `PY-024` and `PY-032`, Required.** The repository has no formatter or linter configuration and no `pyproject.toml`, `setup.cfg` or `.flake8`, and `ruff` and `mypy` are not installed. `black 25.1.0` is on the machine already: run in check mode only, at 120 columns, it would reformat all 15 Python files. No formatter or linter is adopted here, because adopting one is a toolchain decision. Until the owner decides, a review of this repository records the formatter and the linter as missing verification.
+- **`PY-030`.** Covered by the approved exception `GDA-PY-TESTS`.
+
+PR #34 moves every function of `gda.py` into `gdalib/` and rewrites every test import. Whichever of the two lands second re-applies its `gda.py` and test changes on top of the other.
+
+Architecture review of plans 06, 07 and 09 before execution, with the checks of the `architecture-review` skill:
+
+- **Ownership.** No rule, helper or constant is created outside the module that owns it.
+- **Reuse.** The hoisted helpers are moved, not copied. No second Markdown parser, evidence validator or inventory script enters the repository.
+- **Dependencies.** None added. Python 3.9 and the standard library only.
+- **Boundaries.** The three plans touch disjoint files. Plan 08 lands first because it changes what two of the same files do.
+- **Verification.** The suite runs on both interpreters after every commit, and the output of `gda.py check`, `standards_tool.py check`, `index` and `resolve` captured before the cleanup is compared with the output after.
+- **Risk.** The condition rewrites can change behavior. They sit in a commit of their own and receive a read-only equivalence review of every changed condition after the merge.
+
+Verdict: no blocker.
+
+### 11. The installed package check (plan 08)
+
+The adoption tests found that `standards_tool.py check --repo <project>` exits 1 with 175 lines from every installed copy, so the verification the README tells a project to run could never pass. The installer does not distribute the handbook snapshots, `check` validated the coverage mapping against them, and it demanded `rules/cpp.md` of the adopting project, which receives the `ARCH` invariants in its `AGENTS.md` block.
+
+`check` now has two modes. Plain `check` validates what an installed copy has and the project's exceptions file, and prints a second line that names what it did not check, so a pass is never read as the full check. `--full` adds the snapshot hashes, the coverage rows and the `ARCH` labels of the repository that owns the package, and needs `--repo`. `gda.py check` and `gda.py standards check` always pass `--full`, so nothing in this repository is skipped because a file happens to be absent. The snapshots stay undistributed. The command an adopting project runs does not change.
 
 </design>
