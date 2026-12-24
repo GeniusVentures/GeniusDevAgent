@@ -1,0 +1,32 @@
+{
+  "repository": "GeniusDevAgent",
+  "exceptions": [
+    {
+      "id": "GDA-PY-TESTS",
+      "rule": "PY-030",
+      "scope": ["**/*.py"],
+      "reason": "This repository is standard-library only and runs on Python 3.9, so it does not adopt pytest.",
+      "alternative": "New logic ships with unittest tests in the same change, run with python -m unittest discover -s tests",
+      "approval": "Owner decision of 2026-12-23, task 261223-fyc scope extension",
+      "review": "When the repository considers adopting pytest"
+    },
+    {
+      "id": "GDA-PY-MYPY",
+      "rule": "PY-014",
+      "scope": ["**/*.py"],
+      "reason": "The type hints are kept; the clean mypy pass is excepted because no type checker is installed and the repository takes no new dependency.",
+      "alternative": "Type hints on new code, and a test run on Python 3.9, which evaluates annotations at import",
+      "approval": "Owner decision of 2026-12-23, task 261223-fyc scope extension",
+      "review": "When the repository considers a type checker"
+    },
+    {
+      "id": "GDA-PY-TOOLING",
+      "rule": "PY-032",
+      "scope": ["**/*.py"],
+      "reason": "Excepts the type-check step only. Formatting and linting are not excepted, because the owner authorized the pytest and mypy exceptions alone; the repository has no formatter or linter, so a review records the missing formatter and linter runs as missing verification.",
+      "alternative": "The tests run on Python 3.9 before every commit (python -m unittest discover -s tests); the type-check step follows GDA-PY-MYPY",
+      "approval": "Owner decision of 2026-12-23, task 261223-fyc scope extension",
+      "review": "When the repository considers a type checker, a formatter or a linter"
+    }
+  ]
+}
