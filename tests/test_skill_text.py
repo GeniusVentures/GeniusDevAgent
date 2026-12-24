@@ -66,7 +66,7 @@ class SkillTextTests(unittest.TestCase):
         self.assertIn("a required `## Coding standards pass` section", codex)
         self.assertIn("Keep the validated `## Coding standards pass` section", codex)
         self.assertIn("no covered-language source", codex)
-        self.assertIn("plus the dead-code check", self.read(CONVERGENCE_HOME))
+        self.assertIn("confirms the full-file cleanup below", self.read(CONVERGENCE_HOME))
         for skill_text in (codex, text):
             self.assertIn(gda.CODING_STANDARDS_PASS_HEADING, skill_text.lower())
         # The skill carries no rule text: it loads the installed standards through the
@@ -84,6 +84,9 @@ class SkillTextTests(unittest.TestCase):
         example = json.loads(text.split("```json", 1)[1].split("```", 1)[0])
         for key in EVIDENCE_BLOCK_KEYS:
             self.assertIn(key, example)
+        # The example is one the gate accepts: it names languages in the gate's own vocabulary.
+        for language in example["languages"]:
+            self.assertIn(language, ("cpp", "dart", "python", "typescript"))
         # A finding carries its origin, and the two origins and three dispositions are named.
         for token in ("origin", "introduced", "existing", "fixed", "accepted", "open",
                       "warning", "critical", "not_applicable", "generated_only"):

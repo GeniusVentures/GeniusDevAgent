@@ -45,7 +45,7 @@ This is the one place the evidence block's shape is written; `REV-029` points he
 {
   "standards_version": "1.0.0",
   "outcome": "no_violations",
-  "languages": ["Python"],
+  "languages": ["python"],
   "files": ["gda.py"],
   "automated_checks": [{"tool": "python -m unittest discover -s tests", "status": "passed",
                         "result": "Ran 150 tests, OK, exit 0", "files": ["tests"]}],
@@ -60,7 +60,7 @@ This is the one place the evidence block's shape is written; `REV-029` points he
 
 - `standards_version` is the installed package's version, the one `manifest.json` records.
 - `outcome` is `no_violations`, `findings`, `not_applicable` or `generated_only`. `not_applicable` needs a `reason` and may leave `languages` empty.
-- `languages` and `files` list the covered languages in the diff and the files reviewed.
+- `languages` and `files` list the covered languages in the diff, written `cpp`, `dart`, `python` or `typescript`, and the files reviewed.
 - `automated_checks`: each entry has `tool`, `status` (`passed`, `failed`, `not_run` or `unavailable`), `result` and `files`.
 - `manual_rules`: the rule IDs applied by reading.
 - `cleanup`: `reviewed_in_full`, `corrected`, `remaining` and `excluded`, each excluded file with its reason.
