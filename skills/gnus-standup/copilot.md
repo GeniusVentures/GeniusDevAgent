@@ -84,9 +84,10 @@ the cwd (`/home/...`) is the only discriminator.
   hosts (Claude Code, Codex, unattended agents) leave no session
   rows, so their timestamps are landing windows, not engagement.
 - Before deriving hours from a repo's commit span, split the day's
-  commits per repo: user-attributed = landing inside or bracketing
-  a session containing genuine user turns (not terminal
-  notifications), or user-confirmed. Span only that cluster.
+  commits per repo. Attribute commits only when session content links
+  them to the user's work or the user confirms them. Genuine user
+  turns and temporal overlap alone do not attribute nearby commits.
+  Span only the attributed cluster.
 - Report the remainder as one visibility line: "N commits
   HH:MM–HH:MM with no session on this host; split unknown, hours
   not counted."
