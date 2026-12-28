@@ -65,3 +65,25 @@ confirms there was none.
 
 End multi-project reports with a short data-quality note stating
 what the available sources could not observe.
+
+## Commit attribution
+
+A repo's git log records every actor on every host, not only the
+person this report covers. Before deriving hours from commit
+timestamps:
+
+- Split each repo's daily commits into user-attributed and
+  unattributed clusters. Attribution evidence: commits landing inside
+  or bracketing interaction the user participated in; a git author
+  matching the user (weak — agents also commit under the user's
+  identity); the user's confirmation.
+- Derive human hours only from the user-attributed cluster's span,
+  labeled as estimated.
+- Report unattributed commits as one visibility line per repo:
+  "N commits HH:MM–HH:MM, no user interaction behind them, split
+  unknown, hours not counted." Never fold their span into hours —
+  if a slice is unobservable, its hours are unknown, not a
+  discounted span.
+- A day that only lands work designed and counted on an earlier day
+  (sync, install, rebase) counts mechanical minutes; the design
+  hours stay with their origin day.
