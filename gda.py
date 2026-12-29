@@ -29,6 +29,18 @@ KEEP_DIRS = (
 
 
 def parse_frontmatter(text: str) -> Tuple[Dict[str, str], str]:
+    """Split a document's front matter from its body.
+
+    Args:
+        text: The document, which must open with a ``---`` block of ``key: value`` lines.
+
+    Returns:
+        The front matter's keys and values, with surrounding quotes stripped, and the text
+        after the closing ``---`` line. Indented lines and lines without a colon are skipped.
+
+    Raises:
+        ValueError: When the front matter is missing or never closed.
+    """
     lines = text.splitlines(keepends=True)
     if not lines or lines[0].strip() != "---":
         raise ValueError("missing frontmatter")
@@ -50,12 +62,14 @@ def parse_frontmatter(text: str) -> Tuple[Dict[str, str], str]:
 
 
 def _skills_in(base: Path) -> List[Path]:
+    """Return the skill folders directly under a base folder, sorted; none when it is absent."""
     if not base.is_dir():
         return []
     return sorted(p for p in base.iterdir() if p.is_dir())
 
 
 def skill_dirs(root: Path, gsm: bool) -> List[Path]:
+    """List the skill folders a clone installs: skills/, plus gsm/skills/ when gsm is set."""
     dirs = _skills_in(root / "skills")
     if gsm:
         dirs += _skills_in(root / "gsm" / "skills")
@@ -63,11 +77,24 @@ def skill_dirs(root: Path, gsm: bool) -> List[Path]:
 
 
 def agent_files(root: Path) -> List[Path]:
+    """Return the clone's agent definitions, the Markdown files in agents/, sorted."""
     base = root / "agents"
     return sorted(base.glob("*.md")) if base.is_dir() else []
 
 
 def _check_meta(path: Path, root: Path, required: List[str], folder: Optional[str]) -> List[str]:
+    """Check one Markdown file's front matter and return its problems.
+
+    Args:
+        path: The file, such as a SKILL.md or an agent definition.
+        root: The clone, which decides the label each message starts with.
+        required: The keys that must be present and non-empty.
+        folder: The folder a skill's name must equal, or None for a file without that rule.
+
+    Returns:
+        One "label: problem" line per problem: a file that cannot be read or parsed, a
+        missing key, or a name that differs from its folder. Empty when the file passes.
+    """
     label = path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
     try:
         meta, _ = parse_frontmatter(path.read_text(encoding="utf-8"))
@@ -80,6 +107,15 @@ def _check_meta(path: Path, root: Path, required: List[str], folder: Optional[st
 
 
 def check(root: Path) -> List[str]:
+    """Validate a clone and return one line per problem; empty when it is valid.
+
+    Args:
+        root: The clone to check.
+
+    Returns:
+        Problems with skills (a missing SKILL.md or bad front matter), agents (bad front
+        matter), rule sections (missing or empty) and the standards package, in that order.
+    """
     errors = []  # type: List[str]
     for skill in skill_dirs(root, True):
         md = skill / "SKILL.md"
@@ -132,6 +168,9 @@ def run_standards_tool(command: str, extra: List[str]) -> int:
         command: One of the tool's commands. ``check`` runs in full, against this clone's
             snapshots and rules file.
         extra: The remaining arguments, passed through after the repository's own.
+
+    Returns:
+        The tool's exit code; 1 when the tool is missing.
     """
     tool = ROOT / STANDARDS_TOOL
     if not tool.is_file():
@@ -146,6 +185,16 @@ def run_standards_tool(command: str, extra: List[str]) -> int:
 
 
 def _git(args: List[str], cwd: Path) -> Tuple[int, str]:
+    """Run git in a folder and return its exit code and output.
+
+    Args:
+        args: The arguments after ``git``.
+        cwd: The folder git runs in.
+
+    Returns:
+        (exit code, output with stdout and stderr joined and stripped), or (1, the error)
+        when git cannot be started.
+    """
     try:
         proc = subprocess.run(["git"] + args, cwd=str(cwd), stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, universal_newlines=True)
@@ -155,15 +204,21 @@ def _git(args: List[str], cwd: Path) -> Tuple[int, str]:
 
 
 def _commit(root: Path) -> str:
+    """Return the clone's HEAD commit, or "unknown" when git cannot tell."""
     code, out = _git(["rev-parse", "HEAD"], root)
     return out if code == 0 and out else "unknown"
 
 
 def _sha(data: bytes) -> str:
+    """Return the SHA-256 hex digest of bytes."""
     return hashlib.sha256(data).hexdigest()
 
 
 def _lf(data: bytes) -> bytes:
+    """Return the bytes with CRLF line endings made LF.
+
+    Bytes that do not decode as UTF-8 are returned unchanged.
+    """
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
@@ -175,6 +230,7 @@ _TOML_ESC = {"\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r", "\t": "\\t"}
 
 
 def _toml_str(value: str) -> str:
+    """Return value as a quoted TOML basic string, with its special characters escaped."""
     out = []
     for ch in value:
         if ch in _TOML_ESC:
@@ -187,6 +243,12 @@ def _toml_str(value: str) -> str:
 
 
 def render_codex_agent(meta: Dict[str, str], body: str) -> str:
+    """Return a Codex agent definition in TOML: name, description and instructions.
+
+    Args:
+        meta: The agent's front matter; its name and description are used.
+        body: The text after the front matter, which becomes developer_instructions.
+    """
     return "name = {}\ndescription = {}\ndeveloper_instructions = {}\n".format(
         _toml_str(meta["name"]), _toml_str(meta["description"]), _toml_str(body))
 
@@ -195,15 +257,32 @@ _YAML_RISKY = re.compile(r"^[\s\-?:,\[\]{}#&*!|>'\"%@`]|: | #|\s$|[\r\n]")
 
 
 def _yaml_str(value: str) -> str:
+    """Return value as YAML text: as a JSON string when a character of it could read as YAML."""
     return json.dumps(value) if _YAML_RISKY.search(value) else value
 
 
 def render_copilot_agent(meta: Dict[str, str], body: str) -> str:
+    """Return a Copilot agent definition: YAML front matter, then the body.
+
+    Args:
+        meta: The agent's front matter; its name and description are used.
+        body: The text after the front matter.
+    """
     return "---\nname: {}\ndescription: {}\n---\n{}".format(
         _yaml_str(meta["name"]), _yaml_str(meta["description"]), body)
 
 
 def _codex_home_rel(home: Path, env: Mapping[str, str]) -> Optional[str]:
+    """Return Codex's home folder relative to the user's home, as posix text.
+
+    Args:
+        home: The user's home folder.
+        env: The environment CODEX_HOME is read from; ".codex" when it is unset or empty.
+
+    Returns:
+        None when CODEX_HOME resolves outside the home folder; nothing is installed for
+        Codex then.
+    """
     value = env.get("CODEX_HOME")
     if not value:
         return ".codex"
@@ -217,6 +296,13 @@ def _codex_home_rel(home: Path, env: Mapping[str, str]) -> Optional[str]:
 
 
 def _agent_targets(home: Path, name: str, codex_rel: Optional[str]) -> List[Tuple[Path, str]]:
+    """List where an agent is installed, as (path, target) pairs.
+
+    Args:
+        home: The user's home folder.
+        name: The agent's name, already checked to be a plain file name.
+        codex_rel: Codex's home relative to the home folder, or None to leave Codex out.
+    """
     targets = [(home / ".claude/agents" / (name + ".md"), "claude"),
                (home / ".copilot/agents" / (name + ".agent.md"), "copilot")]
     if codex_rel is not None:
@@ -252,6 +338,19 @@ def _standards_files(root: Path) -> List[Tuple[Path, bytes]]:
 
 
 def desired_files(root: Path, home: Path, gsm: bool, env: Mapping[str, str]) -> Dict[Path, bytes]:
+    """Build everything an install writes: each file's path and the bytes for it.
+
+    Args:
+        root: The clone installed from.
+        home: The user's home folder.
+        gsm: Whether the GSM skills are included.
+        env: The environment CODEX_HOME is read from.
+
+    Returns:
+        Agents in each target's format, skills under both skill targets, and the standards
+        package beside its skill. An agent whose name is not a plain file name is skipped
+        with a warning.
+    """
     files = {}  # type: Dict[Path, bytes]
     codex_rel = _codex_home_rel(home, env)
     if codex_rel is None:
@@ -283,10 +382,12 @@ def desired_files(root: Path, home: Path, gsm: bool, env: Mapping[str, str]) -> 
 
 
 def _rel(home: Path, path: Path) -> str:
+    """Return path relative to home, with forward slashes."""
     return path.relative_to(home).as_posix()
 
 
 def _load_state(home: Path) -> Dict[str, object]:
+    """Return the install state recorded under home; empty when it is missing or unreadable."""
     try:
         return json.loads((home / STATE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -294,6 +395,11 @@ def _load_state(home: Path) -> Dict[str, object]:
 
 
 def _tracked_files(state: Dict[str, object]) -> Dict[str, str]:
+    """Return the files the state records, by relative path and digest.
+
+    An entry whose path is absolute, climbs with ".." or holds a colon is ignored with a
+    warning.
+    """
     files = {}  # type: Dict[str, str]
     for rel, digest in dict(state.get("files", {})).items():
         parts = rel.replace("\\", "/").split("/")
@@ -305,6 +411,12 @@ def _tracked_files(state: Dict[str, object]) -> Dict[str, str]:
 
 
 def _save_state(home: Path, state: Dict[str, object]) -> None:
+    """Write the install state under home, replacing the old file atomically.
+
+    Args:
+        home: The user's home folder.
+        state: The state to record, as JSON.
+    """
     path = home / STATE
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix="state-", suffix=".tmp")
@@ -319,6 +431,13 @@ def _save_state(home: Path, state: Dict[str, object]) -> None:
 
 
 def _prune(home: Path, start: Path, codex_homes: Tuple[Optional[str], ...] = ()) -> None:
+    """Remove the folders an uninstall left empty, from start up to home.
+
+    Args:
+        home: The user's home folder, which is never removed.
+        start: The folder to start from.
+        codex_homes: Codex homes whose agents folders are kept, like those in KEEP_DIRS.
+    """
     keep = {home / k for k in KEEP_DIRS}
     keep.update(home / c / "agents" for c in codex_homes if c)
     folder = start
@@ -331,6 +450,7 @@ def _prune(home: Path, start: Path, codex_homes: Tuple[Optional[str], ...] = ())
 
 
 def _state_codex_home(state: Dict[str, object]) -> Optional[str]:
+    """Return the Codex home the state records, or None when it is missing or unsafe."""
     value = state.get("codex_home")
     if not isinstance(value, str):
         return None
@@ -341,6 +461,22 @@ def _state_codex_home(state: Dict[str, object]) -> Optional[str]:
 
 def _remove_if_ours(home: Path, rel: str, digest: str, codex_homes: Tuple[Optional[str], ...] = (),
                     force: bool = False) -> str:
+    """Remove one installed file when it is still what install wrote, and prune its folders.
+
+    Args:
+        home: The user's home folder.
+        rel: The file's path relative to home.
+        digest: The digest install recorded for the file.
+        codex_homes: Codex homes whose agents folders are kept when pruning.
+        force: Remove the file even when its content differs from the recorded digest.
+
+    Returns:
+        "gone" when the file is already absent, "edited" when it was kept because it
+        differs, otherwise "removed".
+
+    Raises:
+        OSError: When the file cannot be read or removed.
+    """
     path = home / rel
     if not path.is_file():
         return "gone"
@@ -353,10 +489,22 @@ def _remove_if_ours(home: Path, rel: str, digest: str, codex_homes: Tuple[Option
 
 
 def _skill_folder(home: Path, path: Path) -> Path:
+    """Return the skill folder an installed file sits in: the first three parts under home."""
     return home.joinpath(*path.relative_to(home).parts[:3])
 
 
 def _foreign_skill_folders(desired: Dict[Path, bytes], home: Path, old: Dict[str, str]) -> List[Path]:
+    """Find skills whose SKILL.md is installed but was not written by this tool.
+
+    Args:
+        desired: What an install would write.
+        home: The user's home folder.
+        old: The files the state records, by relative path and digest.
+
+    Returns:
+        The skill folders that hold a SKILL.md which is not in the state and differs from
+        what would be installed.
+    """
     folders = []  # type: List[Path]
     for path, data in sorted(desired.items()):
         if path.name != "SKILL.md" or _skill_folder(home, path) != path.parent:
@@ -373,6 +521,23 @@ def _foreign_skill_folders(desired: Dict[Path, bytes], home: Path, old: Dict[str
 
 
 def _install_file(path: Path, data: bytes, rel: str, old: Dict[str, str], force: bool) -> Tuple[str, str]:
+    """Write one file unless an existing one must be kept, and return what happened.
+
+    Args:
+        path: The file to write.
+        data: The bytes to write.
+        rel: The file's path relative to home, as the state records it.
+        old: The files the state records, by relative path and digest.
+        force: Replace a file even when this tool did not write it or it was edited since.
+
+    Returns:
+        (outcome, digest of the data): "unchanged" when the file already holds the data,
+        "foreign" when an unrecorded file differs, "edited" when a recorded file no longer
+        holds its recorded content, otherwise "written".
+
+    Raises:
+        OSError: When the file cannot be read or written.
+    """
     digest = _sha(data)
     if path.exists():
         current = _sha(path.read_bytes())
@@ -389,6 +554,19 @@ def _install_file(path: Path, data: bytes, rel: str, old: Dict[str, str], force:
 
 
 def install(root: Path, home: Path, gsm: bool, env: Mapping[str, str], force: bool = False) -> int:
+    """Install or refresh the clone's files under home, and record what was written.
+
+    Args:
+        root: The clone installed from.
+        home: The user's home folder.
+        gsm: Whether the GSM skills are included.
+        env: The environment CODEX_HOME is read from.
+        force: Overwrite files this tool did not write, or that were edited since.
+
+    Returns:
+        1 when any file was skipped, otherwise 0. The state is saved even when a file
+        cannot be written.
+    """
     desired = desired_files(root, home, gsm, env)
     old_state = _load_state(home)
     old = _tracked_files(old_state)
@@ -443,6 +621,15 @@ def install(root: Path, home: Path, gsm: bool, env: Mapping[str, str], force: bo
 
 
 def uninstall(home: Path) -> int:
+    """Remove what install recorded under home.
+
+    Args:
+        home: The user's home folder.
+
+    Returns:
+        1 when a recorded file was kept because it was edited or could not be removed,
+        otherwise 0.
+    """
     loaded = _load_state(home)
     old = _tracked_files(loaded)
     homes = (_state_codex_home(loaded),)
@@ -468,6 +655,16 @@ def uninstall(home: Path) -> int:
 
 
 def update(root: Path, home: Path, env: Mapping[str, str]) -> int:
+    """Pull the clone, then install from it.
+
+    Args:
+        root: The clone, which must be the one already installed from.
+        home: The user's home folder.
+        env: The environment CODEX_HOME is read from.
+
+    Returns:
+        1 when nothing is installed or the pull fails; otherwise install's exit code.
+    """
     state = _load_state(home)
     if not state:
         print("not installed: run install first", file=sys.stderr)
@@ -492,6 +689,7 @@ CODEX_LIMIT = 32768
 
 
 def _section_text(root: Path, sections: List[str]) -> str:
+    """Return the text of the rule sections, in RULE_SECTIONS order, joined by a blank line."""
     chunks = []
     for name in RULE_SECTIONS:
         if name in sections:
@@ -501,6 +699,17 @@ def _section_text(root: Path, sections: List[str]) -> str:
 
 
 def render_block(root: Path, sections: List[str], commit: str, newline: str) -> str:
+    """Return the gda:rules block: its start marker, the sections' rules and its end marker.
+
+    Args:
+        root: The clone whose rules/ folder is read.
+        sections: The sections to include; each must be in RULE_SECTIONS, at least one.
+        commit: The clone's commit, recorded in the start marker.
+        newline: The line ending to write the block with.
+
+    Raises:
+        ValueError: When a section is unknown or none is given.
+    """
     unknown = [s for s in sections if s not in RULE_SECTIONS]
     if unknown or not sections:
         raise ValueError("unknown rule section: {}".format(", ".join(unknown) or "none given"))
@@ -511,10 +720,24 @@ def render_block(root: Path, sections: List[str], commit: str, newline: str) -> 
 
 
 def _lines(text: str) -> List[Tuple[int, int, str]]:
+    """Return each line of text with its span: (start, end, the line including its newline)."""
     return [(m.start(), m.end(), m.group(0)) for m in re.finditer(r"[^\n]*\n|[^\n]+", text)]
 
 
 def find_block(text: str) -> Optional[Tuple[int, int, Dict[str, str]]]:
+    """Find the gda:rules block in a document.
+
+    Args:
+        text: The document, such as an AGENTS.md.
+
+    Returns:
+        (start of the start marker, end of the end marker, the start marker's attributes),
+        or None when there is no block.
+
+    Raises:
+        ValueError: When a marker is malformed, a start marker is repeated, an end marker
+            has no start, or a start marker has no end.
+    """
     start = None  # type: Optional[Tuple[int, Dict[str, str]]]
     found = None  # type: Optional[Tuple[int, int, Dict[str, str]]]
     for begin, end, line in _lines(text):
@@ -542,28 +765,40 @@ def find_block(text: str) -> Optional[Tuple[int, int, Dict[str, str]]]:
 
 
 def _inner(text: str, span: Tuple[int, int]) -> str:
+    """Return the lines between a block's two markers, with CRLF made LF."""
     lines = _lines(text[span[0]:span[1]])
     return "".join(line for _, _, line in lines[1:-1]).replace("\r\n", "\n")
 
 
 def _newline_of(data: bytes) -> str:
+    """Return the line ending bytes use: "\\r\\n" when the first line ends so, else "\\n"."""
     pos = data.find(b"\n")
     return "\r\n" if pos > 0 and data[pos - 1:pos] == b"\r" else "\n"
 
 
 def _read_text(path: Path) -> Optional[str]:
+    """Return a file's text as UTF-8, or None when it is not a regular file."""
     if not path.is_file():
         return None
     return path.read_bytes().decode("utf-8")
 
 
 def _warn_size(path: Path) -> None:
+    """Warn on stderr when a file is over the size at which Codex stops reading project docs."""
     if path.is_file() and path.stat().st_size > CODEX_LIMIT:
         print("warning: {} is over 32 KiB; Codex stops reading project docs at that size".format(path),
               file=sys.stderr)
 
 
 def _write_bytes(path: Path, data: bytes) -> None:
+    """Write bytes to a file atomically, through a temporary file beside it.
+
+    An existing file's mode is kept.
+
+    Args:
+        path: The file to write, resolved through symbolic links.
+        data: The bytes to write.
+    """
     target = path.resolve()
     fd, tmp = tempfile.mkstemp(dir=str(target.parent), prefix=".gda-", suffix=".tmp")
     try:
@@ -579,10 +814,20 @@ def _write_bytes(path: Path, data: bytes) -> None:
 
 
 def _write(path: Path, text: str) -> None:
+    """Write text to a file as UTF-8, atomically."""
     _write_bytes(path, text.encode("utf-8"))
 
 
 def _claude_with_import(existing: Optional[str]) -> Optional[str]:
+    """Return the CLAUDE.md text that imports AGENTS.md, or None when it already does.
+
+    Args:
+        existing: The file's text, or None when there is no file.
+
+    Returns:
+        The text with "@AGENTS.md" added at the top, followed by a blank line in the file's
+        own line ending; None when the import line is already there.
+    """
     if existing is None:
         return IMPORT_LINE + "\n"
     if any(line.strip().lstrip("\ufeff") == IMPORT_LINE for line in existing.split("\n")):
@@ -592,6 +837,18 @@ def _claude_with_import(existing: Optional[str]) -> Optional[str]:
 
 
 def _load_block(agents: Path) -> Tuple[str, Tuple[int, int, Dict[str, str]]]:
+    """Read an AGENTS.md and locate its gda:rules block.
+
+    Args:
+        agents: The AGENTS.md file.
+
+    Returns:
+        The file's text, and what find_block returns for it.
+
+    Raises:
+        ValueError: When the file is missing or holds no block, and whatever find_block
+            raises.
+    """
     text = _read_text(agents)
     if text is None:
         raise ValueError("{} not found".format(agents))
@@ -602,6 +859,18 @@ def _load_block(agents: Path) -> Tuple[str, Tuple[int, int, Dict[str, str]]]:
 
 
 def rules_add(root: Path, repo: Path, sections: List[str]) -> int:
+    """Add the gda:rules block to a project's AGENTS.md, and the import of it to CLAUDE.md.
+
+    Args:
+        root: The clone whose rules/ folder is read.
+        repo: The project folder.
+        sections: The rule sections to add.
+
+    Returns:
+        0 when written; 1 when AGENTS.md already has a block, CLAUDE.md is not a regular
+        file, or a file cannot be read or written. AGENTS.md is restored when CLAUDE.md
+        cannot be written.
+    """
     agents, claude = repo / "AGENTS.md", repo / "CLAUDE.md"
     try:
         if claude.exists() and not claude.is_file():
@@ -646,6 +915,16 @@ def rules_add(root: Path, repo: Path, sections: List[str]) -> int:
 
 
 def rules_update(root: Path, repo: Path) -> int:
+    """Replace a project's gda:rules block with the clone's current rules.
+
+    Args:
+        root: The clone whose rules/ folder is read.
+        repo: The project folder.
+
+    Returns:
+        0 when written; 1 when the block cannot be found or rendered, or the file cannot
+        be written.
+    """
     agents = repo / "AGENTS.md"
     try:
         text, (start, end, attrs) = _load_block(agents)
@@ -665,6 +944,17 @@ def rules_update(root: Path, repo: Path) -> int:
 
 
 def rules_check(root: Path, repo: Path, latest: bool) -> int:
+    """Check that a project's gda:rules block is intact and, when asked, current.
+
+    Args:
+        root: The clone whose commit the block's commit is compared with.
+        repo: The project folder.
+        latest: Also fail when the block was written at another commit than the clone's.
+
+    Returns:
+        0 when the block passes; 1 when it cannot be read, was edited by hand, or is
+        behind the clone.
+    """
     agents = repo / "AGENTS.md"
     try:
         text, (start, end, attrs) = _load_block(agents)
@@ -701,13 +991,25 @@ _SKILL_PREFIXES = ("global:", ".claude/skills/", "./.claude/skills/", ".agents/s
 
 
 def _skill_aliases(names: Tuple[str, ...]) -> Set[str]:
+    """Return each skill name under every prefix it may be registered with."""
     return {prefix + name for name in names for prefix in _SKILL_PREFIXES}
 
 
 GSD_REVIEW_DEPTHS = ("quick", "standard", "deep")
 
 
-def _unique_pairs(pairs):
+def _unique_pairs(pairs: List[Tuple[str, object]]) -> Dict[str, object]:
+    """Build a JSON object from its key-value pairs, refusing a repeated key.
+
+    Args:
+        pairs: The pairs the JSON decoder hands to an object_pairs_hook.
+
+    Returns:
+        The object's keys and values, in order.
+
+    Raises:
+        ValueError: When a key appears more than once.
+    """
     result = {}
     for key, value in pairs:
         if key in result:
@@ -718,6 +1020,20 @@ def _unique_pairs(pairs):
 
 def gsd_configure(repo: Path, check_only: bool = False, migrate: bool = False,
                   review_depth: Optional[str] = None) -> int:
+    """Register the shared skills in a project's GSD configuration.
+
+    Args:
+        repo: The project folder, which must hold its own .planning/config.json.
+        check_only: Report a difference without writing.
+        migrate: Also undo what the old configure forced: the executor's review skills and,
+            unless a depth is given, a deep review depth.
+        review_depth: The code review depth to set, one of GSD_REVIEW_DEPTHS; None keeps
+            the project's depth unless that is invalid.
+
+    Returns:
+        0 when the configuration is current or was written; 1 when it differs in check_only
+        mode, or the file is missing, outside the project or malformed.
+    """
     path = repo / ".planning" / "config.json"
     try:
         if not path.is_file() or not path.resolve().is_relative_to(repo.resolve()):
@@ -997,6 +1313,9 @@ def _finding_problem(finding: object, index: int) -> Optional[str]:
     Args:
         finding: One entry of the evidence block's findings.
         index: Its position, for the message.
+
+    Returns:
+        The message a finding is rejected with, or None when it supports a pass.
     """
     where = "coding standards evidence: findings[{}]".format(index)
     if not isinstance(finding, dict):
@@ -1124,29 +1443,63 @@ def evidence_problem(block: object, version: str, code_paths: Set[str], approved
 
 
 def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
-    """Check committed PR evidence from Git objects, without executing candidate code."""
-    def git(*args):
+    """Check committed PR evidence from Git objects, without executing candidate code.
+
+    Args:
+        repo: The repository the revisions belong to.
+        base: The pull request's full target commit SHA.
+        head: The pull request's full head commit SHA.
+        policy: The full approved GeniusDevAgent policy commit SHA.
+
+    Returns:
+        0 when every changed task's review records pass; 1 otherwise, with the first
+        reason on stderr.
+    """
+    def git(*args: str) -> str:
+        """Return git's output for the arguments, run in the repo; raise when git fails."""
         return subprocess.check_output(["git", *args], cwd=str(repo),
                                        stderr=subprocess.PIPE).decode("utf-8")
 
-    def revision(value):
+    def revision(value: str) -> str:
+        """Return the full commit SHA a value names.
+
+        Args:
+            value: A full SHA-1 or SHA-256 commit hash.
+
+        Returns:
+            The commit the repository resolves it to.
+
+        Raises:
+            ValueError: When the value is not a full commit hash.
+        """
         if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", value):
             raise ValueError("expected full commit SHA: " + value)
         return git("rev-parse", "--verify", value + "^{commit}").strip()
 
-    def paths(*args):
+    def paths(*args: str) -> Set[str]:
+        """Return the NUL-separated paths git lists for the arguments, as a set."""
         return set(git(*args).rstrip("\0").split("\0")) - {""}
 
-    def read(rev, path):
+    def read(rev: str, path: str) -> str:
+        """Return the text of a path as committed at a revision."""
         return git("show", rev + ":" + path)
 
-    def task(path):
+    def task(path: str) -> Optional[str]:
+        """Return the task folder a path lies in, or None.
+
+        A task folder is .planning/quick/<task> or .planning/phases/<phase folder>/<task>.
+        """
         parts = path.split("/")
         if len(parts) >= 4 and parts[0] == ".planning" and parts[1] in ("quick", "phases"):
             return "/".join(parts[:3])
         return None
 
-    def is_final_review(path):
+    def is_final_review(path: str) -> bool:
+        """Report whether a path is a task's final review record.
+
+        A final record is the task folder's REVIEW.md, or the file named after the task's
+        own ID with -REVIEW.md; supporting records with other names do not count.
+        """
         parts = path.split("/")
         if len(parts) != 4 or task(path) is None:
             return False
@@ -1163,13 +1516,39 @@ def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
         major, dot, minor = phase_id[1].partition(".")
         return name in (phase_id[1] + "-REVIEW.md", major.zfill(2) + dot + minor + "-REVIEW.md")
 
-    def engine(value, field):
+    def engine(value: str, field: str) -> str:
+        """Return the engine of an "<engine>/<model>" value, in lower case.
+
+        Args:
+            value: The value, such as a review record's reviewer.
+            field: Its name, for the message.
+
+        Returns:
+            The part before the slash.
+
+        Raises:
+            ValueError: When the value is not of that form.
+        """
         parts = [part.strip() for part in value.split("/")]
         if len(parts) != 2 or not all(parts):
             raise ValueError(field + " must be <engine>/<model>")
         return parts[0].lower()
 
-    def base_reviewers(rev):
+    def base_reviewers(rev: str) -> Set[str]:
+        """Return the reviewer engines the base revision's GSD config allows, in lower case.
+
+        Args:
+            rev: The revision whose .planning/config.json is read; a record's independence
+                is never granted by the revision under review.
+
+        Returns:
+            The default_reviewers engines, stripped; empty when the file or the key is
+            absent.
+
+        Raises:
+            ValueError: When the file is not valid JSON, holds a duplicate key, or does not
+                list default_reviewers as non-empty strings.
+        """
         # Independence is granted by the trusted base config, never by the head under review.
         proc = subprocess.run(["git", "show", rev + ":.planning/config.json"],
                               cwd=str(repo), capture_output=True)
@@ -1191,7 +1570,17 @@ def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
             raise ValueError("malformed base reviewer configuration")
         return {x.strip().lower() for x in listed}
 
-    def approved_exceptions(rev):
+    def approved_exceptions(rev: str) -> Set[str]:
+        """Return the standards exception IDs approved at a revision.
+
+        Args:
+            rev: The revision whose standards-exceptions.json is read; the head under
+                review never grants its own exceptions.
+
+        Returns:
+            The IDs of the file's exceptions; empty when the file is absent, malformed or
+            holds no list.
+        """
         # Exceptions are granted by the base revision, never by the head under review; a
         # file that is absent or malformed there approves nothing.
         proc = subprocess.run(["git", "show", rev + ":" + STANDARDS_EXCEPTIONS.as_posix()],
@@ -1207,7 +1596,8 @@ def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
         return {entry["id"] for entry in entries
                 if isinstance(entry, dict) and _is_text(entry.get("id"))}
 
-    def is_source_path(path):
+    def is_source_path(path: str) -> bool:
+        """Report whether a path has a source suffix and lies outside .planning/."""
         return Path(path).suffix.lower() in SOURCE_SUFFIXES and not path.startswith(PLANNING_PREFIX)
 
     try:
@@ -1285,6 +1675,14 @@ def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    """Run one command of the tool and return its exit code.
+
+    Args:
+        argv: The arguments; sys.argv[1:] when None.
+
+    Returns:
+        The command's exit code, or 2 when no command matches.
+    """
     parser = argparse.ArgumentParser(prog="gda.py")
     sub = parser.add_subparsers(dest="command", required=True)
     rules = sub.add_parser("rules", help="manage the shared rules block in a project's AGENTS.md")
