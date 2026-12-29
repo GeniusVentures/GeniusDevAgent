@@ -128,7 +128,7 @@ class ReviewBudgetTests(unittest.TestCase):
         (self.root / self.task / "PLAN.md").write_text("plan")
         git("add", ".")
         git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-            "commit", "-m", "initial")
+            "-c", "commit.gpgsign=false", "commit", "-m", "initial")  # fixture commits are unsigned
         with tempfile.TemporaryDirectory() as tmp:
             linked = Path(tmp) / "linked"
             git("worktree", "add", "--detach", str(linked), "HEAD")

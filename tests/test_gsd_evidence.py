@@ -62,7 +62,8 @@ class GsdEvidenceTests(unittest.TestCase):
         self.repo = Path(tmp.name)
 
     def git(self, *args):
-        return subprocess.check_output(["git", *args], cwd=self.repo,
+        # Fixture commits are never signed, whatever the machine's git configuration asks.
+        return subprocess.check_output(["git", "-c", "commit.gpgsign=false", *args], cwd=self.repo,
                                        stderr=subprocess.STDOUT).decode().strip()
 
     def commit(self, message):
