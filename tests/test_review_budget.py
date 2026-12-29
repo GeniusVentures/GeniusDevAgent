@@ -88,7 +88,7 @@ class ReviewBudgetTests(unittest.TestCase):
         prompt.write_text("review changed files")
         args = ["--task", self.task, "--stage", "plan", "--model", "test", "--prompt", str(prompt)]
         with patch.dict(os.environ, {"GDA_REVIEW_ACTIVE": ""}), \
-             patch.object(budget, "review_context", return_value=(self.root, self.db)), \
+             patch.object(budget, "find_review_context", return_value=(self.root, self.db)), \
              patch.object(budget.subprocess, "run", return_value=subprocess.CompletedProcess([], 1)) as run:
             err = io.StringIO()
             with redirect_stderr(err):
@@ -132,8 +132,8 @@ class ReviewBudgetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             linked = Path(tmp) / "linked"
             git("worktree", "add", "--detach", str(linked), "HEAD")
-            _, primary_db = budget.review_context(self.root, self.task, "plan")
-            _, linked_db = budget.review_context(linked, self.task, "plan")
+            _, primary_db = budget.find_review_context(self.root, self.task, "plan")
+            _, linked_db = budget.find_review_context(linked, self.task, "plan")
             self.assertEqual(primary_db, linked_db)
             budget.reserve(primary_db, self.task, "plan", "low")
             budget.reserve(linked_db, self.task, "plan", "low")
@@ -146,7 +146,7 @@ class ReviewBudgetTests(unittest.TestCase):
         args = ["--task", self.task, "--stage", "plan", "--model", "test",
                 "--prompt", str(prompt)]
         with patch.dict(os.environ, {"GDA_REVIEW_ACTIVE": ""}), \
-             patch.object(budget, "review_context", return_value=(self.root, self.db)), \
+             patch.object(budget, "find_review_context", return_value=(self.root, self.db)), \
              patch.object(budget.subprocess, "run", return_value=subprocess.CompletedProcess([], 1)) as run:
             self.assertEqual(budget.main(args), 1)
             self.assertIn('model_reasoning_effort="low"', run.call_args.args[0])

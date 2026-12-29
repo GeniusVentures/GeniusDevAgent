@@ -16,7 +16,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
-from typing import Tuple
+from typing import List, Optional, Tuple, Union
 
 MAX_GATE_ATTEMPTS = 2
 MAX_EXTENSIONS_PER_GATE = 1
@@ -27,24 +27,43 @@ TIMEOUT_SECONDS = 300
 RISKS = ("security", "money", "concurrency", "architecture")
 
 
-def git_path(repo, option):
+def find_git_path(repo: Union[str, Path], option: str) -> Path:
+    """Return the path ``git rev-parse`` names for a repository, resolved from the repository.
+
+    Args:
+        repo: The repository, as ``git`` accepts a working directory.
+        option: The ``git rev-parse`` option, such as ``--show-toplevel`` or ``--git-common-dir``.
+
+    Raises:
+        subprocess.CalledProcessError: When ``git`` fails.
+    """
     raw = subprocess.check_output(
         ["git", "rev-parse", option], cwd=repo, text=True
     ).strip()
     return (Path(repo) / raw).resolve()
 
 
-def review_context(repo, task, stage):
-    root = git_path(repo, "--show-toplevel")
+def find_review_context(repo: Union[str, Path], task: str, stage: str) -> Tuple[Path, Path]:
+    """Return a task's repository root and the attempts database every worktree of it shares.
+
+    Args:
+        repo: The repository, as given on the command line.
+        task: The native task directory under ``.planning/quick`` or ``.planning/phases``.
+        stage: The gate: ``plan``, ``verify``, ``pr`` or ``wave-N``.
+
+    Raises:
+        ValueError: When the task path, its directory or the stage is not a native one.
+    """
+    root = find_git_path(repo, "--show-toplevel")
     # Canonical native task directory, not a review-round name or a HEAD SHA.
-    if not re.fullmatch(r"\.planning/(quick|phases)/[A-Za-z0-9][A-Za-z0-9._-]*", task):
+    if re.fullmatch(r"\.planning/(quick|phases)/[A-Za-z0-9][A-Za-z0-9._-]*", task) is None:
         raise ValueError("use the existing native .planning/quick or phases task path")
     directory = root / task
     if not directory.is_dir() or directory.resolve() != directory:
         raise ValueError("native task directory is missing or aliased")
-    if not re.fullmatch(r"plan|verify|pr|wave-[1-9][0-9]*", stage):
+    if re.fullmatch(r"plan|verify|pr|wave-[1-9][0-9]*", stage) is None:
         raise ValueError("use plan, verify, pr, or the actual native wave-N")
-    return root, git_path(root, "--git-common-dir") / "gda-review-attempts.sqlite3"
+    return root, find_git_path(root, "--git-common-dir") / "gda-review-attempts.sqlite3"
 
 
 def reserve(db_path: Path, task: str, stage: str, effort: str, extension: str = "") -> Tuple[int, int]:
@@ -79,9 +98,9 @@ def reserve(db_path: Path, task: str, stage: str, effort: str, extension: str = 
             "COUNT(CASE WHEN stage = ? AND extension != '' THEN 1 END) "
             "FROM attempts WHERE task = ?", (stage, stage, task)
         ).fetchone()
-        limit = MAX_GATE_ATTEMPTS + (MAX_EXTENSIONS_PER_GATE if extension else 0)
-        if (extension and extended >= MAX_EXTENSIONS_PER_GATE) or gate >= limit \
-                or total >= MAX_TASK_ATTEMPTS:
+        limit = MAX_GATE_ATTEMPTS + (MAX_EXTENSIONS_PER_GATE if extension != "" else 0)
+        if ((extension != "" and extended >= MAX_EXTENSIONS_PER_GATE) or gate >= limit or
+                total >= MAX_TASK_ATTEMPTS):
             raise ValueError(
                 f"REVIEW_BUDGET_EXHAUSTED: {task}/{stage}: "
                 f"{gate}/{limit} gate attempts, {extended}/{MAX_EXTENSIONS_PER_GATE} extensions, "
@@ -92,7 +111,16 @@ def reserve(db_path: Path, task: str, stage: str, effort: str, extension: str = 
         return gate + 1, total + 1
 
 
-def main(argv=None):
+def main(argv: Optional[List[str]] = None) -> int:
+    """Parse the command line, reserve one attempt at the gate and run one Codex review.
+
+    Args:
+        argv: The arguments after the script name; ``sys.argv`` when None.
+
+    Returns:
+        0 after writing the review to stdout; 1 when the attempt was refused or failed, with a
+        ``CODEX_REVIEW_BLOCKED:`` line on stderr and no approval emitted.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default=".")
     parser.add_argument("--task", required=True)
@@ -107,21 +135,22 @@ def main(argv=None):
     args = parser.parse_args(argv)
     extension = args.extension.strip()
     try:
-        if os.environ.get("GDA_REVIEW_ACTIVE"):
+        if os.environ.get("GDA_REVIEW_ACTIVE", "") != "":
             raise ValueError("nested review invocation is forbidden")
         if args.extension != "" and extension == "":
             raise ValueError("--extension needs the reference to the owner's recorded decision")
-        if args.effort == "medium" and (not args.risk or not args.reason.strip()):
+        if args.effort == "medium" and (args.risk is None or args.risk == "" or
+                                        args.reason.strip() == ""):
             raise ValueError("medium requires a concrete --risk and --reason")
-        if not args.model.strip():
+        if args.model.strip() == "":
             raise ValueError("use the approved configured model")
-        root, db = review_context(args.repo, args.task, args.stage)
+        root, db = find_review_context(args.repo, args.task, args.stage)
         with args.prompt.open("rb") as prompt_file:
             prompt = prompt_file.read(MAX_PROMPT_BYTES + 1)
-        if not prompt.strip() or len(prompt) > MAX_PROMPT_BYTES:
+        if prompt.strip() == b"" or len(prompt) > MAX_PROMPT_BYTES:
             raise ValueError("empty or oversized review prompt; scope to affected inputs")
         attempt, total = reserve(db, args.task, args.stage, args.effort, extension)
-        limit = MAX_GATE_ATTEMPTS + (MAX_EXTENSIONS_PER_GATE if extension else 0)
+        limit = MAX_GATE_ATTEMPTS + (MAX_EXTENSIONS_PER_GATE if extension != "" else 0)
         print(f"gda review: gate attempt {attempt}/{limit}; "
               f"task attempt {total}/{MAX_TASK_ATTEMPTS}; effort={args.effort}",
               file=sys.stderr, flush=True)
@@ -138,7 +167,7 @@ def main(argv=None):
                     stderr=diagnostics, timeout=TIMEOUT_SECONDS,
                     env={**os.environ, "GDA_REVIEW_ACTIVE": "1"},
                 )
-                if completed.returncode:
+                if completed.returncode != 0:
                     diagnostics.seek(max(0, diagnostics.tell() - 4096))
                     tail = diagnostics.read().lower()
                     detail = ("workspace out of credits" if b"out of credits" in tail
@@ -146,7 +175,7 @@ def main(argv=None):
                     raise ValueError(detail)
             with result.open("rb") as output:
                 review = output.read(MAX_RESULT_BYTES + 1)
-            if not review.strip() or len(review) > MAX_RESULT_BYTES:
+            if review.strip() == b"" or len(review) > MAX_RESULT_BYTES:
                 raise ValueError("empty or oversized result; review incomplete")
             sys.stdout.write(review.decode("utf-8"))
         return 0
