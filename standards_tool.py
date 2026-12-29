@@ -93,89 +93,111 @@ class ArticleText(HTMLParser):
     ``h4`` also emit a ``#`` marker and a space, ``li`` emits ``- `` and ``td`` and ``th`` emit
     `` | ``. Text inside ``pre`` is kept byte for byte. Elsewhere whitespace is collapsed, and
     an inline element beside text separates the words unless the next character is punctuation.
+    ``get_text`` returns what was collected.
     """
 
     def __init__(self) -> None:
+        """Start outside every article, skipping nothing, outside ``pre``, nothing collected."""
         super().__init__(convert_charrefs=True)
-        self.depth = 0  # article nesting; text counts only inside an article
-        self.skipping = ""  # the tag whose subtree is skipped, or ""
-        self.in_pre = False
-        self.out = []  # type: List[str]
-        self.pending_gap = False  # an inline element just ended or is about to start
+        self._depth = 0  # article nesting; text counts only inside an article
+        self._skipping = ""  # the tag whose subtree is skipped, or ""
+        self._in_pre = False
+        self._out = []  # type: List[str]
+        self._pending_gap = False  # an inline element just ended or is about to start
 
-    def gap(self) -> None:
+    def get_text(self) -> str:
+        """Return everything collected so far as one string."""
+        return "".join(self._out)
+
+    def _mark_gap(self) -> None:
         """Remember that the next text must be separated from the text before it."""
-        if not self.in_pre:
-            self.pending_gap = True
+        if not self._in_pre:
+            self._pending_gap = True
 
-    def newline(self) -> None:
+    def _end_line(self) -> None:
         """End the current line outside ``pre``, dropping its trailing spaces."""
-        if not self.in_pre:
-            while self.out and self.out[-1] in HORIZONTAL_SPACE:
-                self.out.pop()
-            self.out.append("\n")
-            self.pending_gap = False
+        if not self._in_pre:
+            while self._out and self._out[-1] in HORIZONTAL_SPACE:
+                self._out.pop()
+            self._out.append("\n")
+            self._pending_gap = False
 
     def handle_starttag(self, tag: str, attrs: List[Tuple[str, Optional[str]]]) -> None:
+        """Count an opening ``article``, or emit what the tag demands inside one.
+
+        Args:
+            tag: The tag name, in lower case.
+            attrs: The tag's attributes, each with its value or None.
+        """
         if tag == "article":
-            self.depth += 1
+            self._depth += 1
             return
-        if self.depth == 0 or self.skipping != "":
+        if self._depth == 0 or self._skipping != "":
             return
         classes = dict(attrs).get("class", "") or ""
         if tag in SKIP_TAGS or (tag == "a" and PERMANENT_LINK_CLASS in classes):
-            self.skipping = tag
+            self._skipping = tag
         elif tag == "pre":
-            self.newline()
-            self.in_pre = True
+            self._end_line()
+            self._in_pre = True
         elif tag in ("td", "th"):
-            self.out.append(" | ")
+            self._out.append(" | ")
         elif tag in BLOCK_TAGS:
-            self.newline()
+            self._end_line()
             if tag in HEADING_MARKERS:
-                self.out.append(HEADING_MARKERS[tag])
+                self._out.append(HEADING_MARKERS[tag])
             elif tag == "li":
-                self.out.append("- ")
+                self._out.append("- ")
         elif tag in INLINE_TAGS:
-            self.gap()
+            self._mark_gap()
 
     def handle_endtag(self, tag: str) -> None:
+        """Count a closing ``article``, or end inside the article what the tag's start tag began.
+
+        Args:
+            tag: The tag name, in lower case.
+        """
         if tag == "article":
-            self.depth = max(0, self.depth - 1)
+            self._depth = max(0, self._depth - 1)
             return
-        if self.depth == 0:
+        if self._depth == 0:
             return
-        if self.skipping != "":
-            if tag == self.skipping:
-                self.skipping = ""
+        if self._skipping != "":
+            if tag == self._skipping:
+                self._skipping = ""
             return
         if tag == "pre":
-            self.in_pre = False
-            self.newline()
+            self._in_pre = False
+            self._end_line()
         elif tag in BLOCK_TAGS:
-            self.newline()
+            self._end_line()
         elif tag in INLINE_TAGS:
-            self.gap()
+            self._mark_gap()
 
     def handle_data(self, data: str) -> None:
-        if self.depth == 0 or self.skipping != "":
+        """Append the text: byte for byte inside ``pre``, else with its whitespace collapsed.
+
+        Args:
+            data: The text between two tags.
+        """
+        if self._depth == 0 or self._skipping != "":
             return
-        if self.in_pre:
-            self.out.append(data)
+        if self._in_pre:
+            self._out.append(data)
             return
         text = " ".join(data.split())
         if text == "":
-            if self.out and self.out[-1] not in ALL_SPACE:
-                self.out.append(" ")
+            if self._out and self._out[-1] not in ALL_SPACE:
+                self._out.append(" ")
             return
-        if self.out and self.out[-1] in ALL_SPACE:
+        if self._out and self._out[-1] in ALL_SPACE:
             text = text.lstrip(" ")
-            self.pending_gap = False
-        elif self.pending_gap and text[0] not in INLINE_PUNCTUATION:
-            self.out.append(" ")
-        self.pending_gap = False
+            self._pending_gap = False
+        elif self._pending_gap and text[0] not in INLINE_PUNCTUATION:
+            self._out.append(" ")
+        self._pending_gap = False
         if text != "":
-            self.out.append(text)
+            self._out.append(text)
 
 
 def extract_text(html: str) -> str:
@@ -189,15 +211,15 @@ def extract_text(html: str) -> str:
     """
     parser = ArticleText()
     parser.feed(html)
-    return "".join(parser.out).strip("\n") + "\n"
+    return parser.get_text().strip("\n") + "\n"
 
 
-def default_standards_dir() -> Path:
+def find_default_standards_dir() -> Path:
     """Return the standards folder beside this tool."""
     return Path(__file__).resolve().parent / STANDARDS_DIRNAME
 
 
-def label(standards: Path, path: Path, repo: Optional[Path] = None) -> str:
+def label_path(standards: Path, path: Path, repo: Optional[Path] = None) -> str:
     """Return a path as reports name it: inside the package by the package's name, else by the repo.
 
     Args:
@@ -268,7 +290,7 @@ def read_manifest(standards: Path) -> Dict[str, object]:
         ValueError: When the manifest is missing, unparsable or not an object.
     """
     path = standards / MANIFEST_NAME
-    name = label(standards, path)
+    name = label_path(standards, path)
     if not path.is_file():
         raise ValueError(name + ": package missing")
     try:
@@ -291,7 +313,7 @@ def write_manifest(standards: Path, manifest: Dict[str, object]) -> None:
     write_text(path, json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
 
 
-def language_name(name: str) -> str:
+def find_language_name(name: str) -> str:
     """Return the canonical name of a language given on the command line.
 
     Args:
@@ -318,7 +340,7 @@ def split_languages(value: Optional[str]) -> Optional[List[str]]:
     """
     if value is None:
         return None
-    return [language_name(part) for part in value.split(",") if part.strip() != ""]
+    return [find_language_name(part) for part in value.split(",") if part.strip() != ""]
 
 
 def parse_rule(lines: List[str], start: int) -> Tuple[Optional[Rule], int, List[str]]:
@@ -477,7 +499,8 @@ def parse_counts(cell: str) -> Optional[Tuple[int, int]]:
         else counts
 
 
-def coverage_problems(text: str, sections: Optional[Dict[str, Tuple[int, int]]], rules: Dict[str, Meta]) -> List[str]:
+def find_coverage_problems(text: str, sections: Optional[Dict[str, Tuple[int, int]]],
+                           rules: Dict[str, Meta]) -> List[str]:
     """Check a document's source coverage table, and against its snapshots' sections when they are given.
 
     Args:
@@ -570,7 +593,8 @@ def fetch_url(url: str) -> str:
         return response.read().decode("utf-8")
 
 
-def manifest_problems(standards: Path, manifest: Dict[str, object]) -> Tuple[Dict[str, str], Dict[str, str], List[str]]:
+def find_manifest_problems(standards: Path, manifest: Dict[str, object]) -> Tuple[
+        Dict[str, str], Dict[str, str], List[str]]:
     """Check the manifest's shape and build the lookups the other checks need.
 
     Args:
@@ -580,7 +604,7 @@ def manifest_problems(standards: Path, manifest: Dict[str, object]) -> Tuple[Dic
     Returns:
         The document path to sha256, the source id to snapshot path, and the problems.
     """
-    name = label(standards, standards / MANIFEST_NAME)
+    name = label_path(standards, standards / MANIFEST_NAME)
     problems = []  # type: List[str]
     for key in MANIFEST_KEYS:
         if key not in manifest:
@@ -646,7 +670,8 @@ def manifest_problems(standards: Path, manifest: Dict[str, object]) -> Tuple[Dic
     return documents, snapshots, problems
 
 
-def document_problems(standards: Path, documents: Dict[str, str]) -> Tuple[Dict[str, str], List[str]]:
+def find_document_problems(standards: Path, documents: Dict[str, str]) -> Tuple[
+        Dict[str, str], List[str]]:
     """Check that every document exists with its manifest hash and that nothing unlisted is installed.
 
     Args:
@@ -660,7 +685,7 @@ def document_problems(standards: Path, documents: Dict[str, str]) -> Tuple[Dict[
     problems = []  # type: List[str]
     for path, sha256 in documents.items():
         file = standards / path
-        name = label(standards, file)
+        name = label_path(standards, file)
         if not file.is_file():
             problems.append("{}: missing".format(name))
             continue
@@ -674,11 +699,12 @@ def document_problems(standards: Path, documents: Dict[str, str]) -> Tuple[Dict[
             problems.append(name + ": not UTF-8 text")
     for file in sorted(standards.glob("*.md")):
         if file.name not in documents:
-            problems.append("{}: not listed in the manifest".format(label(standards, file)))
+            problems.append("{}: not listed in the manifest".format(label_path(standards, file)))
     return texts, problems
 
 
-def snapshot_problems(standards: Path, manifest: Dict[str, object], snapshots: Dict[str, str]) -> List[str]:
+def find_snapshot_problems(standards: Path, manifest: Dict[str, object],
+                           snapshots: Dict[str, str]) -> List[str]:
     """Check that every snapshot exists with the hash the manifest records for its source.
 
     Args:
@@ -692,14 +718,15 @@ def snapshot_problems(standards: Path, manifest: Dict[str, object], snapshots: D
             continue
         file = standards / snapshots[str(source["id"])]
         if not file.is_file():
-            problems.append("{}: missing".format(label(standards, file)))
+            problems.append("{}: missing".format(label_path(standards, file)))
         elif digest_file(file) != source.get("sha256"):
-            problems.append("{}: hash differs from the manifest; run snapshot".format(label(standards, file)))
+            problems.append("{}: hash differs from the manifest; run snapshot".format(
+                label_path(standards, file)))
     return problems
 
 
-def rule_problems(standards: Path, manifest: Dict[str, object],
-                  texts: Dict[str, str]) -> Tuple[Dict[str, Meta], List[str]]:
+def find_rule_problems(standards: Path, manifest: Dict[str, object],
+                       texts: Dict[str, str]) -> Tuple[Dict[str, Meta], List[str]]:
     """Parse every document's rules and check IDs, namespaces, retirement and duplicates.
 
     Args:
@@ -715,7 +742,7 @@ def rule_problems(standards: Path, manifest: Dict[str, object],
     parsed = []  # type: List[Tuple[str, List[Rule]]]
     for path, text in texts.items():
         found, reported = parse_rules(text)
-        name = label(standards, standards / path)
+        name = label_path(standards, standards / path)
         problems += ["{}: {}".format(name, problem) for problem in reported]
         parsed.append((name, found))
     namespaces = cast(Dict[str, str], manifest.get("namespaces", {}))
@@ -735,7 +762,7 @@ def rule_problems(standards: Path, manifest: Dict[str, object],
     return rules, problems
 
 
-def arch_problems(standards: Path, repo: Path, texts: Dict[str, str]) -> List[str]:
+def find_arch_problems(standards: Path, repo: Path, texts: Dict[str, str]) -> List[str]:
     """Check that every ARCH rule ID the standards name is labelled in the repository's rules file.
 
     Args:
@@ -749,7 +776,7 @@ def arch_problems(standards: Path, repo: Path, texts: Dict[str, str]) -> List[st
     if not named:
         return []
     rules_file = repo / ARCH_RULES_FILE
-    name = label(standards, rules_file, repo)
+    name = label_path(standards, rules_file, repo)
     if not rules_file.is_file():
         return ["{}: missing, so {} cannot be confirmed".format(name, ", ".join(sorted(named)))]
     text = rules_file.read_text(encoding="utf-8")
@@ -757,7 +784,7 @@ def arch_problems(standards: Path, repo: Path, texts: Dict[str, str]) -> List[st
             for rule_id in sorted(named) if rule_id not in text]
 
 
-def exceptions_problems(standards: Path, repo: Path, rules: Dict[str, Meta]) -> List[str]:
+def find_exceptions_problems(standards: Path, repo: Path, rules: Dict[str, Meta]) -> List[str]:
     """Check an adopting repository's exceptions file, when it has one.
 
     Args:
@@ -768,7 +795,7 @@ def exceptions_problems(standards: Path, repo: Path, rules: Dict[str, Meta]) -> 
     path = repo / EXCEPTIONS_NAME
     if not path.is_file():
         return []
-    name = label(standards, path, repo)
+    name = label_path(standards, path, repo)
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as exc:
@@ -831,19 +858,19 @@ def check(standards: Path, repo: Optional[Path], full: bool) -> int:
     rules = {}  # type: Dict[str, Meta]
     texts = {}  # type: Dict[str, str]
     if manifest is not None:
-        documents, snapshots, found = manifest_problems(standards, manifest)
+        documents, snapshots, found = find_manifest_problems(standards, manifest)
         problems += found
-        texts, found = document_problems(standards, documents)
+        texts, found = find_document_problems(standards, documents)
         problems += found
         if full:
-            problems += snapshot_problems(standards, manifest, snapshots)
-        rules, found = rule_problems(standards, manifest, texts)
+            problems += find_snapshot_problems(standards, manifest, snapshots)
+        rules, found = find_rule_problems(standards, manifest, texts)
         problems += found
         for document in cast(List[Dict[str, object]], manifest.get("documents", [])):
             path = str(document.get("path", ""))
             if path not in texts:
                 continue
-            name = label(standards, standards / path)
+            name = label_path(standards, standards / path)
             sources = [str(x) for x in cast(List[object], document.get("sources", []))]
             if not sources:
                 if COVERAGE_HEADING in texts[path]:
@@ -858,11 +885,11 @@ def check(standards: Path, repo: Optional[Path], full: bool) -> int:
                         for key, value in snapshot_sections(snapshot.read_text(encoding="utf-8")).items():
                             sections.setdefault(key, value)
             problems += ["{}: {}".format(name, problem)
-                         for problem in coverage_problems(texts[path], sections, rules)]
+                         for problem in find_coverage_problems(texts[path], sections, rules)]
         if full and repo is not None:
-            problems += arch_problems(standards, repo, texts)
+            problems += find_arch_problems(standards, repo, texts)
     if repo is not None:
-        problems += exceptions_problems(standards, repo, rules)
+        problems += find_exceptions_problems(standards, repo, rules)
     for problem in problems:
         print(problem)
     if not problems:
@@ -886,7 +913,7 @@ def resolve(standards: Path, languages: Optional[List[str]], review: bool, repo:
         0, or 1 when a file is missing, unlisted, or differs from its manifest hash.
     """
     manifest = read_manifest(standards)
-    name = label(standards, standards / MANIFEST_NAME)
+    name = label_path(standards, standards / MANIFEST_NAME)
     version = manifest.get("version")
     if not isinstance(version, str) or not version:
         raise ValueError(name + ": version is missing")
@@ -904,7 +931,7 @@ def resolve(standards: Path, languages: Optional[List[str]], review: bool, repo:
     files = []  # type: List[Dict[str, str]]
     for document in wanted:
         path = standards / document
-        reported = label(standards, path)
+        reported = label_path(standards, path)
         if not path.is_file():
             raise ValueError(reported + ": missing")
         digest = digest_file(path)
@@ -957,7 +984,7 @@ def index(standards: Path, namespace: Optional[str], languages: Optional[List[st
     return EXIT_OK
 
 
-def upstream(standards: Path, fetch: Callable[[str], str]) -> int:
+def check_upstream(standards: Path, fetch: Callable[[str], str]) -> int:
     """Compare each source page with its snapshot and report a unified diff; write nothing.
 
     Args:
@@ -1044,14 +1071,15 @@ def freeze(standards: Path) -> int:
         if path.is_file():
             document["sha256"] = digest_file(path)
         else:
-            missing.append(label(standards, path) + ": missing")
+            missing.append(label_path(standards, path) + ": missing")
     if missing:
         for problem in missing:
             print(problem, file=sys.stderr)
         return EXIT_ERROR
     write_manifest(standards, manifest)
     print("freeze: wrote {} document hashes to {}".format(
-        len(cast(List[object], manifest.get("documents", []))), label(standards, standards / MANIFEST_NAME)))
+        len(cast(List[object], manifest.get("documents", []))),
+        label_path(standards, standards / MANIFEST_NAME)))
     return EXIT_OK
 
 
@@ -1087,7 +1115,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         The command's exit code; 1 when a file is missing, unparsable or fails its check.
     """
     args = build_parser().parse_args(argv)
-    standards = Path(args.standards).resolve() if args.standards else default_standards_dir()
+    standards = Path(args.standards).resolve() if args.standards else find_default_standards_dir()
     given_repo = getattr(args, "repo", None)
     repo = Path(given_repo).resolve() if given_repo else None
     try:
@@ -1098,7 +1126,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         if args.command == "index":
             return index(standards, args.namespace, split_languages(args.languages))
         if args.command == "upstream":
-            return upstream(standards, fetch_url)
+            return check_upstream(standards, fetch_url)
         if args.command == "snapshot":
             return snapshot(standards, fetch_url)
         return freeze(standards)

@@ -151,7 +151,7 @@ class StandardsToolTests(unittest.TestCase):
         self.assertEqual(tool.snapshot_sections(mixed), {"1": (1, 0)})
 
     def test_default_standards_dir_is_beside_the_tool(self) -> None:
-        self.assertEqual(tool.default_standards_dir(), ROOT / "standards")
+        self.assertEqual(tool.find_default_standards_dir(), ROOT / "standards")
 
     def test_resolve_lists_ordered_files_offline(self) -> None:
         with mock.patch.object(tool, "fetch_url", side_effect=AssertionError("network used")):
