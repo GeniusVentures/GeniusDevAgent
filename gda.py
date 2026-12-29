@@ -99,12 +99,12 @@ def _check_meta(path: Path, root: Path, required: List[str], folder: Optional[st
     try:
         meta, _ = parse_frontmatter(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        return ["{}: {}".format(label, exc)]
-    errors = ["{}: missing {}".format(label, key) for key in required
+        return [f"{label}: {exc}"]
+    errors = [f"{label}: missing {key}" for key in required
               if meta.get(key) is None or meta.get(key) == ""]
     if (folder is not None and meta.get("name") is not None and meta["name"] != "" and
             meta["name"] != folder):
-        errors.append("{}: name '{}' must equal folder '{}'".format(label, meta["name"], folder))
+        errors.append(f"{label}: name '{meta['name']}' must equal folder '{folder}'")
     return errors
 
 
@@ -122,7 +122,7 @@ def check(root: Path) -> List[str]:
     for skill in list_skill_dirs(root, True):
         md = skill / "SKILL.md"
         if not md.is_file():
-            errors.append("{}: missing SKILL.md".format(skill.relative_to(root).as_posix()))
+            errors.append(f"{skill.relative_to(root).as_posix()}: missing SKILL.md")
             continue
         errors += _check_meta(md, root, ["name", "description"], skill.name)
     for agent in list_agent_files(root):
@@ -130,7 +130,7 @@ def check(root: Path) -> List[str]:
     for section in RULE_SECTIONS:
         rule = root / "rules" / (section + ".md")
         if not rule.is_file() or rule.read_text(encoding="utf-8").strip() == "":
-            errors.append("rules/{}.md: missing or empty rule section '{}'".format(section, section))
+            errors.append(f"rules/{section}.md: missing or empty rule section '{section}'")
     errors += find_standards_errors(root)
     return errors
 
@@ -156,7 +156,7 @@ def find_standards_errors(root: Path) -> List[str]:
                                "--full"],
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
     except OSError as exc:
-        return ["standards: package check could not run: {}".format(exc)]
+        return [f"standards: package check could not run: {exc}"]
     lines = [line for line in proc.stdout.splitlines() if line.strip() != ""]
     if proc.returncode == 0:
         return []
@@ -238,7 +238,7 @@ def _quote_toml(value: str) -> str:
         if ch in _TOML_ESC:
             out.append(_TOML_ESC[ch])
         elif ord(ch) < 0x20 or ord(ch) == 0x7F:
-            out.append("\\u{:04x}".format(ord(ch)))
+            out.append(f"\\u{ord(ch):04x}")
         else:
             out.append(ch)
     return '"' + "".join(out) + '"'
@@ -251,8 +251,9 @@ def render_codex_agent(meta: Dict[str, str], body: str) -> str:
         meta: The agent's front matter; its name and description are used.
         body: The text after the front matter, which becomes developer_instructions.
     """
-    return "name = {}\ndescription = {}\ndeveloper_instructions = {}\n".format(
-        _quote_toml(meta["name"]), _quote_toml(meta["description"]), _quote_toml(body))
+    return (f"name = {_quote_toml(meta['name'])}\n"
+            f"description = {_quote_toml(meta['description'])}\n"
+            f"developer_instructions = {_quote_toml(body)}\n")
 
 
 _YAML_RISKY = re.compile(r"^[\s\-?:,\[\]{}#&*!|>'\"%@`]|: | #|\s$|[\r\n]")
@@ -270,8 +271,8 @@ def render_copilot_agent(meta: Dict[str, str], body: str) -> str:
         meta: The agent's front matter; its name and description are used.
         body: The text after the front matter.
     """
-    return "---\nname: {}\ndescription: {}\n---\n{}".format(
-        _quote_yaml(meta["name"]), _quote_yaml(meta["description"]), body)
+    return (f"---\nname: {_quote_yaml(meta['name'])}\n"
+            f"description: {_quote_yaml(meta['description'])}\n---\n{body}")
 
 
 def _resolve_codex_home_rel(home: Path, env: Mapping[str, str]) -> Optional[str]:
@@ -328,10 +329,11 @@ def _list_standards_files(root: Path) -> List[Tuple[Path, bytes]]:
         entries.append((CODING_STANDARDS_SKILL / STANDARDS_TOOL,
                         _normalize_newlines(tool.read_bytes())))
     else:
-        print("warning: {} is missing; the standards tool is not installed".format(STANDARDS_TOOL), file=sys.stderr)
+        print(f"warning: {STANDARDS_TOOL} is missing; the standards tool is not installed",
+              file=sys.stderr)
     base = root / STANDARDS_DIR
     if not base.is_dir():
-        print("warning: {}: package missing; no standards documents are installed".format(STANDARDS_DIR),
+        print(f"warning: {STANDARDS_DIR}: package missing; no standards documents are installed",
               file=sys.stderr)
         return entries
     for src in sorted(base.glob("*.md")) + [base / "manifest.json"]:
@@ -365,7 +367,7 @@ def build_desired_files(root: Path, home: Path, gsm: bool,
         meta, body = parse_frontmatter(source.decode("utf-8"))
         name = meta.get("name", "")
         if name == "" or Path(name).name != name or name in (".", ".."):
-            print("warning: skipping agent with unusable name: {}".format(agent), file=sys.stderr)
+            print(f"warning: skipping agent with unusable name: {agent}", file=sys.stderr)
             continue
         for path, kind in _build_agent_targets(home, name, codex_rel):
             if kind == "claude":
@@ -409,7 +411,7 @@ def _tracked_files(state: Dict[str, object]) -> Dict[str, str]:
     for rel, digest in dict(state.get("files", {})).items():
         parts = rel.replace("\\", "/").split("/")
         if Path(rel).is_absolute() or rel.startswith("/") or ".." in parts or ":" in rel:
-            print("warning: ignoring unsafe state entry: {}".format(rel), file=sys.stderr)
+            print(f"warning: ignoring unsafe state entry: {rel}", file=sys.stderr)
             continue
         files[rel] = digest
     return files
@@ -430,7 +432,7 @@ def _save_state(home: Path, state: Dict[str, object]) -> None:
             handle.write(json.dumps(state, indent=2, sort_keys=True) + "\n")
         os.replace(tmp, str(path))
     except BaseException:
-        if os.path.exists(tmp):
+        if Path(tmp).exists():
             os.unlink(tmp)
         raise
 
@@ -488,7 +490,7 @@ def _remove_if_ours(home: Path, rel: str, digest: str, codex_homes: Tuple[Option
     if not force and _hash_bytes(path.read_bytes()) != digest:
         return "edited"
     path.unlink()
-    print("removed: {}".format(path))
+    print(f"removed: {path}")
     _prune(home, path.parent, codex_homes)
     return "removed"
 
@@ -583,7 +585,7 @@ def install(root: Path, home: Path, gsm: bool, env: Mapping[str, str], force: bo
     try:
         blocked = [] if force else _find_foreign_skill_folders(desired, home, old)
         for folder in blocked:
-            print("skipped (not ours): {}".format(folder))
+            print(f"skipped (not ours): {folder}")
             counts["skipped"] += 1
         for path, data in sorted(desired.items()):
             if any(b in path.parents for b in blocked):
@@ -592,14 +594,14 @@ def install(root: Path, home: Path, gsm: bool, env: Mapping[str, str], force: bo
             try:
                 outcome, digest = _install_file(path, data, rel, old, force)
             except OSError as exc:
-                print("skipped (error): {}: {}".format(path, exc))
+                print(f"skipped (error): {path}: {exc}")
                 counts["skipped"] += 1
                 continue
             if outcome in ("written", "unchanged"):
                 new[rel] = digest
                 counts[outcome] += 1
             else:
-                print("skipped ({}): {}".format("not ours" if outcome == "foreign" else outcome, path))
+                print(f"skipped ({'not ours' if outcome == 'foreign' else outcome}): {path}")
                 counts["skipped"] += 1
         desired_rel = {_format_rel_path(home, p) for p in desired}
         for rel, digest in sorted(old.items()):
@@ -608,12 +610,12 @@ def install(root: Path, home: Path, gsm: bool, env: Mapping[str, str], force: bo
             try:
                 result = _remove_if_ours(home, rel, digest, homes, force)
             except OSError as exc:
-                print("skipped (error): {}: {}".format(home / rel, exc))
+                print(f"skipped (error): {home / rel}: {exc}")
                 counts["skipped"] += 1
                 continue
             new.pop(rel, None)
             if result == "edited":
-                print("kept (edited, no longer ours): {}".format(home / rel))
+                print(f"kept (edited, no longer ours): {home / rel}")
                 counts["skipped"] += 1
             elif result == "removed":
                 counts["removed"] += 1
@@ -622,7 +624,8 @@ def install(root: Path, home: Path, gsm: bool, env: Mapping[str, str], force: bo
         if codex_rel is not None:
             state["codex_home"] = codex_rel
         _save_state(home, state)
-    print("install: {written} written, {unchanged} unchanged, {skipped} skipped, {removed} removed".format(**counts))
+    print(f"install: {counts['written']} written, {counts['unchanged']} unchanged, "
+          f"{counts['skipped']} skipped, {counts['removed']} removed")
     return 1 if counts["skipped"] != 0 else 0
 
 
@@ -644,11 +647,11 @@ def uninstall(home: Path) -> int:
         try:
             result = _remove_if_ours(home, rel, digest, homes)
         except OSError as exc:
-            print("skipped (error): {}: {}".format(home / rel, exc))
+            print(f"skipped (error): {home / rel}: {exc}")
             skipped += 1
             continue
         if result == "edited":
-            print("skipped (edited): {}".format(home / rel))
+            print(f"skipped (edited): {home / rel}")
             skipped += 1
         elif result == "removed":
             removed += 1
@@ -656,7 +659,7 @@ def uninstall(home: Path) -> int:
     if state.is_file():
         state.unlink()
         _prune(home, state.parent, homes)
-    print("uninstall: {} removed, {} skipped".format(removed, skipped))
+    print(f"uninstall: {removed} removed, {skipped} skipped")
     return 1 if skipped != 0 else 0
 
 
@@ -677,13 +680,13 @@ def update(root: Path, home: Path, env: Mapping[str, str]) -> int:
         return 1
     clone = state.get("clone")
     if clone and Path(str(clone)).exists() and Path(str(clone)) != root:
-        print("warning: installed from {} but updating {}".format(clone, root), file=sys.stderr)
+        print(f"warning: installed from {clone} but updating {root}", file=sys.stderr)
     old_commit = _commit(root)
     code, out = _capture_git(["pull", "--ff-only"], root)
     if code != 0:
-        print("git pull failed: {}".format(out), file=sys.stderr)
+        print(f"git pull failed: {out}", file=sys.stderr)
         return 1
-    print("commit: {} -> {}".format(old_commit, _commit(root)))
+    print(f"commit: {old_commit} -> {_commit(root)}")
     return install(root, home, bool(state.get("gsm")), env)
 
 
@@ -719,12 +722,11 @@ def render_block(root: Path, sections: List[str], commit: str, newline: str) -> 
     unknown = [s for s in sections if s not in RULE_SECTIONS]
     if len(unknown) > 0 or len(sections) == 0:
         listed = ", ".join(unknown)
-        raise ValueError("unknown rule section: {}".format(
-            listed if listed != "" else "none given"))
+        raise ValueError(f"unknown rule section: {listed if listed != '' else 'none given'}")
     body = _read_section_text(root, sections)
-    start = "<!-- gda:rules:start sections={} commit={} sha256={} -->".format(
-        ",".join(s for s in RULE_SECTIONS if s in sections), commit,
-        _hash_bytes(body.encode("utf-8")))
+    listed = ",".join(s for s in RULE_SECTIONS if s in sections)
+    start = (f"<!-- gda:rules:start sections={listed} commit={commit} "
+             f"sha256={_hash_bytes(body.encode('utf-8'))} -->")
     return start + newline + body.replace("\n", newline) + END_MARK
 
 
@@ -795,7 +797,7 @@ def _read_text(path: Path) -> Optional[str]:
 def _warn_size(path: Path) -> None:
     """Warn on stderr when a file is over the size at which Codex stops reading project docs."""
     if path.is_file() and path.stat().st_size > CODEX_LIMIT:
-        print("warning: {} is over 32 KiB; Codex stops reading project docs at that size".format(path),
+        print(f"warning: {path} is over 32 KiB; Codex stops reading project docs at that size",
               file=sys.stderr)
 
 
@@ -817,7 +819,7 @@ def _write_bytes(path: Path, data: bytes) -> None:
             shutil.copymode(str(target), tmp)
         os.replace(tmp, str(target))
     except BaseException:
-        if os.path.exists(tmp):
+        if Path(tmp).exists():
             os.unlink(tmp)
         raise
 
@@ -860,10 +862,10 @@ def _load_block(agents: Path) -> Tuple[str, Tuple[int, int, Dict[str, str]]]:
     """
     text = _read_text(agents)
     if text is None:
-        raise ValueError("{} not found".format(agents))
+        raise ValueError(f"{agents} not found")
     block = find_block(text)
     if block is None:
-        raise ValueError("no gda:rules block in {}".format(agents))
+        raise ValueError(f"no gda:rules block in {agents}")
     return text, block
 
 
@@ -883,22 +885,22 @@ def add_rules(root: Path, repo: Path, sections: List[str]) -> int:
     agents, claude = repo / "AGENTS.md", repo / "CLAUDE.md"
     try:
         if claude.exists() and not claude.is_file():
-            raise ValueError("{} is not a regular file".format(claude))
+            raise ValueError(f"{claude} is not a regular file")
         text = _read_text(agents)
         if text is None:
             text = ""
         if find_block(text) is not None:
-            print("{} already has a gda:rules block; use rules update".format(agents), file=sys.stderr)
+            print(f"{agents} already has a gda:rules block; use rules update", file=sys.stderr)
             return 1
         newline = _detect_newline(text.encode("utf-8"))
         block = render_block(root, sections, _commit(root), newline)
-        if agents.exists() and claude.exists() and os.path.samefile(str(agents), str(claude)):
-            print("{} is the same file as AGENTS.md; skipping the import".format(claude))
+        if agents.exists() and claude.exists() and agents.samefile(claude):
+            print(f"{claude} is the same file as AGENTS.md; skipping the import")
             claude_text = None
         else:
             claude_text = _build_claude_import(_read_text(claude))
     except (OSError, ValueError) as exc:
-        print("rules add: {}".format(exc), file=sys.stderr)
+        print(f"rules add: {exc}", file=sys.stderr)
         return 1
     if text != "":
         if not text.endswith("\n"):
@@ -911,7 +913,7 @@ def add_rules(root: Path, repo: Path, sections: List[str]) -> int:
         if claude_text is not None:
             _write(claude, claude_text)
     except OSError as exc:
-        print("rules add: {}".format(exc), file=sys.stderr)
+        print(f"rules add: {exc}", file=sys.stderr)
         try:
             if original is None:
                 agents.unlink()
@@ -920,7 +922,7 @@ def add_rules(root: Path, repo: Path, sections: List[str]) -> int:
         except OSError:
             pass
         return 1
-    print("rules add: wrote {}".format(agents))
+    print(f"rules add: wrote {agents}")
     _warn_size(agents)
     return 0
 
@@ -942,14 +944,14 @@ def update_rules(root: Path, repo: Path) -> int:
         sections = [s for s in attrs["sections"].split(",") if s != ""]
         block = render_block(root, sections, _commit(root), _detect_newline(text.encode("utf-8")))
     except (OSError, ValueError) as exc:
-        print("rules update: {}".format(exc), file=sys.stderr)
+        print(f"rules update: {exc}", file=sys.stderr)
         return 1
     try:
         _write(agents, text[:start] + block + text[end:])
     except OSError as exc:
-        print("rules update: {}".format(exc), file=sys.stderr)
+        print(f"rules update: {exc}", file=sys.stderr)
         return 1
-    print("rules update: {} at commit {}".format(attrs["sections"], _commit(root)))
+    print(f"rules update: {attrs['sections']} at commit {_commit(root)}")
     _warn_size(agents)
     return 0
 
@@ -970,15 +972,15 @@ def check_rules(root: Path, repo: Path, latest: bool) -> int:
     try:
         text, (start, end, attrs) = _load_block(agents)
     except (OSError, ValueError) as exc:
-        print("rules check: {}".format(exc), file=sys.stderr)
+        print(f"rules check: {exc}", file=sys.stderr)
         return 1
     _warn_size(agents)
     if _hash_bytes(_extract_block_body(text, (start, end)).encode("utf-8")) != attrs["sha256"]:
         print("rules check: block was edited by hand; run rules update", file=sys.stderr)
         return 1
     if latest and attrs["commit"] != _commit(root):
-        print("rules check: block is at {}, clone is at {}; run rules update".format(
-            attrs["commit"], _commit(root)), file=sys.stderr)
+        print(f"rules check: block is at {attrs['commit']}, clone is at {_commit(root)}; "
+              f"run rules update", file=sys.stderr)
         return 1
     print("rules check: ok")
     return 0
@@ -1093,11 +1095,11 @@ def configure_gsd(repo: Path, check_only: bool = False, migrate: bool = False,
                   (" --migrate" if migrate else ""), file=sys.stderr)
             return 1
         _write(path, json.dumps(config, indent=2, ensure_ascii=False) + "\n")
-        print("gsd: configured {}".format(path))
+        print(f"gsd: configured {path}")
         print("gsd: verify actual skill resolution and invocation in your installed GSD runtime")
         return 0
     except (OSError, ValueError) as exc:
-        print("gsd: {}".format(exc), file=sys.stderr)
+        print(f"gsd: {exc}", file=sys.stderr)
         return 1
 
 
@@ -1327,12 +1329,12 @@ def _describe_finding_problem(finding: object, index: int) -> Optional[str]:
     Returns:
         The message a finding is rejected with, or None when it supports a pass.
     """
-    where = "coding standards evidence: findings[{}]".format(index)
+    where = f"coding standards evidence: findings[{index}]"
     if not isinstance(finding, dict):
         return where + " is not an object"
     for key in FINDING_TEXT_KEYS:
         if not _is_text(finding.get(key)):
-            return "{}.{} is missing or has the wrong type".format(where, key)
+            return f"{where}.{key} is missing or has the wrong type"
     if not _is_number_or_none(finding.get("line")):
         return where + ".line is missing or has the wrong type"
     if not _is_text_or_none(finding.get("exception")):
@@ -1340,13 +1342,13 @@ def _describe_finding_problem(finding: object, index: int) -> Optional[str]:
     if RULE_ID.fullmatch(finding["rule"]) is None:
         return where + ".rule is not a rule identifier"
     if finding["origin"] not in FINDING_ORIGINS:
-        return "{}.origin is missing or has the wrong type".format(where)
+        return f"{where}.origin is missing or has the wrong type"
     if finding["severity"] not in FINDING_SEVERITIES:
         return where + ".severity must be warning or critical"
     if finding["disposition"] not in FINDING_DISPOSITIONS:
         return where + ".disposition must be fixed, accepted or open"
     if finding["disposition"] == "open":
-        return "unaccepted coding standards finding {}".format(finding["id"])
+        return f"unaccepted coding standards finding {finding['id']}"
     return None
 
 
@@ -1367,7 +1369,7 @@ def _describe_cleanup_problem(cleanup: object, files: Set[str],
         return where + " is missing or has the wrong type"
     for key in CLEANUP_LIST_KEYS:
         if not isinstance(cleanup.get(key), list):
-            return "{}.{} is missing or has the wrong type".format(where, key)
+            return f"{where}.{key} is missing or has the wrong type"
     if not _is_number_or_none(cleanup.get("corrected")) or cleanup.get("corrected") is None:
         return where + ".corrected is missing or has the wrong type"
     if not _is_text_list(cleanup["reviewed_in_full"]) or not _is_text_list(cleanup["remaining"]):
@@ -1378,11 +1380,11 @@ def _describe_cleanup_problem(cleanup: object, files: Set[str],
         if (not isinstance(entry, dict) or not _is_text(entry.get("path")) or
                 not _is_text(entry.get("reason")) or
                 not _is_text_or_none(entry.get("exception"))):
-            return "{}.excluded[{}] must have path and reason".format(where, index)
+            return f"{where}.excluded[{index}] must have path and reason"
         excluded.add(entry["path"])
     for path in sorted(code_paths):
         if path not in files or (path not in reviewed and path not in excluded):
-            return "{} was changed but is not reviewed in full or excluded".format(path)
+            return f"{path} was changed but is not reviewed in full or excluded"
     return None
 
 
@@ -1404,33 +1406,33 @@ def describe_evidence_problem(block: object, version: str, code_paths: Set[str],
         return where + " is not a JSON object"
     for key in EVIDENCE_TEXT_KEYS:
         if not isinstance(block.get(key), str):
-            return "{}: {} is missing or has the wrong type".format(where, key)
+            return f"{where}: {key} is missing or has the wrong type"
     for key in EVIDENCE_LIST_KEYS:
         if not isinstance(block.get(key), list):
-            return "{}: {} is missing or has the wrong type".format(where, key)
+            return f"{where}: {key} is missing or has the wrong type"
     for key in EVIDENCE_TEXT_LIST_KEYS:
         if not _is_text_list(block[key]):
-            return "{}: {} must be a list of text".format(where, key)
+            return f"{where}: {key} must be a list of text"
     if block["standards_version"] != version:
         return where + ": standards version differs from the approved package"
     outcome = block["outcome"]
     if outcome not in EVIDENCE_OUTCOMES:
-        return "{}: outcome is missing or has the wrong type".format(where)
+        return f"{where}: outcome is missing or has the wrong type"
     if outcome == "not_applicable":
         if not _is_text(block.get("reason")):
             return where + ": not_applicable needs a reason"
     else:
         for key in ("languages", "manual_rules"):
             if block[key] == []:
-                return "{}: {} needs a non-empty {}".format(where, outcome, key)
+                return f"{where}: {outcome} needs a non-empty {key}"
     for language in block["languages"]:
         if language not in EVIDENCE_LANGUAGES:
-            return "{}: unknown language {}".format(where, language)
+            return f"{where}: unknown language {language}"
     for index, entry in enumerate(block["automated_checks"]):
         if (not isinstance(entry, dict) or not _is_text(entry.get("tool")) or
                 not isinstance(entry.get("result"), str) or
                 entry.get("status") not in CHECK_STATUSES):
-            return "{}: automated_checks[{}] must name a tool, a status and a result".format(where, index)
+            return f"{where}: automated_checks[{index}] must name a tool, a status and a result"
         if entry["status"] == "passed" and entry["result"].strip() == "":
             return "a check that passed must carry its result"
     if (outcome == "findings") != (block["findings"] != []):
@@ -1443,7 +1445,7 @@ def describe_evidence_problem(block: object, version: str, code_paths: Set[str],
         if (not isinstance(entry, dict) or not _is_text(entry.get("check")) or
                 not _is_text(entry.get("impact")) or
                 not _is_text_or_none(entry.get("exception"))):
-            return "{}: missing_verification[{}] must have check, impact and exception".format(where, index)
+            return f"{where}: missing_verification[{index}] must have check, impact and exception"
     problem = _describe_cleanup_problem(block.get("cleanup"), set(block["files"]), code_paths)
     if problem is not None:
         return problem
@@ -1453,7 +1455,7 @@ def describe_evidence_problem(block: object, version: str, code_paths: Set[str],
     named += [entry["exception"] for entry in block["cleanup"]["excluded"] if entry.get("exception") is not None]
     for name in named:
         if name not in approved:
-            return "exception {} is not approved at the base revision".format(name)
+            return f"exception {name} is not approved at the base revision"
     return None
 
 
@@ -1749,7 +1751,7 @@ def check_gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
               "semantic/independent review still required")
         return 0
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
-        print("gsd evidence: {}".format(exc), file=sys.stderr)
+        print(f"gsd evidence: {exc}", file=sys.stderr)
         return 1
 
 
@@ -1818,10 +1820,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.command == "rules":
         repo = Path(args.repo).resolve()
         if not repo.is_dir():
-            print("not a folder: {}".format(repo), file=sys.stderr)
+            print(f"not a folder: {repo}", file=sys.stderr)
             return 1
         if repo == Path.home().resolve():
-            print("refusing to put rules in the home folder: {}".format(repo), file=sys.stderr)
+            print(f"refusing to put rules in the home folder: {repo}", file=sys.stderr)
             return 1
         if args.rules_command == "add":
             sections = [s.strip() for s in args.sections.split(",") if s.strip() != ""]
