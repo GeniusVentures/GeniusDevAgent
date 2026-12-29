@@ -142,8 +142,9 @@ def find_standards_errors(root: Path) -> List[str]:
         root: The repository whose package is checked, with its snapshots and rules file.
 
     Returns:
-        One error when it has no package; otherwise the tool's "path: message" lines,
-        which are empty when the package passes.
+        One error when it has no package, when this clone's tool is missing, when the check
+        cannot run, or when it fails with no output; otherwise the tool's "path: message"
+        lines, which are empty when the package passes.
     """
     base = root / STANDARDS_DIR
     if not base.is_dir():
@@ -320,8 +321,9 @@ def _list_standards_files(root: Path) -> List[Tuple[Path, bytes]]:
         root: The clone being installed from.
 
     Returns:
-        (path under the skill folder, bytes) pairs. The tool is always present. The
-        documents and manifest come from standards/ when it exists; snapshots never install.
+        (path under the skill folder, bytes) pairs. The tool is present when the clone has
+        one; otherwise a warning is printed and it is left out. The documents and manifest
+        come from standards/ when it exists; snapshots never install.
     """
     entries = []  # type: List[Tuple[Path, bytes]]
     tool = root / STANDARDS_TOOL
@@ -837,7 +839,8 @@ def _build_claude_import(existing: Optional[str]) -> Optional[str]:
 
     Returns:
         The text with "@AGENTS.md" added at the top, followed by a blank line in the file's
-        own line ending; None when the import line is already there.
+        own line ending; just "@AGENTS.md" and a newline when there is no file; None when
+        the import line is already there.
     """
     if existing is None:
         return IMPORT_LINE + "\n"
@@ -1228,7 +1231,7 @@ def find_standards_evidence(body: str, heading: str) -> Optional[str]:
         heading: The ATX heading of the section, in lower case.
 
     Returns:
-        The text of the first fenced block whose info string begins with ``json`` that
+        The text of the first fenced block whose info string's first word is ``json`` that
         sits after the heading, found as has_markdown_section finds it, and before the
         next heading of the same or higher level. None when there is no such section or
         no such block.
@@ -1530,7 +1533,8 @@ def _read_git_file(repo: Path, rev: str, path: str) -> str:
 def _find_task_folder(path: str) -> Optional[str]:
     """Return the task folder a path lies in, or None.
 
-    A task folder is .planning/quick/<task> or .planning/phases/<phase folder>/<task>.
+    A task folder is .planning/quick/<task> or .planning/phases/<phase folder>: the first three
+    parts of the path, since a phase's review records sit directly in the phase folder.
     """
     parts = path.split("/")
     if len(parts) >= 4 and parts[0] == ".planning" and parts[1] in ("quick", "phases"):
