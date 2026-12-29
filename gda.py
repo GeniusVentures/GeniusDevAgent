@@ -42,7 +42,7 @@ def parse_frontmatter(text: str) -> Tuple[Dict[str, str], str]:
         ValueError: When the front matter is missing or never closed.
     """
     lines = text.splitlines(keepends=True)
-    if not lines or lines[0].strip() != "---":
+    if len(lines) == 0 or lines[0].strip() != "---":
         raise ValueError("missing frontmatter")
     for end in range(1, len(lines)):
         if lines[end].strip() == "---":
@@ -100,8 +100,10 @@ def _check_meta(path: Path, root: Path, required: List[str], folder: Optional[st
         meta, _ = parse_frontmatter(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         return ["{}: {}".format(label, exc)]
-    errors = ["{}: missing {}".format(label, key) for key in required if not meta.get(key)]
-    if folder is not None and meta.get("name") and meta["name"] != folder:
+    errors = ["{}: missing {}".format(label, key) for key in required
+              if meta.get(key) is None or meta.get(key) == ""]
+    if (folder is not None and meta.get("name") is not None and meta["name"] != "" and
+            meta["name"] != folder):
         errors.append("{}: name '{}' must equal folder '{}'".format(label, meta["name"], folder))
     return errors
 
@@ -127,7 +129,7 @@ def check(root: Path) -> List[str]:
         errors += _check_meta(agent, root, ["name", "description"], None)
     for section in RULE_SECTIONS:
         rule = root / "rules" / (section + ".md")
-        if not rule.is_file() or not rule.read_text(encoding="utf-8").strip():
+        if not rule.is_file() or rule.read_text(encoding="utf-8").strip() == "":
             errors.append("rules/{}.md: missing or empty rule section '{}'".format(section, section))
     errors += find_standards_errors(root)
     return errors
@@ -155,10 +157,10 @@ def find_standards_errors(root: Path) -> List[str]:
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
     except OSError as exc:
         return ["standards: package check could not run: {}".format(exc)]
-    lines = [line for line in proc.stdout.splitlines() if line.strip()]
+    lines = [line for line in proc.stdout.splitlines() if line.strip() != ""]
     if proc.returncode == 0:
         return []
-    return lines or ["standards: package check failed"]
+    return lines if len(lines) > 0 else ["standards: package check failed"]
 
 
 def run_standards_tool(command: str, extra: List[str]) -> int:
@@ -206,7 +208,7 @@ def _capture_git(args: List[str], cwd: Path) -> Tuple[int, str]:
 def _commit(root: Path) -> str:
     """Return the clone's HEAD commit, or "unknown" when git cannot tell."""
     code, out = _capture_git(["rev-parse", "HEAD"], root)
-    return out if code == 0 and out else "unknown"
+    return out if code == 0 and out != "" else "unknown"
 
 
 def _hash_bytes(data: bytes) -> str:
@@ -258,7 +260,7 @@ _YAML_RISKY = re.compile(r"^[\s\-?:,\[\]{}#&*!|>'\"%@`]|: | #|\s$|[\r\n]")
 
 def _quote_yaml(value: str) -> str:
     """Return value as YAML text: as a JSON string when a character of it could read as YAML."""
-    return json.dumps(value) if _YAML_RISKY.search(value) else value
+    return json.dumps(value) if _YAML_RISKY.search(value) is not None else value
 
 
 def render_copilot_agent(meta: Dict[str, str], body: str) -> str:
@@ -284,7 +286,7 @@ def _resolve_codex_home_rel(home: Path, env: Mapping[str, str]) -> Optional[str]
         Codex then.
     """
     value = env.get("CODEX_HOME")
-    if not value:
+    if value is None or value == "":
         return ".codex"
     path = Path(value).expanduser()
     if not path.is_absolute():
@@ -323,7 +325,8 @@ def _list_standards_files(root: Path) -> List[Tuple[Path, bytes]]:
     entries = []  # type: List[Tuple[Path, bytes]]
     tool = root / STANDARDS_TOOL
     if tool.is_file():
-        entries.append((CODING_STANDARDS_SKILL / STANDARDS_TOOL, _normalize_newlines(tool.read_bytes())))
+        entries.append((CODING_STANDARDS_SKILL / STANDARDS_TOOL,
+                        _normalize_newlines(tool.read_bytes())))
     else:
         print("warning: {} is missing; the standards tool is not installed".format(STANDARDS_TOOL), file=sys.stderr)
     base = root / STANDARDS_DIR
@@ -333,11 +336,13 @@ def _list_standards_files(root: Path) -> List[Tuple[Path, bytes]]:
         return entries
     for src in sorted(base.glob("*.md")) + [base / "manifest.json"]:
         if src.is_file():
-            entries.append((CODING_STANDARDS_SKILL / STANDARDS_DIR / src.name, _normalize_newlines(src.read_bytes())))
+            entries.append((CODING_STANDARDS_SKILL / STANDARDS_DIR / src.name,
+                            _normalize_newlines(src.read_bytes())))
     return entries
 
 
-def build_desired_files(root: Path, home: Path, gsm: bool, env: Mapping[str, str]) -> Dict[Path, bytes]:
+def build_desired_files(root: Path, home: Path, gsm: bool,
+                        env: Mapping[str, str]) -> Dict[Path, bytes]:
     """Build everything an install writes: each file's path and the bytes for it.
 
     Args:
@@ -359,7 +364,7 @@ def build_desired_files(root: Path, home: Path, gsm: bool, env: Mapping[str, str
         source = _normalize_newlines(agent.read_bytes())
         meta, body = parse_frontmatter(source.decode("utf-8"))
         name = meta.get("name", "")
-        if not name or Path(name).name != name or name in (".", ".."):
+        if name == "" or Path(name).name != name or name in (".", ".."):
             print("warning: skipping agent with unusable name: {}".format(agent), file=sys.stderr)
             continue
         for path, kind in _build_agent_targets(home, name, codex_rel):
@@ -439,7 +444,7 @@ def _prune(home: Path, start: Path, codex_homes: Tuple[Optional[str], ...] = ())
         codex_homes: Codex homes whose agents folders are kept, like those in KEEP_DIRS.
     """
     keep = {home / k for k in KEEP_DIRS}
-    keep.update(home / c / "agents" for c in codex_homes if c)
+    keep.update(home / c / "agents" for c in codex_homes if c is not None and c != "")
     folder = start
     while folder != home and folder not in keep and home in folder.parents:
         try:
@@ -493,7 +498,8 @@ def _find_skill_folder(home: Path, path: Path) -> Path:
     return home.joinpath(*path.relative_to(home).parts[:3])
 
 
-def _find_foreign_skill_folders(desired: Dict[Path, bytes], home: Path, old: Dict[str, str]) -> List[Path]:
+def _find_foreign_skill_folders(desired: Dict[Path, bytes], home: Path,
+                                old: Dict[str, str]) -> List[Path]:
     """Find skills whose SKILL.md is installed but was not written by this tool.
 
     Args:
@@ -617,7 +623,7 @@ def install(root: Path, home: Path, gsm: bool, env: Mapping[str, str], force: bo
             state["codex_home"] = codex_rel
         _save_state(home, state)
     print("install: {written} written, {unchanged} unchanged, {skipped} skipped, {removed} removed".format(**counts))
-    return 1 if counts["skipped"] else 0
+    return 1 if counts["skipped"] != 0 else 0
 
 
 def uninstall(home: Path) -> int:
@@ -651,7 +657,7 @@ def uninstall(home: Path) -> int:
         state.unlink()
         _prune(home, state.parent, homes)
     print("uninstall: {} removed, {} skipped".format(removed, skipped))
-    return 1 if skipped else 0
+    return 1 if skipped != 0 else 0
 
 
 def update(root: Path, home: Path, env: Mapping[str, str]) -> int:
@@ -711,11 +717,14 @@ def render_block(root: Path, sections: List[str], commit: str, newline: str) -> 
         ValueError: When a section is unknown or none is given.
     """
     unknown = [s for s in sections if s not in RULE_SECTIONS]
-    if unknown or not sections:
-        raise ValueError("unknown rule section: {}".format(", ".join(unknown) or "none given"))
+    if len(unknown) > 0 or len(sections) == 0:
+        listed = ", ".join(unknown)
+        raise ValueError("unknown rule section: {}".format(
+            listed if listed != "" else "none given"))
     body = _read_section_text(root, sections)
     start = "<!-- gda:rules:start sections={} commit={} sha256={} -->".format(
-        ",".join(s for s in RULE_SECTIONS if s in sections), commit, _hash_bytes(body.encode("utf-8")))
+        ",".join(s for s in RULE_SECTIONS if s in sections), commit,
+        _hash_bytes(body.encode("utf-8")))
     return start + newline + body.replace("\n", newline) + END_MARK
 
 
@@ -731,8 +740,8 @@ def find_block(text: str) -> Optional[Tuple[int, int, Dict[str, str]]]:
         text: The document, such as an AGENTS.md.
 
     Returns:
-        (start of the start marker, end of the end marker, the start marker's attributes),
-        or None when there is no block.
+        (start of the start marker, end of the end marker, the start marker's attributes)
+        when the document holds a block, otherwise None.
 
     Raises:
         ValueError: When a marker is malformed, a start marker is repeated, an end marker
@@ -875,7 +884,9 @@ def add_rules(root: Path, repo: Path, sections: List[str]) -> int:
     try:
         if claude.exists() and not claude.is_file():
             raise ValueError("{} is not a regular file".format(claude))
-        text = _read_text(agents) or ""
+        text = _read_text(agents)
+        if text is None:
+            text = ""
         if find_block(text) is not None:
             print("{} already has a gda:rules block; use rules update".format(agents), file=sys.stderr)
             return 1
@@ -889,10 +900,10 @@ def add_rules(root: Path, repo: Path, sections: List[str]) -> int:
     except (OSError, ValueError) as exc:
         print("rules add: {}".format(exc), file=sys.stderr)
         return 1
-    if text:
+    if text != "":
         if not text.endswith("\n"):
             text += newline
-        if text.split("\n")[-2].strip():
+        if text.split("\n")[-2].strip() != "":
             text += newline
     original = agents.read_bytes() if agents.is_file() else None
     try:
@@ -928,7 +939,7 @@ def update_rules(root: Path, repo: Path) -> int:
     agents = repo / "AGENTS.md"
     try:
         text, (start, end, attrs) = _load_block(agents)
-        sections = [s for s in attrs["sections"].split(",") if s]
+        sections = [s for s in attrs["sections"].split(",") if s != ""]
         block = render_block(root, sections, _commit(root), _detect_newline(text.encode("utf-8")))
     except (OSError, ValueError) as exc:
         print("rules update: {}".format(exc), file=sys.stderr)
@@ -1051,8 +1062,8 @@ def configure_gsd(repo: Path, check_only: bool = False, migrate: bool = False,
                 raise ValueError(agent + " skills must be a list of strings")
             if migrate and agent == "gsd-executor":
                 # Undo what the old forced configure added; the executor does not review.
-                existing = [x for x in existing
-                            if x not in _build_skill_aliases(("architecture-review", "gsd-consistency-review"))]
+                existing = [x for x in existing if x not in _build_skill_aliases(
+                    ("architecture-review", "gsd-consistency-review"))]
             # Normalize known project-local aliases to global:; keep unrelated custom skills.
             kept = [x for x in existing if x not in _build_skill_aliases(names)]
             registrations[agent] = kept + ["global:" + name for name in names if "global:" + name not in kept]
@@ -1130,10 +1141,9 @@ def split_markdown_blocks(body: str) -> List[Tuple[str, str]]:
         if fence != "":
             # A list item's fence also ends where the item does, at a line indented less.
             ends_item = item_column > 0 and line.strip() != "" and indent < item_column
-            closes = (code is not None and code[1] is None and code[2][0] == fence[0]
-                      and len(code[2]) >= len(fence) and code[3].strip() == ""
-                      and (indent >= item_column if item_column > 0
-                           else indent <= MARKDOWN_INDENT))
+            closes = (code is not None and code[1] is None and code[2][0] == fence[0] and
+                      len(code[2]) >= len(fence) and code[3].strip() == "" and
+                      (indent >= item_column if item_column > 0 else indent <= MARKDOWN_INDENT))
             if not ends_item:
                 if closes:
                     blocks[open_block] = ("code", "".join(code_lines))
@@ -1149,8 +1159,8 @@ def split_markdown_blocks(body: str) -> List[Tuple[str, str]]:
             # Only a line that begins with a comment opens one; a mention in prose does not.
             in_comment = "-->" not in line
             continue
-        if code is not None and indent <= MARKDOWN_INDENT \
-                and not (code[2][0] == "`" and "`" in code[3]):
+        if (code is not None and indent <= MARKDOWN_INDENT and
+                not (code[2][0] == "`" and "`" in code[3])):
             fence = code[2]
             item_column = indent + len(code[1]) if code[1] is not None else 0
             code_lines = [code[3].strip() + "\n"]
@@ -1198,8 +1208,8 @@ def has_markdown_section(body: str, heading: str) -> bool:
         if title.fullmatch(line.rstrip()) is None:
             continue
         for following in lines[index + 1:]:
-            if THEMATIC_BREAK.match(following) is not None \
-                    or LINK_REFERENCE.match(following) is not None:
+            if (THEMATIC_BREAK.match(following) is not None or
+                    LINK_REFERENCE.match(following) is not None):
                 continue
             boundary = ATX_HEADING.match(following)
             if boundary is None or len(boundary[1]) > level:
@@ -1231,11 +1241,11 @@ def find_standards_evidence(body: str, heading: str) -> Optional[str]:
         for following_kind, following in blocks[index + 1:]:
             if following_kind == "code":
                 info = following.split("\n", 1)[0].split()
-                if info and info[0] == JSON_INFO:
+                if len(info) > 0 and info[0] == JSON_INFO:
                     return following.partition("\n")[2]
                 continue
-            if THEMATIC_BREAK.match(following) is not None \
-                    or LINK_REFERENCE.match(following) is not None:
+            if (THEMATIC_BREAK.match(following) is not None or
+                    LINK_REFERENCE.match(following) is not None):
                 continue
             boundary = ATX_HEADING.match(following)
             if boundary is not None and len(boundary[1]) <= level:
@@ -1282,7 +1292,7 @@ def read_approved_standards_version() -> str:
     except ValueError:
         raise ValueError("standards: manifest.json is not valid JSON")
     version = manifest.get("version") if isinstance(manifest, dict) else None
-    if not isinstance(version, str) or not version:
+    if not isinstance(version, str) or version == "":
         raise ValueError("standards: manifest.json has no version")
     return version
 
@@ -1340,7 +1350,8 @@ def _describe_finding_problem(finding: object, index: int) -> Optional[str]:
     return None
 
 
-def _describe_cleanup_problem(cleanup: object, files: Set[str], code_paths: Set[str]) -> Optional[str]:
+def _describe_cleanup_problem(cleanup: object, files: Set[str],
+                              code_paths: Set[str]) -> Optional[str]:
     """Check the cleanup cross-check: every changed source file is reviewed in full or excluded.
 
     Args:
@@ -1364,8 +1375,9 @@ def _describe_cleanup_problem(cleanup: object, files: Set[str], code_paths: Set[
     reviewed = set(cleanup["reviewed_in_full"])
     excluded = set()  # type: Set[str]
     for index, entry in enumerate(cleanup["excluded"]):
-        if not isinstance(entry, dict) or not _is_text(entry.get("path")) or not _is_text(entry.get("reason")) \
-                or not _is_text_or_none(entry.get("exception")):
+        if (not isinstance(entry, dict) or not _is_text(entry.get("path")) or
+                not _is_text(entry.get("reason")) or
+                not _is_text_or_none(entry.get("exception"))):
             return "{}.excluded[{}] must have path and reason".format(where, index)
         excluded.add(entry["path"])
     for path in sorted(code_paths):
@@ -1374,7 +1386,8 @@ def _describe_cleanup_problem(cleanup: object, files: Set[str], code_paths: Set[
     return None
 
 
-def describe_evidence_problem(block: object, version: str, code_paths: Set[str], approved: Set[str]) -> Optional[str]:
+def describe_evidence_problem(block: object, version: str, code_paths: Set[str],
+                              approved: Set[str]) -> Optional[str]:
     """Return the first reason an evidence block does not support a coding-standards pass, or None.
 
     Args:
@@ -1414,10 +1427,11 @@ def describe_evidence_problem(block: object, version: str, code_paths: Set[str],
         if language not in EVIDENCE_LANGUAGES:
             return "{}: unknown language {}".format(where, language)
     for index, entry in enumerate(block["automated_checks"]):
-        if not isinstance(entry, dict) or not _is_text(entry.get("tool")) \
-                or not isinstance(entry.get("result"), str) or entry.get("status") not in CHECK_STATUSES:
+        if (not isinstance(entry, dict) or not _is_text(entry.get("tool")) or
+                not isinstance(entry.get("result"), str) or
+                entry.get("status") not in CHECK_STATUSES):
             return "{}: automated_checks[{}] must name a tool, a status and a result".format(where, index)
-        if entry["status"] == "passed" and not entry["result"].strip():
+        if entry["status"] == "passed" and entry["result"].strip() == "":
             return "a check that passed must carry its result"
     if (outcome == "findings") != (block["findings"] != []):
         return "outcome does not match the findings"
@@ -1426,8 +1440,9 @@ def describe_evidence_problem(block: object, version: str, code_paths: Set[str],
         if problem is not None:
             return problem
     for index, entry in enumerate(block["missing_verification"]):
-        if not isinstance(entry, dict) or not _is_text(entry.get("check")) or not _is_text(entry.get("impact")) \
-                or not _is_text_or_none(entry.get("exception")):
+        if (not isinstance(entry, dict) or not _is_text(entry.get("check")) or
+                not _is_text(entry.get("impact")) or
+                not _is_text_or_none(entry.get("exception"))):
             return "{}: missing_verification[{}] must have check, impact and exception".format(where, index)
     problem = _describe_cleanup_problem(block.get("cleanup"), set(block["files"]), code_paths)
     if problem is not None:
@@ -1461,7 +1476,7 @@ def _resolve_revision(repo: Path, value: str) -> str:
     Raises:
         ValueError: When the value is not a full commit hash.
     """
-    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", value):
+    if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", value) is None:
         raise ValueError("expected full commit SHA: " + value)
     return _run_git(repo, "rev-parse", "--verify", value + "^{commit}").strip()
 
@@ -1502,7 +1517,7 @@ def _is_final_review(path: str) -> bool:
     # Match the task's native ID, not supporting *-REVIEW.md records.
     if kind == "quick":
         quick_id = re.match(r"([0-9]{6}-[0-9a-z]{3}|[0-9]+)(?:-|$)", directory)
-        return bool(quick_id and name == quick_id[1] + "-REVIEW.md")
+        return quick_id is not None and name == quick_id[1] + "-REVIEW.md"
     phase_id = re.match(r"([0-9]+(?:\.[0-9]+)?)(?:-|$)", directory)
     if phase_id is None:
         return False
@@ -1524,7 +1539,7 @@ def _parse_engine(value: str, field: str) -> str:
         ValueError: When the value is not of that form.
     """
     parts = [part.strip() for part in value.split("/")]
-    if len(parts) != 2 or not all(parts):
+    if len(parts) != 2 or not all(part != "" for part in parts):
         raise ValueError(field + " must be <engine>/<model>")
     return parts[0].lower()
 
@@ -1561,8 +1576,8 @@ def _read_base_reviewers(repo: Path, rev: str) -> Set[str]:
     except TypeError:
         raise ValueError("malformed base reviewer configuration")
     # Validate the whole list: one malformed member authorizes nothing.
-    if not isinstance(listed, list) or \
-            any(not isinstance(x, str) or not x.strip() for x in listed):
+    if (not isinstance(listed, list) or
+            any(not isinstance(x, str) or x.strip() == "" for x in listed)):
         raise ValueError("malformed base reviewer configuration")
     return {x.strip().lower() for x in listed}
 
@@ -1654,9 +1669,9 @@ def _validate_review_record(context: _EvidenceContext, record: str, meta: Dict[s
         raise ValueError(record + ": missing/invalid reasoning effort")
     for field in ("architecture_memory", "architecture_review", "consistency_review",
                   "invocation_evidence", "coding_standards"):
-        if not meta.get(field, "").strip():
+        if meta.get(field, "").strip() == "":
             raise ValueError(record + ": missing " + field + " evidence reference")
-    if not body.strip():
+    if body.strip() == "":
         raise ValueError(record + ": empty review body")
     if not has_markdown_section(body, CODING_STANDARDS_PASS_HEADING):
         raise ValueError(record + ": missing coding standards pass section")
@@ -1678,7 +1693,7 @@ def _validate_review_record(context: _EvidenceContext, record: str, meta: Dict[s
         raise ValueError(record + ": reviewed revision not an ancestor of head")
     after = _list_git_paths(context.repo, "diff", "--no-renames", "--name-only", "-z", reviewed,
                             context.head)
-    if after - context.reviews:
+    if len(after - context.reviews) > 0:
         raise ValueError(record + ": reviewed content changed after approval")
 
 
@@ -1698,15 +1713,15 @@ def check_gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
     try:
         base, head = _resolve_revision(repo, base), _resolve_revision(repo, head)
         allowed = _read_base_reviewers(repo, base)
-        if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", policy):
+        if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", policy) is None:
             raise ValueError("expected full approved policy SHA")
         changed = _list_git_paths(repo, "diff", "--no-renames", "--name-only", "-z",
                                   base + "..." + head)
-        if not changed:
+        if len(changed) == 0:
             raise ValueError("empty PR diff")
-        dirs = {_find_task_folder(p) for p in changed if _find_task_folder(p)}
+        dirs = {_find_task_folder(p) for p in changed if _find_task_folder(p) is not None}
         reviews = {p for p in changed if _is_final_review(p)}
-        if not dirs or not reviews:
+        if len(dirs) == 0 or len(reviews) == 0:
             raise ValueError("no committed GSD task review evidence in PR")
         standards_version = read_approved_standards_version()
         approved = _read_approved_exceptions(repo, base)
@@ -1722,15 +1737,16 @@ def check_gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
             plan = {p for p in tracked if p.endswith("-PLAN.md") or p.endswith("/PLAN.md")}
             summary = {p for p in tracked if p.endswith("-SUMMARY.md") or p.endswith("/SUMMARY.md")}
             candidates = sorted(p for p in reviews & tracked if _find_task_folder(p) == directory)
-            if not plan or not summary or not candidates:
+            if len(plan) == 0 or len(summary) == 0 or len(candidates) == 0:
                 raise ValueError(directory + ": missing PLAN, SUMMARY or changed REVIEW")
-            if not all(_read_git_file(repo, head, p).strip() for p in plan | summary):
+            if not all(_read_git_file(repo, head, p).strip() != "" for p in plan | summary):
                 raise ValueError(directory + ": empty PLAN or SUMMARY")
             for record in candidates:
                 raw = _read_git_file(repo, head, record)
                 meta, body = parse_frontmatter(raw)
                 _validate_review_record(context, record, meta, body)
-        print("gsd evidence: committed review records present and revision-bound; semantic/independent review still required")
+        print("gsd evidence: committed review records present and revision-bound; "
+              "semantic/independent review still required")
         return 0
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         print("gsd evidence: {}".format(exc), file=sys.stderr)
@@ -1787,7 +1803,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         if args.action == "evidence":
             if args.migrate:
                 parser.error("--migrate applies only to gsd configure and gsd check")
-            if not all((args.base, args.head, args.policy)):
+            if not all(value is not None and value != ""
+                       for value in (args.base, args.head, args.policy)):
                 parser.error("gsd evidence requires --base, --head and --policy")
             return check_gsd_evidence(repo, args.base, args.head, args.policy)
         return configure_gsd(repo, args.action == "check", args.migrate, args.review_depth)
@@ -1795,7 +1812,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         errors = check(ROOT)
         for error in errors:
             print(error, file=sys.stderr)
-        return 1 if errors else 0
+        return 1 if len(errors) > 0 else 0
     if args.command == "standards":
         return run_standards_tool(args.tool_command, args.tool_args)
     if args.command == "rules":
@@ -1807,7 +1824,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             print("refusing to put rules in the home folder: {}".format(repo), file=sys.stderr)
             return 1
         if args.rules_command == "add":
-            sections = [s.strip() for s in args.sections.split(",") if s.strip()]
+            sections = [s.strip() for s in args.sections.split(",") if s.strip() != ""]
             return add_rules(ROOT, repo, sections)
         if args.rules_command == "update":
             return update_rules(ROOT, repo)
