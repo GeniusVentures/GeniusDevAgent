@@ -751,7 +751,7 @@ def find_block(text: str) -> Optional[Tuple[int, int, Dict[str, str]]]:
     """
     start = None  # type: Optional[Tuple[int, Dict[str, str]]]
     found = None  # type: Optional[Tuple[int, int, Dict[str, str]]]
-    for begin, end, line in _split_lines_with_spans(text):
+    for begin, _, line in _split_lines_with_spans(text):
         stripped = line.strip().lstrip("\ufeff")
         if line.startswith("\ufeff"):
             begin += 1
@@ -1270,7 +1270,6 @@ FINDING_TEXT_KEYS = ("id", "rule", "severity", "path", "description", "evidence"
 FINDING_SEVERITIES = ("warning", "critical")
 FINDING_DISPOSITIONS = ("fixed", "accepted", "open")
 FINDING_ORIGINS = ("introduced", "existing")
-MISSING_VERIFICATION_KEYS = ("check", "impact", "exception")
 CLEANUP_LIST_KEYS = ("reviewed_in_full", "remaining", "excluded")
 SOURCE_SUFFIXES = (".py", ".dart", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".cpp", ".cc", ".cxx",
                    ".hpp", ".hh", ".h", ".c")
