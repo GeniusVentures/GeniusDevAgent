@@ -50,7 +50,7 @@
   "documents": [
     {
       "path": "coding-standards.md",
-      "sha256": "f04a0a5411bbc9690da050aa880f7f1020358684a8732a938b7f90c8bfd9a761",
+      "sha256": "9b6bdbe13b1a82eb7f1d0d2d209b9ccc593eab3dccc34b66791ca59e74672076",
       "namespaces": [
         "CORE",
         "ARCH"
@@ -101,7 +101,7 @@
     },
     {
       "path": "review-checklist.md",
-      "sha256": "ba9f868fdd753cd6c1e5e76413fdfad9a21316945edae8547db7d8ec13d96483",
+      "sha256": "0f0362b2672216fd608c6f514294a71076b19c9ab75ebb442595d0c1d5f2e907",
       "namespaces": [
         "REV"
       ],

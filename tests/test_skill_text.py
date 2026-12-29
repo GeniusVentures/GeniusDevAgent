@@ -84,9 +84,13 @@ class SkillTextTests(unittest.TestCase):
         example = json.loads(text.split("```json", 1)[1].split("```", 1)[0])
         for key in EVIDENCE_BLOCK_KEYS:
             self.assertIn(key, example)
-        # The example is one the gate accepts: it names languages in the gate's own vocabulary.
+        # The example names languages in the gate's own vocabulary. Its version is a
+        # placeholder on purpose: the gate accepts only the approved package's version,
+        # so a verbatim copy of the example can never satisfy it.
         for language in example["languages"]:
             self.assertIn(language, ("cpp", "dart", "python", "typescript"))
+        manifest = json.loads((gda.ROOT / "standards" / "manifest.json").read_text(encoding="utf-8"))
+        self.assertNotEqual(example["standards_version"], manifest["version"])
         # A finding carries its origin, and the two origins and three dispositions are named.
         for token in ("origin", "introduced", "existing", "fixed", "accepted", "open",
                       "warning", "critical", "not_applicable", "generated_only"):

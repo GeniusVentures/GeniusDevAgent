@@ -164,7 +164,7 @@ The reviewer confirms full-file cleanup compliance for every modified, project-o
 
 `origin=policy` `classification=Required` `applies=all` `severity=Warning` `check=none` `manual=Confirm the review record carries the coding_standards field and a real Coding standards pass section` `source=policy:owner-extension-2026-12-23/13` `exceptions=none`
 
-Preserve the existing coding_standards evidence field and mandatory Coding standards pass section. The File editing bullet of `rules/core.md` already makes the pass part of every code review and says a review without it does not approve the change; this rule keeps the two artifacts the gate checks for that pass.
+Preserve the existing coding_standards evidence field and mandatory Coding standards pass section. The first bullet of `## Engineering standards` in `rules/core.md` already makes the pass part of every code review and says a review without it does not approve the change; this rule keeps the two artifacts the gate checks for that pass.
 
 ### REV-027 · Structured findings
 

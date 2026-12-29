@@ -33,7 +33,7 @@ The reviewer loads the language rules for each language in the diff and applies 
 
 - The pass is one pass inside the existing review call at every depth, with no added review round and no added engine invocation.
 - A standards finding is a violation of a rule or a checklist item, not a style preference, and is never `Info`: it is a `Warning`, or `Critical` when it also causes or risks a bug, and the calling reviewer re-rates any the engine reports as `Info`.
-- An unaccepted finding withholds `gate_verdict: APPROVED`. Acceptance is a fix or a recorded reason.
+- An unaccepted finding withholds `gate_verdict: APPROVED`. Acceptance is a fix, or a reason recorded with the approval the rule's `exceptions` entry names: the team lead or the owner for a Required rule, a compelling reason for a Recommended one, an approved ID in the project's `standards-exceptions.json` for a project exception. A rule whose entry is `none` is accepted by a fix alone.
 - The pass depends on the calling reviewer, and adoption demonstrates it.
 - The outcome is one of `no_violations`, `findings`, `not_applicable` and `generated_only`, and each is stated explicitly with its reason; none is implied by silence.
 
@@ -43,7 +43,7 @@ This is the one place the evidence block's shape is written; `REV-029` points he
 
 ```json
 {
-  "standards_version": "1.0.0",
+  "standards_version": "<the approved package version>",
   "outcome": "no_violations",
   "languages": ["python"],
   "files": ["gda.py"],
@@ -69,7 +69,7 @@ This is the one place the evidence block's shape is written; `REV-029` points he
 - `exceptions`: the IDs of the project's approved exceptions the review applies.
 - `disposition`: the overall result.
 
-The gate, `gda.py gsd evidence`, rejects: a record without the field or a real section; a block that does not parse or that lacks a key of the right type; a `standards_version` other than the approved package's; a finding whose `rule` is not a well-formed ID or that is `open`; a check status outside the four, or `passed` without a result; an empty `manual_rules` unless the outcome is `not_applicable`; an exception named in `exceptions` or in a finding that the project's file did not hold at the base revision; and a changed file in a covered language, still present at the head, that is in neither `cleanup.reviewed_in_full` nor `cleanup.excluded`.
+The gate, `gda.py gsd evidence`, rejects: a record without the field or a real section; a block that does not parse or that lacks a key of the right type; a `standards_version` other than the approved package's; a finding whose `rule` is not a rule of the package or that is `open`; a `manual_rules` entry that is not a rule of the package; a check status outside the four, `passed` without a result, or an automated check without its list of files; an empty `manual_rules` unless the outcome is `not_applicable`; an exception named in `exceptions` or in a finding that the project's file did not hold at the base revision; and a changed file in a covered language, still present at the head, that is in neither `cleanup.reviewed_in_full` nor `cleanup.excluded`. The example above is a placeholder: its version is not the approved package's, so a copy of it as written never passes.
 
 ## Exceptions
 

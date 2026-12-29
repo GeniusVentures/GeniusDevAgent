@@ -242,7 +242,7 @@ No language page states dead code. That requirement is Genius Ventures policy an
 
 ## Architecture invariants (C++)
 
-The nine hard invariants of the managed C++ rules block are Genius Ventures policy, not handbook rules. Their one home is the block itself, `rules/cpp.md` in this repository, which the installer writes into a project's agent instructions; this section gives each invariant a stable ARCH identifier and one sentence, so that a finding can name it, and does not restate the text. The block reaches only the projects that adopt its C++ section: a repository that does not adopt it does not receive these invariants, and they bind C++ work in a repository that does. Each is Required, verified by reading, and set aside only with the owner's approval.
+The nine hard invariants of the managed C++ rules block are Genius Ventures policy, not handbook rules. Their one home is the block itself, `rules/cpp.md` in this repository, which the installer writes into a project's agent instructions; this section gives each invariant a stable ARCH identifier and one sentence, so that a finding can name it, and does not restate the text. The block reaches only the projects that adopt its C++ section: a repository that does not adopt it does not receive these invariants, and they bind C++ work in a repository that does. Each is Required, verified by reading, and set aside only with the owner's approval. `severity=Warning` is the coding-standards pass's default for them, on the scale of the skill that runs the pass; in an architecture review the same breach is a Blocker under the architecture-review skill's scale.
 
 ### ARCH-001 · One owning module per domain rule
 
