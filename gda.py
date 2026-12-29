@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Dict, List, Mapping, Optional, Set, Tuple
+from typing import Dict, List, Mapping, NamedTuple, Optional, Set, Tuple
 
 ROOT = Path(__file__).resolve().parent
 RULE_SECTIONS = ("core", "cpp")
@@ -1442,6 +1442,246 @@ def evidence_problem(block: object, version: str, code_paths: Set[str], approved
     return None
 
 
+def _run_git(repo: Path, *args: str) -> str:
+    """Return git's output for the arguments, run in the repo; raise when git fails."""
+    return subprocess.check_output(["git", *args], cwd=str(repo),
+                                   stderr=subprocess.PIPE).decode("utf-8")
+
+
+def _resolve_revision(repo: Path, value: str) -> str:
+    """Return the full commit SHA a value names.
+
+    Args:
+        repo: The repository the commit belongs to.
+        value: A full SHA-1 or SHA-256 commit hash.
+
+    Returns:
+        The commit the repository resolves it to.
+
+    Raises:
+        ValueError: When the value is not a full commit hash.
+    """
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", value):
+        raise ValueError("expected full commit SHA: " + value)
+    return _run_git(repo, "rev-parse", "--verify", value + "^{commit}").strip()
+
+
+def _list_git_paths(repo: Path, *args: str) -> Set[str]:
+    """Return the NUL-separated paths git lists for the arguments, as a set."""
+    return set(_run_git(repo, *args).rstrip("\0").split("\0")) - {""}
+
+
+def _read_git_file(repo: Path, rev: str, path: str) -> str:
+    """Return the text of a path as committed at a revision."""
+    return _run_git(repo, "show", rev + ":" + path)
+
+
+def _find_task_folder(path: str) -> Optional[str]:
+    """Return the task folder a path lies in, or None.
+
+    A task folder is .planning/quick/<task> or .planning/phases/<phase folder>/<task>.
+    """
+    parts = path.split("/")
+    if len(parts) >= 4 and parts[0] == ".planning" and parts[1] in ("quick", "phases"):
+        return "/".join(parts[:3])
+    return None
+
+
+def _is_final_review(path: str) -> bool:
+    """Report whether a path is a task's final review record.
+
+    A final record is the task folder's REVIEW.md, or the file named after the task's
+    own ID with -REVIEW.md; supporting records with other names do not count.
+    """
+    parts = path.split("/")
+    if len(parts) != 4 or _find_task_folder(path) is None:
+        return False
+    _, kind, directory, name = parts
+    if name == "REVIEW.md":
+        return True
+    # Match the task's native ID, not supporting *-REVIEW.md records.
+    if kind == "quick":
+        quick_id = re.match(r"([0-9]{6}-[0-9a-z]{3}|[0-9]+)(?:-|$)", directory)
+        return bool(quick_id and name == quick_id[1] + "-REVIEW.md")
+    phase_id = re.match(r"([0-9]+(?:\.[0-9]+)?)(?:-|$)", directory)
+    if phase_id is None:
+        return False
+    major, dot, minor = phase_id[1].partition(".")
+    return name in (phase_id[1] + "-REVIEW.md", major.zfill(2) + dot + minor + "-REVIEW.md")
+
+
+def _parse_engine(value: str, field: str) -> str:
+    """Return the engine of an "<engine>/<model>" value, in lower case.
+
+    Args:
+        value: The value, such as a review record's reviewer.
+        field: Its name, for the message.
+
+    Returns:
+        The part before the slash.
+
+    Raises:
+        ValueError: When the value is not of that form.
+    """
+    parts = [part.strip() for part in value.split("/")]
+    if len(parts) != 2 or not all(parts):
+        raise ValueError(field + " must be <engine>/<model>")
+    return parts[0].lower()
+
+
+def _read_base_reviewers(repo: Path, rev: str) -> Set[str]:
+    """Return the reviewer engines the base revision's GSD config allows, in lower case.
+
+    Args:
+        repo: The repository the revision belongs to.
+        rev: The revision whose .planning/config.json is read; a record's independence
+            is never granted by the revision under review.
+
+    Returns:
+        The default_reviewers engines, stripped; empty when the file or the key is
+        absent.
+
+    Raises:
+        ValueError: When the file is not valid JSON, holds a duplicate key, or does not
+            list default_reviewers as non-empty strings.
+    """
+    # Independence is granted by the trusted base config, never by the head under review.
+    proc = subprocess.run(["git", "show", rev + ":.planning/config.json"],
+                          cwd=str(repo), capture_output=True)
+    if proc.returncode != 0:
+        return set()
+    try:
+        config = json.loads(proc.stdout.decode("utf-8"), object_pairs_hook=_unique_pairs)
+        listed = config["review"]["default_reviewers"]
+    except ValueError:
+        # Includes duplicate JSON keys: a malformed base config must not authorize.
+        raise ValueError("malformed base reviewer configuration")
+    except KeyError:
+        return set()
+    except TypeError:
+        raise ValueError("malformed base reviewer configuration")
+    # Validate the whole list: one malformed member authorizes nothing.
+    if not isinstance(listed, list) or \
+            any(not isinstance(x, str) or not x.strip() for x in listed):
+        raise ValueError("malformed base reviewer configuration")
+    return {x.strip().lower() for x in listed}
+
+
+def _read_approved_exceptions(repo: Path, rev: str) -> Set[str]:
+    """Return the standards exception IDs approved at a revision.
+
+    Args:
+        repo: The repository the revision belongs to.
+        rev: The revision whose standards-exceptions.json is read; the head under
+            review never grants its own exceptions.
+
+    Returns:
+        The IDs of the file's exceptions; empty when the file is absent, malformed or
+        holds no list.
+    """
+    # Exceptions are granted by the base revision, never by the head under review; a
+    # file that is absent or malformed there approves nothing.
+    proc = subprocess.run(["git", "show", rev + ":" + STANDARDS_EXCEPTIONS.as_posix()],
+                          cwd=str(repo), capture_output=True)
+    if proc.returncode != 0:
+        return set()
+    try:
+        entries = json.loads(proc.stdout.decode("utf-8"))["exceptions"]
+    except (ValueError, KeyError, TypeError):
+        return set()
+    if not isinstance(entries, list):
+        return set()
+    return {entry["id"] for entry in entries
+            if isinstance(entry, dict) and _is_text(entry.get("id"))}
+
+
+def _is_source_path(path: str) -> bool:
+    """Report whether a path has a source suffix and lies outside .planning/."""
+    return Path(path).suffix.lower() in SOURCE_SUFFIXES and not path.startswith(PLANNING_PREFIX)
+
+
+class _EvidenceContext(NamedTuple):
+    """What every review-record check shares, built once by the evidence check.
+
+    Fields:
+        repo: The repository the revisions belong to.
+        base: The resolved target commit.
+        head: The resolved head commit.
+        policy: The approved policy commit.
+        allowed: The reviewer engines the base configuration allows.
+        reviews: The changed paths that are final review records.
+        standards_version: The approved standards package's version.
+        approved: The exception IDs approved at the base.
+        code_paths: The changed source files that still exist at the head.
+    """
+
+    repo: Path
+    base: str
+    head: str
+    policy: str
+    allowed: Set[str]
+    reviews: Set[str]
+    standards_version: str
+    approved: Set[str]
+    code_paths: Set[str]
+
+
+def _validate_review_record(context: _EvidenceContext, record: str, meta: Dict[str, str],
+                            body: str) -> None:
+    """Check one final review record; raise the first reason it does not support a pass.
+
+    Args:
+        context: What every record shares; gsd_evidence builds it.
+        record: The record's path, for the messages.
+        meta: The record's front matter.
+        body: The record's text after the front matter.
+
+    Raises:
+        ValueError: When the record's reviewers, gate, bindings, evidence or reviewed
+            revision fails a check.
+    """
+    reviewer = _parse_engine(meta.get("reviewer", ""), record + ": reviewer")
+    implementer = _parse_engine(meta.get("implementer", ""), record + ": implementer")
+    if reviewer not in context.allowed:
+        raise ValueError(record + ": reviewer engine not in base review.default_reviewers")
+    if reviewer == implementer:
+        raise ValueError(record + ": reviewer engine equals implementer engine")
+    if meta.get("gate_verdict") != "APPROVED" or meta.get("status") in ("blocked", "issues_found"):
+        raise ValueError(record + ": review gate not approved")
+    if meta.get("reviewed_base") != context.base or meta.get("policy_revision") != context.policy:
+        raise ValueError(record + ": stale base or policy")
+    if meta.get("reasoning_effort") not in ("low", "medium", "high", "xhigh"):
+        raise ValueError(record + ": missing/invalid reasoning effort")
+    for field in ("architecture_memory", "architecture_review", "consistency_review",
+                  "invocation_evidence", "coding_standards"):
+        if not meta.get(field, "").strip():
+            raise ValueError(record + ": missing " + field + " evidence reference")
+    if not body.strip():
+        raise ValueError(record + ": empty review body")
+    if not has_markdown_section(body, CODING_STANDARDS_PASS_HEADING):
+        raise ValueError(record + ": missing coding standards pass section")
+    block = standards_evidence(body, CODING_STANDARDS_PASS_HEADING)
+    if block is None:
+        raise ValueError(record + ": missing coding standards evidence block")
+    try:
+        evidence = json.loads(block, object_pairs_hook=_unique_pairs)
+    except ValueError:
+        raise ValueError(record + ": coding standards evidence is not valid JSON")
+    problem = evidence_problem(evidence, context.standards_version, context.code_paths,
+                               context.approved)
+    if problem is not None:
+        raise ValueError(record + ": " + problem)
+    reviewed = _resolve_revision(context.repo, meta.get("reviewed_revision", ""))
+    if subprocess.call(["git", "merge-base", "--is-ancestor", reviewed, context.head],
+                       cwd=str(context.repo), stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL) != 0:
+        raise ValueError(record + ": reviewed revision not an ancestor of head")
+    after = _list_git_paths(context.repo, "diff", "--no-renames", "--name-only", "-z", reviewed,
+                            context.head)
+    if after - context.reviews:
+        raise ValueError(record + ": reviewed content changed after approval")
+
+
 def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
     """Check committed PR evidence from Git objects, without executing candidate code.
 
@@ -1455,218 +1695,41 @@ def gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
         0 when every changed task's review records pass; 1 otherwise, with the first
         reason on stderr.
     """
-    def git(*args: str) -> str:
-        """Return git's output for the arguments, run in the repo; raise when git fails."""
-        return subprocess.check_output(["git", *args], cwd=str(repo),
-                                       stderr=subprocess.PIPE).decode("utf-8")
-
-    def revision(value: str) -> str:
-        """Return the full commit SHA a value names.
-
-        Args:
-            value: A full SHA-1 or SHA-256 commit hash.
-
-        Returns:
-            The commit the repository resolves it to.
-
-        Raises:
-            ValueError: When the value is not a full commit hash.
-        """
-        if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", value):
-            raise ValueError("expected full commit SHA: " + value)
-        return git("rev-parse", "--verify", value + "^{commit}").strip()
-
-    def paths(*args: str) -> Set[str]:
-        """Return the NUL-separated paths git lists for the arguments, as a set."""
-        return set(git(*args).rstrip("\0").split("\0")) - {""}
-
-    def read(rev: str, path: str) -> str:
-        """Return the text of a path as committed at a revision."""
-        return git("show", rev + ":" + path)
-
-    def task(path: str) -> Optional[str]:
-        """Return the task folder a path lies in, or None.
-
-        A task folder is .planning/quick/<task> or .planning/phases/<phase folder>/<task>.
-        """
-        parts = path.split("/")
-        if len(parts) >= 4 and parts[0] == ".planning" and parts[1] in ("quick", "phases"):
-            return "/".join(parts[:3])
-        return None
-
-    def is_final_review(path: str) -> bool:
-        """Report whether a path is a task's final review record.
-
-        A final record is the task folder's REVIEW.md, or the file named after the task's
-        own ID with -REVIEW.md; supporting records with other names do not count.
-        """
-        parts = path.split("/")
-        if len(parts) != 4 or task(path) is None:
-            return False
-        _, kind, directory, name = parts
-        if name == "REVIEW.md":
-            return True
-        # Match the task's native ID, not supporting *-REVIEW.md records.
-        if kind == "quick":
-            quick_id = re.match(r"([0-9]{6}-[0-9a-z]{3}|[0-9]+)(?:-|$)", directory)
-            return bool(quick_id and name == quick_id[1] + "-REVIEW.md")
-        phase_id = re.match(r"([0-9]+(?:\.[0-9]+)?)(?:-|$)", directory)
-        if phase_id is None:
-            return False
-        major, dot, minor = phase_id[1].partition(".")
-        return name in (phase_id[1] + "-REVIEW.md", major.zfill(2) + dot + minor + "-REVIEW.md")
-
-    def engine(value: str, field: str) -> str:
-        """Return the engine of an "<engine>/<model>" value, in lower case.
-
-        Args:
-            value: The value, such as a review record's reviewer.
-            field: Its name, for the message.
-
-        Returns:
-            The part before the slash.
-
-        Raises:
-            ValueError: When the value is not of that form.
-        """
-        parts = [part.strip() for part in value.split("/")]
-        if len(parts) != 2 or not all(parts):
-            raise ValueError(field + " must be <engine>/<model>")
-        return parts[0].lower()
-
-    def base_reviewers(rev: str) -> Set[str]:
-        """Return the reviewer engines the base revision's GSD config allows, in lower case.
-
-        Args:
-            rev: The revision whose .planning/config.json is read; a record's independence
-                is never granted by the revision under review.
-
-        Returns:
-            The default_reviewers engines, stripped; empty when the file or the key is
-            absent.
-
-        Raises:
-            ValueError: When the file is not valid JSON, holds a duplicate key, or does not
-                list default_reviewers as non-empty strings.
-        """
-        # Independence is granted by the trusted base config, never by the head under review.
-        proc = subprocess.run(["git", "show", rev + ":.planning/config.json"],
-                              cwd=str(repo), capture_output=True)
-        if proc.returncode != 0:
-            return set()
-        try:
-            config = json.loads(proc.stdout.decode("utf-8"), object_pairs_hook=_unique_pairs)
-            listed = config["review"]["default_reviewers"]
-        except ValueError:
-            # Includes duplicate JSON keys: a malformed base config must not authorize.
-            raise ValueError("malformed base reviewer configuration")
-        except KeyError:
-            return set()
-        except TypeError:
-            raise ValueError("malformed base reviewer configuration")
-        # Validate the whole list: one malformed member authorizes nothing.
-        if not isinstance(listed, list) or \
-                any(not isinstance(x, str) or not x.strip() for x in listed):
-            raise ValueError("malformed base reviewer configuration")
-        return {x.strip().lower() for x in listed}
-
-    def approved_exceptions(rev: str) -> Set[str]:
-        """Return the standards exception IDs approved at a revision.
-
-        Args:
-            rev: The revision whose standards-exceptions.json is read; the head under
-                review never grants its own exceptions.
-
-        Returns:
-            The IDs of the file's exceptions; empty when the file is absent, malformed or
-            holds no list.
-        """
-        # Exceptions are granted by the base revision, never by the head under review; a
-        # file that is absent or malformed there approves nothing.
-        proc = subprocess.run(["git", "show", rev + ":" + STANDARDS_EXCEPTIONS.as_posix()],
-                              cwd=str(repo), capture_output=True)
-        if proc.returncode != 0:
-            return set()
-        try:
-            entries = json.loads(proc.stdout.decode("utf-8"))["exceptions"]
-        except (ValueError, KeyError, TypeError):
-            return set()
-        if not isinstance(entries, list):
-            return set()
-        return {entry["id"] for entry in entries
-                if isinstance(entry, dict) and _is_text(entry.get("id"))}
-
-    def is_source_path(path: str) -> bool:
-        """Report whether a path has a source suffix and lies outside .planning/."""
-        return Path(path).suffix.lower() in SOURCE_SUFFIXES and not path.startswith(PLANNING_PREFIX)
-
     try:
-        base, head = revision(base), revision(head)
-        allowed = base_reviewers(base)
+        base, head = _resolve_revision(repo, base), _resolve_revision(repo, head)
+        allowed = _read_base_reviewers(repo, base)
         if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", policy):
             raise ValueError("expected full approved policy SHA")
-        changed = paths("diff", "--no-renames", "--name-only", "-z", base + "..." + head)
+        changed = _list_git_paths(repo, "diff", "--no-renames", "--name-only", "-z",
+                                  base + "..." + head)
         if not changed:
             raise ValueError("empty PR diff")
-        dirs = {task(p) for p in changed if task(p)}
-        reviews = {p for p in changed if is_final_review(p)}
+        dirs = {_find_task_folder(p) for p in changed if _find_task_folder(p)}
+        reviews = {p for p in changed if _is_final_review(p)}
         if not dirs or not reviews:
             raise ValueError("no committed GSD task review evidence in PR")
         standards_version = approved_standards_version()
-        approved = approved_exceptions(base)
+        approved = _read_approved_exceptions(repo, base)
         # Files the cleanup cross-check covers: changed source that still exists at the head.
-        existing = paths("diff", "--no-renames", "--name-only", "--diff-filter=d", "-z", base + "..." + head)
-        code_paths = {p for p in existing if is_source_path(p)}
+        existing = _list_git_paths(repo, "diff", "--no-renames", "--name-only", "--diff-filter=d",
+                                   "-z", base + "..." + head)
+        code_paths = {p for p in existing if _is_source_path(p)}
+        context = _EvidenceContext(repo, base, head, policy, allowed, reviews, standards_version,
+                                   approved, code_paths)
         for directory in sorted(dirs):
-            tracked = paths("ls-tree", "-r", "--name-only", "-z", head, "--", directory)
+            tracked = _list_git_paths(repo, "ls-tree", "-r", "--name-only", "-z", head, "--",
+                                      directory)
             plan = {p for p in tracked if p.endswith("-PLAN.md") or p.endswith("/PLAN.md")}
             summary = {p for p in tracked if p.endswith("-SUMMARY.md") or p.endswith("/SUMMARY.md")}
-            candidates = sorted(p for p in reviews & tracked if task(p) == directory)
+            candidates = sorted(p for p in reviews & tracked if _find_task_folder(p) == directory)
             if not plan or not summary or not candidates:
                 raise ValueError(directory + ": missing PLAN, SUMMARY or changed REVIEW")
-            if not all(read(head, p).strip() for p in plan | summary):
+            if not all(_read_git_file(repo, head, p).strip() for p in plan | summary):
                 raise ValueError(directory + ": empty PLAN or SUMMARY")
             for record in candidates:
-                raw = read(head, record)
+                raw = _read_git_file(repo, head, record)
                 meta, body = parse_frontmatter(raw)
-                reviewer = engine(meta.get("reviewer", ""), record + ": reviewer")
-                implementer = engine(meta.get("implementer", ""), record + ": implementer")
-                if reviewer not in allowed:
-                    raise ValueError(record + ": reviewer engine not in base review.default_reviewers")
-                if reviewer == implementer:
-                    raise ValueError(record + ": reviewer engine equals implementer engine")
-                if meta.get("gate_verdict") != "APPROVED" or meta.get("status") in ("blocked", "issues_found"):
-                    raise ValueError(record + ": review gate not approved")
-                if meta.get("reviewed_base") != base or meta.get("policy_revision") != policy:
-                    raise ValueError(record + ": stale base or policy")
-                if meta.get("reasoning_effort") not in ("low", "medium", "high", "xhigh"):
-                    raise ValueError(record + ": missing/invalid reasoning effort")
-                for field in ("architecture_memory", "architecture_review", "consistency_review",
-                              "invocation_evidence", "coding_standards"):
-                    if not meta.get(field, "").strip():
-                        raise ValueError(record + ": missing " + field + " evidence reference")
-                if not body.strip():
-                    raise ValueError(record + ": empty review body")
-                if not has_markdown_section(body, CODING_STANDARDS_PASS_HEADING):
-                    raise ValueError(record + ": missing coding standards pass section")
-                block = standards_evidence(body, CODING_STANDARDS_PASS_HEADING)
-                if block is None:
-                    raise ValueError(record + ": missing coding standards evidence block")
-                try:
-                    evidence = json.loads(block, object_pairs_hook=_unique_pairs)
-                except ValueError:
-                    raise ValueError(record + ": coding standards evidence is not valid JSON")
-                problem = evidence_problem(evidence, standards_version, code_paths, approved)
-                if problem is not None:
-                    raise ValueError(record + ": " + problem)
-                reviewed = revision(meta.get("reviewed_revision", ""))
-                if subprocess.call(["git", "merge-base", "--is-ancestor", reviewed, head],
-                                   cwd=str(repo), stdout=subprocess.DEVNULL,
-                                   stderr=subprocess.DEVNULL) != 0:
-                    raise ValueError(record + ": reviewed revision not an ancestor of head")
-                after = paths("diff", "--no-renames", "--name-only", "-z", reviewed, head)
-                if after - reviews:
-                    raise ValueError(record + ": reviewed content changed after approval")
+                _validate_review_record(context, record, meta, body)
         print("gsd evidence: committed review records present and revision-bound; semantic/independent review still required")
         return 0
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
