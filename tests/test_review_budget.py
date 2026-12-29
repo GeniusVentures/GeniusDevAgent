@@ -78,10 +78,24 @@ class ReviewBudgetTests(unittest.TestCase):
         self.assertEqual(self.rows(), [("plan", "low", ""), ("plan", "low", ""), ("plan", "low", OWNER_DECISION)])
 
     def test_extension_does_not_lift_the_task_cap(self):
-        for n in range(budget.MAX_TASK_ATTEMPTS):
+        for n in range(budget.MAX_TASK_ATTEMPTS - budget.MAX_GATE_ATTEMPTS):
             budget.reserve(self.db, self.task, f"wave-{n + 1}", "low")
-        with self.assertRaisesRegex(ValueError, "REVIEW_BUDGET_EXHAUSTED"):
+        budget.reserve(self.db, self.task, "plan", "low")
+        budget.reserve(self.db, self.task, "plan", "low")
+        with self.assertRaisesRegex(ValueError, "REVIEW_BUDGET_EXHAUSTED.*12/12 task attempts"):
             budget.reserve(self.db, self.task, "plan", "low", OWNER_DECISION)
+        self.assertEqual(len(self.rows()), budget.MAX_TASK_ATTEMPTS)
+
+    def test_extension_before_exhaustion_is_refused_and_reserves_nothing(self):
+        with self.assertRaisesRegex(ValueError, "REVIEW_BUDGET_EXTENSION_EARLY"):
+            budget.reserve(self.db, self.task, "plan", "low", OWNER_DECISION)
+        budget.reserve(self.db, self.task, "plan", "low")
+        with self.assertRaisesRegex(ValueError, "REVIEW_BUDGET_EXTENSION_EARLY"):
+            budget.reserve(self.db, self.task, "plan", "low", OWNER_DECISION)
+        self.assertEqual(self.rows(), [("plan", "low", "")])
+        # The authorization is still whole once the gate is exhausted.
+        budget.reserve(self.db, self.task, "plan", "low")
+        self.assertEqual(budget.reserve(self.db, self.task, "plan", "low", OWNER_DECISION), (3, 3))
 
     def test_launcher_records_the_reference_and_refuses_an_empty_one(self):
         prompt = self.root / "prompt"
@@ -96,12 +110,25 @@ class ReviewBudgetTests(unittest.TestCase):
             self.assertIn("CODEX_REVIEW_BLOCKED: --extension needs the reference", err.getvalue())
             run.assert_not_called()
             self.assertEqual(self.rows(), [])
+            with redirect_stderr(err):
+                self.assertEqual(budget.main(args), 1)
+            # Before the gate is exhausted the reference is refused and nothing is reserved.
+            launches = run.call_count
+            with redirect_stderr(err):
+                self.assertEqual(budget.main(args + ["--extension", OWNER_DECISION]), 1)
+            self.assertIn("CODEX_REVIEW_BLOCKED: REVIEW_BUDGET_EXTENSION_EARLY", err.getvalue())
+            self.assertEqual(run.call_count, launches)
+            self.assertEqual(self.rows(), [("plan", "low", "")])
+            with redirect_stderr(err):
+                self.assertEqual(budget.main(args), 1)
             err = io.StringIO()
             with redirect_stderr(err):
                 self.assertEqual(budget.main(args + ["--extension", OWNER_DECISION]), 1)
-            self.assertIn(f"gate attempt 1/{budget.MAX_GATE_ATTEMPTS + budget.MAX_EXTENSIONS_PER_GATE}",
+            self.assertIn(f"gate attempt 3/{budget.MAX_GATE_ATTEMPTS + budget.MAX_EXTENSIONS_PER_GATE}",
                           err.getvalue())
-            self.assertEqual(self.rows(), [("plan", "low", OWNER_DECISION)])
+            self.assertEqual(self.rows(), [("plan", "low", ""), ("plan", "low", ""),
+                                           ("plan", "low", OWNER_DECISION)])
+            self.assertEqual(run.call_count, 3)
 
     def test_total_cap_across_stages(self):
         for n in range(budget.MAX_TASK_ATTEMPTS):

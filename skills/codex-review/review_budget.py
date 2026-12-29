@@ -6,7 +6,9 @@ Only invoke it for an actual required gate of the existing native GSD task.
 ``--extension REFERENCE`` is the one authorized way past the routine gate limit: an
 owner's explicit, recorded authorization of one further attempt at a gate. The
 reference must name the owner decision recorded in the native review record; it is
-stored beside the attempt and never resets or removes an earlier count.
+stored beside the attempt and never resets or removes an earlier count. It is
+admitted only once the gate's routine attempts are used, so an authorization is
+never spent on an attempt the gate already had.
 """
 import argparse
 import os
@@ -75,11 +77,13 @@ def reserve(db_path: Path, task: str, stage: str, effort: str, extension: str = 
         stage: The gate, such as ``plan``, ``verify``, ``pr`` or ``wave-2``.
         effort: The reasoning effort the invocation will use.
         extension: The reference to the owner's recorded authorization of one further
-            attempt, or ``""`` for a routine attempt. One extension at most per gate.
+            attempt, or ``""`` for a routine attempt. One extension at most per gate, and
+            only once the gate's routine attempts are used.
 
     Raises:
-        ValueError: With ``REVIEW_BUDGET_EXHAUSTED`` when the gate, its extension or the
-            task total is used up.
+        ValueError: With ``REVIEW_BUDGET_EXTENSION_EARLY`` when an extension is offered
+            before the gate is exhausted, and with ``REVIEW_BUDGET_EXHAUSTED`` when the
+            gate, its extension or the task total is used up.
     """
     if extension != "" and extension.strip() == "":
         raise ValueError("an extension needs the reference to the owner's recorded decision")
@@ -98,6 +102,13 @@ def reserve(db_path: Path, task: str, stage: str, effort: str, extension: str = 
             "COUNT(CASE WHEN stage = ? AND extension != '' THEN 1 END) "
             "FROM attempts WHERE task = ?", (stage, stage, task)
         ).fetchone()
+        if extension != "" and gate < MAX_GATE_ATTEMPTS:
+            # An owner's authorization extends an exhausted gate. Admitted earlier, it would
+            # be spent on an attempt the gate still had, and leave the gate with no way back.
+            raise ValueError(
+                f"REVIEW_BUDGET_EXTENSION_EARLY: {task}/{stage}: "
+                f"{gate}/{MAX_GATE_ATTEMPTS} gate attempts used; an extension needs an exhausted gate"
+            )
         limit = MAX_GATE_ATTEMPTS + (MAX_EXTENSIONS_PER_GATE if extension != "" else 0)
         if ((extension != "" and extended >= MAX_EXTENSIONS_PER_GATE) or gate >= limit or
                 total >= MAX_TASK_ATTEMPTS):
@@ -131,7 +142,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--risk", choices=RISKS)
     parser.add_argument("--reason", default="")
     parser.add_argument("--extension", default="",
-                        help="reference to the owner's recorded authorization of one further attempt")
+                        help="reference to the owner's recorded authorization of one further "
+                             "attempt at an exhausted gate")
     args = parser.parse_args(argv)
     extension = args.extension.strip()
     try:
