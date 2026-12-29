@@ -61,10 +61,10 @@ This is the one place the evidence block's shape is written; `REV-029` points he
 - `standards_version` is the installed package's version, the one `manifest.json` records.
 - `outcome` is `no_violations`, `findings`, `not_applicable` or `generated_only`. `not_applicable` needs a `reason` and may leave `languages` empty.
 - `languages` and `files` list the covered languages in the diff, written `cpp`, `dart`, `python` or `typescript`, and the files reviewed.
-- `automated_checks`: each entry has `tool`, `status` (`passed`, `failed`, `not_run` or `unavailable`), `result` and `files`.
-- `manual_rules`: the rule IDs applied by reading.
+- `automated_checks`: each entry has `tool`, `status` (`passed`, `failed`, `not_run` or `unavailable`), `result` and `files`, the files the tool covered, which may be empty only for a check that did not run.
+- `manual_rules`: the rule IDs applied by reading, each a rule of the package.
 - `cleanup`: `reviewed_in_full`, `corrected`, `remaining` and `excluded`, each excluded file with its reason.
-- `findings`: each has `id`, `rule`, `severity` (`warning` or `critical`), `origin` (`introduced` for a violation new in the change, `existing` for one the full-file cleanup found in a modified file), `path`, `line`, `description`, `evidence`, `correction`, `disposition` (`fixed`, `accepted` or `open`) and `exception`.
+- `findings`: each has `id`, `rule` (a rule of the package), `severity` (`warning` or `critical`), `origin` (`introduced` for a violation new in the change, `existing` for one the full-file cleanup found in a modified file), `path`, `line`, `description`, `evidence`, `correction`, `disposition` (`fixed`, `accepted` or `open`) and `exception`.
 - `missing_verification`: each entry has `check`, `impact` and `exception`.
 - `exceptions`: the IDs of the project's approved exceptions the review applies.
 - `disposition`: the overall result.

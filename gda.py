@@ -1299,6 +1299,31 @@ def read_approved_standards_version() -> str:
     return version
 
 
+def list_package_rule_ids() -> Set[str]:
+    """Return the rule IDs of the approved standards package in this clone, read through its tool.
+
+    The tool owns the parsing of the documents, so no second reader of the rule format exists.
+
+    Returns:
+        Every rule ID the tool's index finds in the package.
+
+    Raises:
+        ValueError: When the tool cannot run, or its output is not an index of rule IDs.
+    """
+    try:
+        output = subprocess.check_output(
+            [sys.executable, str(ROOT / STANDARDS_TOOL), "index", "--standards", str(ROOT / STANDARDS_DIR)],
+            stderr=subprocess.STDOUT, universal_newlines=True)
+        entries = json.loads(output)["rules"]
+        identifiers = [entry.get("id") if isinstance(entry, dict) else None
+                       for entry in entries] if isinstance(entries, list) else None
+        if identifiers is None or not _is_text_list(identifiers):
+            raise ValueError("not an index of rule IDs")
+        return set(identifiers)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
+        raise ValueError("standards: rule index unavailable: {}".format(exc))
+
+
 def _is_text(value: object) -> bool:
     """Report whether a value is non-empty text."""
     return isinstance(value, str) and value.strip() != ""
@@ -1319,12 +1344,13 @@ def _is_text_or_none(value: object) -> bool:
     return value is None or _is_text(value)
 
 
-def _describe_finding_problem(finding: object, index: int) -> Optional[str]:
+def _describe_finding_problem(finding: object, index: int, rule_ids: Set[str]) -> Optional[str]:
     """Return the first reason a finding does not support a pass, or None.
 
     Args:
         finding: One entry of the evidence block's findings.
         index: Its position, for the message.
+        rule_ids: The rule IDs of the approved package, which the finding's rule must be one of.
 
     Returns:
         The message a finding is rejected with, or None when it supports a pass.
@@ -1341,6 +1367,8 @@ def _describe_finding_problem(finding: object, index: int) -> Optional[str]:
         return where + ".exception is missing or has the wrong type"
     if RULE_ID.fullmatch(finding["rule"]) is None:
         return where + ".rule is not a rule identifier"
+    if finding["rule"] not in rule_ids:
+        return f"{where}.rule {finding['rule']} is not a rule of the approved package"
     if finding["origin"] not in FINDING_ORIGINS:
         return f"{where}.origin is missing or has the wrong type"
     if finding["severity"] not in FINDING_SEVERITIES:
@@ -1388,13 +1416,14 @@ def _describe_cleanup_problem(cleanup: object, files: Set[str],
     return None
 
 
-def describe_evidence_problem(block: object, version: str, code_paths: Set[str],
+def describe_evidence_problem(block: object, version: str, rule_ids: Set[str], code_paths: Set[str],
                               approved: Set[str]) -> Optional[str]:
     """Return the first reason an evidence block does not support a coding-standards pass, or None.
 
     Args:
         block: The parsed evidence block from the pass section.
         version: The approved package's version, which standards_version must equal.
+        rule_ids: The rule IDs of the approved package, which every cited rule must be one of.
         code_paths: The pull request's changed source files that still exist at the head.
         approved: The exception IDs approved at the base revision.
 
@@ -1428,17 +1457,23 @@ def describe_evidence_problem(block: object, version: str, code_paths: Set[str],
     for language in block["languages"]:
         if language not in EVIDENCE_LANGUAGES:
             return f"{where}: unknown language {language}"
+    for rule_id in block["manual_rules"]:
+        if rule_id not in rule_ids:
+            return f"{where}: manual_rules names {rule_id}, which is not a rule of the approved package"
     for index, entry in enumerate(block["automated_checks"]):
         if (not isinstance(entry, dict) or not _is_text(entry.get("tool")) or
+                not _is_text_list(entry.get("files")) or
                 not isinstance(entry.get("result"), str) or
                 entry.get("status") not in CHECK_STATUSES):
-            return f"{where}: automated_checks[{index}] must name a tool, a status and a result"
+            return f"{where}: automated_checks[{index}] must name a tool, a status, a result and its files"
         if entry["status"] == "passed" and entry["result"].strip() == "":
             return "a check that passed must carry its result"
+        if entry["status"] in ("passed", "failed") and entry["files"] == []:
+            return "a check that ran must list the files it covered"
     if (outcome == "findings") != (block["findings"] != []):
         return "outcome does not match the findings"
     for index, finding in enumerate(block["findings"]):
-        problem = _describe_finding_problem(finding, index)
+        problem = _describe_finding_problem(finding, index, rule_ids)
         if problem is not None:
             return problem
     for index, entry in enumerate(block["missing_verification"]):
@@ -1628,6 +1663,7 @@ class _EvidenceContext(NamedTuple):
         allowed: The reviewer engines the base configuration allows.
         reviews: The changed paths that are final review records.
         standards_version: The approved standards package's version.
+        rule_ids: The approved package's rule IDs, which every rule a record cites must be one of.
         approved: The exception IDs approved at the base.
         code_paths: The changed source files that still exist at the head.
     """
@@ -1639,6 +1675,7 @@ class _EvidenceContext(NamedTuple):
     allowed: Set[str]
     reviews: Set[str]
     standards_version: str
+    rule_ids: Set[str]
     approved: Set[str]
     code_paths: Set[str]
 
@@ -1684,8 +1721,8 @@ def _validate_review_record(context: _EvidenceContext, record: str, meta: Dict[s
         evidence = json.loads(block, object_pairs_hook=_reject_duplicate_keys)
     except ValueError:
         raise ValueError(record + ": coding standards evidence is not valid JSON")
-    problem = describe_evidence_problem(evidence, context.standards_version, context.code_paths,
-                               context.approved)
+    problem = describe_evidence_problem(evidence, context.standards_version, context.rule_ids,
+                                        context.code_paths, context.approved)
     if problem is not None:
         raise ValueError(record + ": " + problem)
     reviewed = _resolve_revision(context.repo, meta.get("reviewed_revision", ""))
@@ -1726,13 +1763,14 @@ def check_gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
         if len(dirs) == 0 or len(reviews) == 0:
             raise ValueError("no committed GSD task review evidence in PR")
         standards_version = read_approved_standards_version()
+        rule_ids = list_package_rule_ids()
         approved = _read_approved_exceptions(repo, base)
         # Files the cleanup cross-check covers: changed source that still exists at the head.
         existing = _list_git_paths(repo, "diff", "--no-renames", "--name-only", "--diff-filter=d",
                                    "-z", base + "..." + head)
         code_paths = {p for p in existing if _is_source_path(p)}
         context = _EvidenceContext(repo, base, head, policy, allowed, reviews, standards_version,
-                                   approved, code_paths)
+                                   rule_ids, approved, code_paths)
         for directory in sorted(dirs):
             tracked = _list_git_paths(repo, "ls-tree", "-r", "--name-only", "-z", head, "--",
                                       directory)

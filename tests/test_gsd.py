@@ -134,6 +134,19 @@ class GsdConfigTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "not valid JSON"):
                     gda.read_approved_standards_version()
 
+    def test_rule_ids_come_from_the_package_through_its_tool(self):
+        # The gate's rule IDs are the tool's index of the real package, never a list of its own.
+        self.assertIn("PY-001", gda.list_package_rule_ids())
+        self.assertIn("CLEAN-045", gda.list_package_rule_ids())
+        self.assertNotIn("PY-999", gda.list_package_rule_ids())
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(gda, "ROOT", Path(tmp)):
+                with self.assertRaisesRegex(ValueError, "standards: rule index unavailable"):
+                    gda.list_package_rule_ids()
+                (Path(tmp) / "standards_tool.py").write_text("print('{\"rules\": \"nope\"}')\n")
+                with self.assertRaisesRegex(ValueError, "rule index unavailable: not an index of rule IDs"):
+                    gda.list_package_rule_ids()
+
     def test_repo_path_with_another_spelling(self):
         # CI temp folders have a second name (macOS /private/var, Windows 8.3 short names).
         (self.repo / "other").mkdir()

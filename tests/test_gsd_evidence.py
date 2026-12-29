@@ -21,7 +21,7 @@ VALID_EVIDENCE = {
     "languages": ["python"],
     "files": [],
     "automated_checks": [{"tool": "python -m unittest discover -s tests", "status": "passed",
-                          "result": "Ran 3 tests, OK"}],
+                          "result": "Ran 3 tests, OK", "files": ["tests"]}],
     "manual_rules": ["PY-001"],
     "cleanup": {"reviewed_in_full": [], "corrected": 0, "remaining": [], "excluded": []},
     "findings": [],
@@ -51,7 +51,8 @@ def evidence_with(**changes):
 class GsdEvidenceTests(unittest.TestCase):
     def setUp(self):
         self.fresh()
-        # This clone has no standards package until another plan adds it.
+        # The version is pinned so the gate's version check does not depend on the package's.
+        # The rule IDs are not pinned: the gate reads the real package through its tool.
         patcher = mock.patch.object(gda, "read_approved_standards_version", return_value=STANDARDS_VERSION)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -379,17 +380,39 @@ class GsdEvidenceTests(unittest.TestCase):
         self.accepted(evidence=evidence_with(outcome="generated_only", manual_rules=["CLEAN-001"]))
 
     def test_automated_checks(self) -> None:
-        must_name = "coding standards evidence: automated_checks[0] must name a tool, a status and a result"
+        must_name = ("coding standards evidence: automated_checks[0] must name a tool, a status, a result "
+                     "and its files")
+        ran = "a check that ran must list the files it covered"
         for entry, message in (({"status": "passed", "result": "ok"}, must_name),
                                ({"tool": "unittest", "status": "green", "result": "ok"}, must_name),
-                               ({"tool": "unittest", "status": "passed", "result": " "},
-                                "a check that passed must carry its result")):
+                               ({"tool": "unittest", "status": "passed", "result": "ok"}, must_name),
+                               ({"tool": "unittest", "status": "passed", "result": "ok", "files": "tests"}, must_name),
+                               ({"tool": "unittest", "status": "passed", "result": " ", "files": ["tests"]},
+                                "a check that passed must carry its result"),
+                               ({"tool": "unittest", "status": "passed", "result": "ok", "files": []}, ran),
+                               ({"tool": "unittest", "status": "failed", "result": "one warning", "files": []}, ran)):
             with self.subTest(entry=entry):
                 self.assertIn("REVIEW.md: " + message,
                               self.rejected(evidence=evidence_with(automated_checks=[entry])))
         self.accepted(evidence=evidence_with(automated_checks=[
-            {"tool": "clang-tidy", "status": "not_run", "result": ""},
-            {"tool": "clang-format", "status": "failed", "result": ""}]))
+            {"tool": "clang-tidy", "status": "not_run", "result": "", "files": []},
+            {"tool": "clang-format", "status": "failed", "result": "", "files": ["a.cc"]},
+            {"tool": "unittest", "status": "passed", "result": "Ran 3 tests, OK", "files": ["tests"]}]))
+
+    def test_cited_rules_must_be_rules_of_the_package(self) -> None:
+        """A finding's rule and every manual rule name a rule the approved package holds, not just a well-formed ID."""
+        unknown = dict(FIXED_FINDING, rule="ZZZ-999")
+        self.assertIn("REVIEW.md: coding standards evidence: findings[0].rule ZZZ-999 is not a rule of the "
+                      "approved package", self.rejected(evidence=evidence_with(
+                          outcome="findings", findings=[unknown])))
+        for rule_id in ("checked everything by hand", "PY-999", "py-001", "CPP-20"):
+            with self.subTest(rule=rule_id):
+                self.assertIn(f"REVIEW.md: coding standards evidence: manual_rules names {rule_id}, which is "
+                              "not a rule of the approved package",
+                              self.rejected(evidence=evidence_with(manual_rules=[rule_id])))
+        # The IDs the fixtures use are rules of the real package.
+        self.assertIn(FIXED_FINDING["rule"], gda.list_package_rule_ids())
+        self.assertIn("CLEAN-001", gda.list_package_rule_ids())
 
     def test_findings(self) -> None:
         without = lambda key: {k: v for k, v in FIXED_FINDING.items() if k != key}  # noqa: E731
@@ -469,6 +492,14 @@ class GsdEvidenceTests(unittest.TestCase):
         head = self.commit("review")
         code, err = self.evidence(base, head)
         self.assertEqual(code, 0, err)
+        # A test module is source like any other: test files are not exempt.
+        tests = {"tests/test_unit.py": "x = 1\n"}
+        self.assertIn("REVIEW.md: tests/test_unit.py was changed but is not reviewed in full or excluded",
+                      self.rejected(candidate_files=tests))
+        self.accepted(candidate_files=tests, evidence=evidence_with(
+            files=["tests/test_unit.py"], languages=["python"],
+            cleanup={"reviewed_in_full": ["tests/test_unit.py"], "corrected": 1,
+                      "remaining": [], "excluded": []}))
 
     def test_exceptions_must_be_approved_at_the_base_revision(self) -> None:
         approved = {"standards-exceptions.json": json.dumps({"repository": "x", "exceptions": [{"id": "EX-1"}]})}
