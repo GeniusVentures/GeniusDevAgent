@@ -127,7 +127,7 @@ class InstallTests(unittest.TestCase):
     def test_unsafe_state_keys_are_ignored(self) -> None:
         outside = Path(self.tmp.name) / "outside.txt"
         outside.write_text("keep", encoding="utf-8")
-        digest = gda._sha(b"keep")
+        digest = gda._hash_bytes(b"keep")
         (self.home / ".gda").mkdir()
         bad = {"../outside.txt": digest, str(outside): digest}
         (self.home / ".gda" / "state.json").write_text(json.dumps({"files": bad}), encoding="utf-8")
@@ -238,7 +238,7 @@ class InstallTests(unittest.TestCase):
             calls.append(list(args))
             return 0, "abc123"
 
-        with mock.patch.object(gda, "_git", fake_git), mock.patch.object(gda, "install", return_value=0) as inst:
+        with mock.patch.object(gda, "_capture_git", fake_git), mock.patch.object(gda, "install", return_value=0) as inst:
             code, _ = run(gda.update, self.root, self.home, self.env)
         self.assertEqual(code, 0)
         self.assertTrue(any("pull" in c and "--ff-only" in c for c in calls))
@@ -246,7 +246,7 @@ class InstallTests(unittest.TestCase):
 
     def test_update_failed_pull_does_not_install(self) -> None:
         self.install()
-        with mock.patch.object(gda, "_git", lambda args, cwd: (1, "boom")), \
+        with mock.patch.object(gda, "_capture_git", lambda args, cwd: (1, "boom")), \
                 mock.patch.object(gda, "install") as inst:
             code, _ = run(gda.update, self.root, self.home, self.env)
         self.assertEqual(code, 1)
@@ -256,7 +256,7 @@ class InstallTests(unittest.TestCase):
         self.install()
         other = Path(self.tmp.name) / "other"
         other.mkdir()
-        with mock.patch.object(gda, "_git", lambda args, cwd: (0, "abc")), \
+        with mock.patch.object(gda, "_capture_git", lambda args, cwd: (0, "abc")), \
                 mock.patch.object(gda, "install", return_value=0):
             code, out = run(gda.update, other, self.home, self.env)
         self.assertEqual(code, 0)

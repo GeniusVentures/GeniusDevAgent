@@ -34,13 +34,13 @@ class RulesTests(unittest.TestCase):
         self.claude = self.repo / "CLAUDE.md"
 
     def add(self, sections=("core",)):
-        return run(gda.rules_add, self.root, self.repo, list(sections))
+        return run(gda.add_rules, self.root, self.repo, list(sections))
 
     def update(self):
-        return run(gda.rules_update, self.root, self.repo)
+        return run(gda.update_rules, self.root, self.repo)
 
     def check(self, latest=False):
-        return run(gda.rules_check, self.root, self.repo, latest)
+        return run(gda.check_rules, self.root, self.repo, latest)
 
     def test_add_appends_block_and_keeps_text(self) -> None:
         self.agents.write_bytes(b"# Mine\n\nkeep me\n")

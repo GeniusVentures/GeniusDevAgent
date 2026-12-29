@@ -52,7 +52,7 @@ class GsdEvidenceTests(unittest.TestCase):
     def setUp(self):
         self.fresh()
         # This clone has no standards package until another plan adds it.
-        patcher = mock.patch.object(gda, "approved_standards_version", return_value=STANDARDS_VERSION)
+        patcher = mock.patch.object(gda, "read_approved_standards_version", return_value=STANDARDS_VERSION)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -154,7 +154,7 @@ class GsdEvidenceTests(unittest.TestCase):
     def evidence(self, base, head, policy=POLICY):
         stderr = io.StringIO()
         with redirect_stderr(stderr):
-            code = gda.gsd_evidence(self.repo, base, head, policy)
+            code = gda.check_gsd_evidence(self.repo, base, head, policy)
         return code, stderr.getvalue()
 
     def test_final_record_names_pass(self):

@@ -37,8 +37,8 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(gda.check(self.root), [])
 
     def test_skill_dirs_gsm_flag(self) -> None:
-        self.assertEqual([p.name for p in gda.skill_dirs(self.root, False)], ["alpha"])
-        self.assertEqual([p.name for p in gda.skill_dirs(self.root, True)], ["alpha", "beta"])
+        self.assertEqual([p.name for p in gda.list_skill_dirs(self.root, False)], ["alpha"])
+        self.assertEqual([p.name for p in gda.list_skill_dirs(self.root, True)], ["alpha", "beta"])
 
     def test_skill_name_must_equal_folder(self) -> None:
         write(self.root / "skills" / "alpha" / "SKILL.md", "---\nname: other\ndescription: x\n---\n")
