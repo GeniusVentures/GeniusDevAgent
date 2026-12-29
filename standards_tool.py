@@ -117,7 +117,7 @@ class ArticleText(HTMLParser):
     def _end_line(self) -> None:
         """End the current line outside ``pre``, dropping its trailing spaces."""
         if not self._in_pre:
-            while self._out and self._out[-1] in HORIZONTAL_SPACE:
+            while len(self._out) > 0 and self._out[-1] in HORIZONTAL_SPACE:
                 self._out.pop()
             self._out.append("\n")
             self._pending_gap = False
@@ -134,7 +134,9 @@ class ArticleText(HTMLParser):
             return
         if self._depth == 0 or self._skipping != "":
             return
-        classes = dict(attrs).get("class", "") or ""
+        classes = dict(attrs).get("class")
+        if classes is None:
+            classes = ""
         if tag in SKIP_TAGS or (tag == "a" and PERMANENT_LINK_CLASS in classes):
             self._skipping = tag
         elif tag == "pre":
@@ -187,10 +189,10 @@ class ArticleText(HTMLParser):
             return
         text = " ".join(data.split())
         if text == "":
-            if self._out and self._out[-1] not in ALL_SPACE:
+            if len(self._out) > 0 and self._out[-1] not in ALL_SPACE:
                 self._out.append(" ")
             return
-        if self._out and self._out[-1] in ALL_SPACE:
+        if len(self._out) > 0 and self._out[-1] in ALL_SPACE:
             text = text.lstrip(" ")
             self._pending_gap = False
         elif self._pending_gap and text[0] not in INLINE_PUNCTUATION:
@@ -228,7 +230,8 @@ def label_path(standards: Path, path: Path, repo: Optional[Path] = None) -> str:
         repo: The adopting repository, for files that live outside the package.
     """
     try:
-        return "/".join(part for part in (standards.name, path.relative_to(standards).as_posix()) if part)
+        return "/".join(part for part in (standards.name, path.relative_to(standards).as_posix())
+                        if part != "")
     except ValueError:
         pass
     if repo is not None:
@@ -351,9 +354,9 @@ def parse_rule(lines: List[str], start: int) -> Tuple[Optional[Rule], int, List[
         start: The index of the heading line.
 
     Returns:
-        The rule (``id``, ``title``, ``line``, ``meta``, ``text``), or None when its heading
-        or metadata line is malformed; the index of the next heading; and the problems found,
-        each already prefixed with ``line N: ``.
+        The rule (``id``, ``title``, ``line``, ``meta``, ``text``), or None when its heading or
+        metadata line is malformed; the index of the next heading; and the problems found, each
+        already prefixed with ``line N: ``.
     """
     heading = lines[start][len(LEVEL_3_HEADING):].strip()
     match = RULE_HEADING.match(heading)
@@ -408,8 +411,8 @@ def parse_rule(lines: List[str], start: int) -> Tuple[Optional[Rule], int, List[
         problems.append("line {}: rule {} source must be document:section or policy:reference".format(
             index + 1, rule_id))
     end = index + 1
-    while end < len(lines) and not lines[end].startswith(LEVEL_2_HEADING) \
-            and not lines[end].startswith(LEVEL_3_HEADING):
+    while (end < len(lines) and not lines[end].startswith(LEVEL_2_HEADING) and
+           not lines[end].startswith(LEVEL_3_HEADING)):
         end += 1
     text = "\n".join(lines[index + 1:end]).strip()
     if text == "":
@@ -477,7 +480,8 @@ def snapshot_sections(text: str) -> Dict[str, Tuple[int, int]]:
             else:
                 sections[current] = (required, recommended + 1)
     if numbered_page:
-        sections = {key: value for key, value in sections.items() if NUMBERED_HEADING.match("## " + key + " ")}
+        sections = {key: value for key, value in sections.items()
+                    if NUMBERED_HEADING.match("## " + key + " ") is not None}
     return sections
 
 
@@ -493,10 +497,13 @@ def parse_counts(cell: str) -> Optional[Tuple[int, int]]:
     match = COUNTS_CELL.fullmatch(cell)
     if match is None or (match[1] is None and match[2] is None):
         return None
-    counts = (int(match[1] or 0), int(match[2] or 0))
+    counts = (int(match[1]) if match[1] is not None else 0,
+              int(match[2]) if match[2] is not None else 0)
     # A count of zero is written by leaving that part out, never as ``0 required``.
-    return None if (match[1] is not None and counts[0] == 0) or (match[2] is not None and counts[1] == 0) \
-        else counts
+    return (None
+            if (match[1] is not None and counts[0] == 0) or
+            (match[2] is not None and counts[1] == 0)
+            else counts)
 
 
 def find_coverage_problems(text: str, sections: Optional[Dict[str, Tuple[int, int]]],
@@ -565,15 +572,15 @@ def find_coverage_problems(text: str, sections: Optional[Dict[str, Tuple[int, in
                 problems.append("line {}: coverage row '{}' states {} required, {} recommended but the page "
                                 "has {} required, {} recommended".format(
                                     number, key, stated[0], stated[1], required, recommended))
-        if says_no_requirement and (required or recommended):
+        if says_no_requirement and (required != 0 or recommended != 0):
             problems.append("line {}: coverage row '{}' says '{}' but the page has labelled lines".format(
                 number, key, NO_REQUIREMENT))
         for rule_id in cited_ids:
             if rule_id not in rules:
                 problems.append("line {}: coverage row '{}' cites unknown rule {}".format(number, key, rule_id))
         for needed, word in ((required, "Required"), (recommended, "Recommended")):
-            if needed and not any(word in rules[rule_id].get("classification", "")
-                                  for rule_id in cited_ids if rule_id in rules):
+            if needed != 0 and not any(word in rules[rule_id].get("classification", "")
+                                       for rule_id in cited_ids if rule_id in rules):
                 problems.append("line {}: coverage row '{}' has a {} line but cites no {} rule".format(
                     number, key, word.lower(), word))
     return problems
@@ -609,7 +616,8 @@ def find_manifest_problems(standards: Path, manifest: Dict[str, object]) -> Tupl
     for key in MANIFEST_KEYS:
         if key not in manifest:
             problems.append("{}: {} is missing".format(name, key))
-    if not isinstance(manifest.get("version"), str) or not str(manifest.get("version", "")).strip():
+    if (not isinstance(manifest.get("version"), str) or
+            str(manifest.get("version", "")).strip() == ""):
         problems.append("{}: version must be non-empty text".format(name))
     for key in ("sources", "documents", "superseded", "retired"):
         if key in manifest and not isinstance(manifest[key], list):
@@ -626,7 +634,7 @@ def find_manifest_problems(standards: Path, manifest: Dict[str, object]) -> Tupl
             problems.append(where + ": not an object")
             continue
         for key in SOURCE_KEYS:
-            if not isinstance(source.get(key), str) or not str(source[key]).strip():
+            if not isinstance(source.get(key), str) or str(source[key]).strip() == "":
                 problems.append("{}: {} is missing or empty".format(where, key))
         if not isinstance(source.get("id"), str) or not isinstance(source.get("snapshot"), str):
             continue
@@ -661,8 +669,9 @@ def find_manifest_problems(standards: Path, manifest: Dict[str, object]) -> Tupl
                 not isinstance(x, str) or x not in snapshots for x in cast(List[object], document["sources"])):
             problems.append("{}: sources must list known source ids".format(where))
     for index, entry in enumerate(cast(List[object], manifest.get("superseded", []))):
-        if not isinstance(entry, dict) or any(not isinstance(entry.get(key), str) or not entry[key].strip()
-                                              for key in SUPERSEDED_KEYS):
+        if not isinstance(entry, dict) or any(
+                not isinstance(entry.get(key), str) or entry[key].strip() == ""
+                for key in SUPERSEDED_KEYS):
             problems.append("{}: superseded[{}] must have {}".format(name, index, ", ".join(SUPERSEDED_KEYS)))
     for index, rule_id in enumerate(cast(List[object], manifest.get("retired", []))):
         if not isinstance(rule_id, str) or RULE_ID_RE.fullmatch(rule_id) is None:
@@ -773,7 +782,7 @@ def find_arch_problems(standards: Path, repo: Path, texts: Dict[str, str]) -> Li
     named = set()  # type: Set[str]
     for text in texts.values():
         named.update(ARCH_ID.findall(text))
-    if not named:
+    if len(named) == 0:
         return []
     rules_file = repo / ARCH_RULES_FILE
     name = label_path(standards, rules_file, repo)
@@ -803,7 +812,7 @@ def find_exceptions_problems(standards: Path, repo: Path, rules: Dict[str, Meta]
     if not isinstance(data, dict):
         return [name + ": not a JSON object"]
     problems = []  # type: List[str]
-    if not isinstance(data.get("repository"), str) or not str(data["repository"]).strip():
+    if not isinstance(data.get("repository"), str) or str(data["repository"]).strip() == "":
         problems.append(name + ": repository is missing")
     entries = data.get("exceptions")
     if not isinstance(entries, list):
@@ -815,17 +824,18 @@ def find_exceptions_problems(standards: Path, repo: Path, rules: Dict[str, Meta]
             problems.append(where + ": not an object")
             continue
         for key in EXCEPTION_KEYS:
-            if key != "scope" and (not isinstance(entry.get(key), str) or not str(entry[key]).strip()):
+            if key != "scope" and (not isinstance(entry.get(key), str) or
+                                   str(entry[key]).strip() == ""):
                 problems.append("{}: {} is missing or empty".format(where, key))
         scope = entry.get("scope")
-        if not isinstance(scope, list) or not scope or any(
-                not isinstance(x, str) or not x.strip() for x in cast(List[object], scope)):
+        if not isinstance(scope, list) or len(scope) == 0 or any(
+                not isinstance(x, str) or x.strip() == "" for x in cast(List[object], scope)):
             problems.append(where + ": scope must be a non-empty list of text")
         rule_id = entry.get("rule")
-        if isinstance(rule_id, str) and rule_id.strip() and rule_id not in rules:
+        if isinstance(rule_id, str) and rule_id.strip() != "" and rule_id not in rules:
             problems.append("{}: rule {} does not exist".format(where, rule_id))
         identifier = entry.get("id")
-        if isinstance(identifier, str) and identifier.strip():
+        if isinstance(identifier, str) and identifier.strip() != "":
             if identifier in seen:
                 problems.append("{}: duplicate exception id {}".format(where, identifier))
             seen.add(identifier)
@@ -872,7 +882,7 @@ def check(standards: Path, repo: Optional[Path], full: bool) -> int:
                 continue
             name = label_path(standards, standards / path)
             sources = [str(x) for x in cast(List[object], document.get("sources", []))]
-            if not sources:
+            if len(sources) == 0:
                 if COVERAGE_HEADING in texts[path]:
                     problems.append("{}: has a '{}' table but names no source pages".format(name, COVERAGE_HEADING))
                 continue
@@ -892,12 +902,12 @@ def check(standards: Path, repo: Optional[Path], full: bool) -> int:
         problems += find_exceptions_problems(standards, repo, rules)
     for problem in problems:
         print(problem)
-    if not problems:
+    if len(problems) == 0:
         print("standards: ok")
         if not full:
             print("standards: not checked here: source coverage and ARCH ownership, "
                   "which gda.py check runs in the GeniusDevAgent repository")
-    return EXIT_ERROR if problems else EXIT_OK
+    return EXIT_ERROR if len(problems) > 0 else EXIT_OK
 
 
 def resolve(standards: Path, languages: Optional[List[str]], review: bool, repo: Optional[Path]) -> int:
@@ -915,14 +925,15 @@ def resolve(standards: Path, languages: Optional[List[str]], review: bool, repo:
     manifest = read_manifest(standards)
     name = label_path(standards, standards / MANIFEST_NAME)
     version = manifest.get("version")
-    if not isinstance(version, str) or not version:
+    if not isinstance(version, str) or version == "":
         raise ValueError(name + ": version is missing")
     hashes = {}  # type: Dict[str, str]
     for document in cast(List[Dict[str, object]], manifest.get("documents", [])):
         if isinstance(document.get("path"), str) and isinstance(document.get("sha256"), str):
             hashes[str(document["path"])] = str(document["sha256"])
     wanted = [ENTRY_DOCUMENT]
-    for language in (languages if languages else [canonical for canonical, _ in LANGUAGES]):
+    for language in (languages if languages is not None and len(languages) > 0
+                     else [canonical for canonical, _ in LANGUAGES]):
         document = dict(LANGUAGES).get(language)
         if document is not None and document not in wanted:
             wanted.append(document)
@@ -961,7 +972,10 @@ def index(standards: Path, namespace: Optional[str], languages: Optional[List[st
         0, or 1 when the manifest cannot be read.
     """
     manifest = read_manifest(standards)
-    applies_wanted = set(languages or []) | ({"all"} if languages else set())
+    if languages is None or len(languages) == 0:
+        applies_wanted = set()
+    else:
+        applies_wanted = set(languages) | {"all"}
     rules = []  # type: List[Dict[str, object]]
     for document in cast(List[Dict[str, object]], manifest.get("documents", [])):
         path = standards / str(document.get("path", ""))
@@ -972,8 +986,8 @@ def index(standards: Path, namespace: Optional[str], languages: Optional[List[st
             rule_id = str(rule["id"])
             if namespace is not None and rule_id.split("-")[0] != namespace:
                 continue
-            if languages is not None and not {part.strip().lower() for part in meta.get("applies", "").split(",")} \
-                    & applies_wanted:
+            applies = {part.strip().lower() for part in meta.get("applies", "").split(",")}
+            if languages is not None and len(applies & applies_wanted) == 0:
                 continue
             entry = {"id": rule_id, "title": rule["title"], "document": document["path"],
                      "line": rule["line"]}  # type: Dict[str, object]
@@ -1072,7 +1086,7 @@ def freeze(standards: Path) -> int:
             document["sha256"] = digest_file(path)
         else:
             missing.append(label_path(standards, path) + ": missing")
-    if missing:
+    if len(missing) > 0:
         for problem in missing:
             print(problem, file=sys.stderr)
         return EXIT_ERROR
@@ -1115,9 +1129,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         The command's exit code; 1 when a file is missing, unparsable or fails its check.
     """
     args = build_parser().parse_args(argv)
-    standards = Path(args.standards).resolve() if args.standards else find_default_standards_dir()
+    if args.standards is not None and args.standards != "":
+        standards = Path(args.standards).resolve()
+    else:
+        standards = find_default_standards_dir()
     given_repo = getattr(args, "repo", None)
-    repo = Path(given_repo).resolve() if given_repo else None
+    repo = Path(given_repo).resolve() if given_repo is not None and given_repo != "" else None
     try:
         if args.command == "resolve":
             return resolve(standards, split_languages(args.languages), args.review, repo)
