@@ -3,14 +3,14 @@ import contextlib
 import importlib.util
 import io
 import os
-from contextlib import redirect_stderr
-from pathlib import Path
-from typing import List, Tuple
 import sqlite3
 import subprocess
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stderr
+from pathlib import Path
+from typing import List, Tuple
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location(
