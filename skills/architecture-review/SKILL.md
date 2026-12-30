@@ -101,7 +101,7 @@ Return a concise, prioritized report. For each material finding include severity
 
 - **Blocker:** breaks an invariant, materially duplicates avoidable business logic, introduces unsafe or missing dependency wiring, creates a significant correctness/security/recovery risk, or otherwise violates a required engineering rule. Revise before execution.
 - **Warning:** meaningful maintainability or performance issue that should be addressed, but does not itself prevent safe execution. Explain tradeoffs.
-- **Info:** optional improvement; omit subjective preferences. A violation of a mandatory rule of the installed engineering standards, and incomplete full-file cleanup, is never Info: record it under the coding standards pass with its rule ID.
+- **Info:** optional improvement; omit subjective preferences. A violation of a mandatory rule of the installed engineering standards, and incomplete full-file cleanup, is never Info (`REV-034`): record it under the coding standards pass with its rule ID.
 
 For GSD plan-checker invocation, preserve the orchestrator's required output contract: `## ISSUES FOUND` with the native structured YAML issues (plan, dimension, severity, description, task when known, fix_hint) if findings require revisions, or `## VERIFICATION PASSED` only if the required checks pass. Use `architecture_quality` as a dimension for these checks. Do not replace GSD's other required checks. Require the planner to fix the affected PLAN tasks; never clear a blocker by relabeling it as advisory. Re-review scope follows the convergence rules in the Workflow cost section of the shared rules block.
 
