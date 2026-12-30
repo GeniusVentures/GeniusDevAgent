@@ -280,7 +280,8 @@ class InstallTests(unittest.TestCase):
             calls.append(list(args))
             return 0, "abc123"
 
-        with mock.patch.object(gda, "_capture_git", record_git_call), mock.patch.object(gda, "install", return_value=0) as inst:
+        with (mock.patch.object(gda, "_capture_git", record_git_call),
+              mock.patch.object(gda, "install", return_value=0) as inst):
             code, _ = run(gda.update, self.root, self.home, self.env)
         self.assertEqual(code, 0)
         self.assertTrue(any("pull" in c and "--ff-only" in c for c in calls))
@@ -289,8 +290,8 @@ class InstallTests(unittest.TestCase):
     def test_update_failed_pull_does_not_install(self) -> None:
         """A failed pull makes update exit 1 without installing."""
         self.install()
-        with mock.patch.object(gda, "_capture_git", lambda args, cwd: (1, "boom")), \
-                mock.patch.object(gda, "install") as inst:
+        with (mock.patch.object(gda, "_capture_git", lambda args, cwd: (1, "boom")),
+              mock.patch.object(gda, "install") as inst):
             code, _ = run(gda.update, self.root, self.home, self.env)
         self.assertEqual(code, 1)
         inst.assert_not_called()
@@ -300,8 +301,8 @@ class InstallTests(unittest.TestCase):
         self.install()
         other = Path(self.tmp.name) / "other"
         other.mkdir()
-        with mock.patch.object(gda, "_capture_git", lambda args, cwd: (0, "abc")), \
-                mock.patch.object(gda, "install", return_value=0):
+        with (mock.patch.object(gda, "_capture_git", lambda args, cwd: (0, "abc")),
+              mock.patch.object(gda, "install", return_value=0)):
             code, out = run(gda.update, other, self.home, self.env)
         self.assertEqual(code, 0)
         self.assertIn(str(self.root), out)
@@ -317,7 +318,7 @@ class InstallTests(unittest.TestCase):
         self.assertNotIn("warning:", out)
         installed = [k for k in self.read_state()["files"] if "coding-standards-review" in k]
         self.assertEqual(sorted(installed), sorted(
-            "{}/skills/coding-standards-review/{}".format(folder, name)
+            f"{folder}/skills/coding-standards-review/{name}"
             for folder in (".claude", ".agents")
             for name in ("standards_tool.py", "standards/manifest.json", "standards/coding-standards.md",
                          "standards/cpp.md", "standards/dart.md", "standards/python.md", "standards/typescript.md",
@@ -375,7 +376,8 @@ class InstallTests(unittest.TestCase):
         code, out = self.install()
         self.assertEqual(code, 0)
         self.assertIn("16 written", out)
-        self.assertIn(".agents/skills/coding-standards-review/standards/manifest.json", self.read_state()["files"])
+        self.assertIn(".agents/skills/coding-standards-review/standards/manifest.json",
+                      self.read_state()["files"])
         self.assertTrue((self.home / ".claude" / "skills" / "coding-standards-review" / "standards_tool.py").is_file())
 
     def test_tool_installs_without_a_package_and_one_warning_names_it(self) -> None:

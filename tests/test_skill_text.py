@@ -102,7 +102,7 @@ class SkillTextTests(unittest.TestCase):
         # A finding carries its origin, and the two origins and three dispositions are named.
         for token in ("origin", "introduced", "existing", "fixed", "accepted", "open",
                       "warning", "critical", "not_applicable", "generated_only"):
-            self.assertIn("`{}`".format(token), text)
+            self.assertIn(f"`{token}`", text)
         self.assertIn("REV-029", text)
 
     def test_the_engine_prompt_carries_the_standards_and_the_evidence(self) -> None:

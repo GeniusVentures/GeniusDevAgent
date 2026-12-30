@@ -89,7 +89,8 @@ class ReviewBudgetTests(unittest.TestCase):
             db.executemany("INSERT INTO attempts(task, stage, effort) VALUES (?, ?, ?)",
                            [(self.task, "plan", "low")] * 2)
         self.assertEqual(budget.reserve(self.db, self.task, "plan", "low", OWNER_DECISION), (3, 3))
-        self.assertEqual(self.read_rows(), [("plan", "low", ""), ("plan", "low", ""), ("plan", "low", OWNER_DECISION)])
+        self.assertEqual(self.read_rows(), [("plan", "low", ""), ("plan", "low", ""),
+                                            ("plan", "low", OWNER_DECISION)])
 
     def test_extension_does_not_lift_the_task_cap(self) -> None:
         """An extension is refused once the task cap is reached, even at an exhausted gate."""
@@ -121,9 +122,10 @@ class ReviewBudgetTests(unittest.TestCase):
         prompt = self.root / "prompt"
         prompt.write_text("review changed files")
         args = ["--task", self.task, "--stage", "plan", "--model", "test", "--prompt", str(prompt)]
-        with patch.dict(os.environ, {"GDA_REVIEW_ACTIVE": ""}), \
-             patch.object(budget, "find_review_context", return_value=(self.root, self.db)), \
-             patch.object(budget.subprocess, "run", return_value=subprocess.CompletedProcess([], 1)) as run:
+        with (patch.dict(os.environ, {"GDA_REVIEW_ACTIVE": ""}),
+              patch.object(budget, "find_review_context", return_value=(self.root, self.db)),
+              patch.object(budget.subprocess, "run",
+                           return_value=subprocess.CompletedProcess([], 1)) as run):
             err = io.StringIO()
             with redirect_stderr(err):
                 self.assertEqual(budget.main(args + ["--extension", "  "]), 1)
@@ -198,9 +200,10 @@ class ReviewBudgetTests(unittest.TestCase):
         prompt.write_text("review changed files")
         args = ["--task", self.task, "--stage", "plan", "--model", "test",
                 "--prompt", str(prompt)]
-        with patch.dict(os.environ, {"GDA_REVIEW_ACTIVE": ""}), \
-             patch.object(budget, "find_review_context", return_value=(self.root, self.db)), \
-             patch.object(budget.subprocess, "run", return_value=subprocess.CompletedProcess([], 1)) as run:
+        with (patch.dict(os.environ, {"GDA_REVIEW_ACTIVE": ""}),
+              patch.object(budget, "find_review_context", return_value=(self.root, self.db)),
+              patch.object(budget.subprocess, "run",
+                           return_value=subprocess.CompletedProcess([], 1)) as run):
             self.assertEqual(budget.main(args), 1)
             self.assertIn('model_reasoning_effort="low"', run.call_args.args[0])
             self.assertEqual(budget.main(args), 1)
