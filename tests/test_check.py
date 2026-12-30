@@ -1,6 +1,7 @@
 """Tests of gda.py check: validating a repository's skills, agents, rules and standards package.
 
-The helpers write and make_tree build the fixture tree that the other test modules reuse.
+The helpers write and make_tree build the fixture tree that the other test modules reuse. write is
+defined in test_standards, beside the package builder that shares it, so that one copy exists.
 """
 import json
 import sys
@@ -11,14 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import gda  # noqa: E402
-from test_standards import DOCS, build_package  # noqa: E402
-
-
-def write(path: Path, text: str) -> None:
-    """Write text to a path as UTF-8 with its line endings unchanged, creating parent folders."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(str(path), "w", encoding="utf-8", newline="") as handle:
-        handle.write(text)
+from test_standards import DOCS, build_package, write  # noqa: E402
 
 
 def make_tree(root: Path) -> None:

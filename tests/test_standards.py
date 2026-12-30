@@ -85,9 +85,14 @@ PLAIN_PASS = ("standards: ok\n"
 
 
 def write(path: Path, text: str) -> None:
-    """Write text to a path as UTF-8, creating parent folders."""
+    """Write text to a path as UTF-8 with its line endings unchanged, creating parent folders.
+
+    The newline is pinned because the fixture files are compared as bytes: in text mode Windows
+    would turn every LF into CRLF.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    with open(str(path), "w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
 
 
 def build_package(root: Path) -> Path:
