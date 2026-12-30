@@ -116,11 +116,11 @@ Required: No mutable default arguments (`def f(items=[])`). Use `Optional[...] =
 
 Required: Acquire resources with context managers (`with`) — the RAII analogue. Files, sockets, and locks shall not rely on `__del__`.
 
-### PY-014 · Type hints and a clean mypy pass
+### PY-014 · Type hints on public signatures
 
-`origin=handbook` `classification=Required` `applies=Python` `severity=Warning` `check=mypy:all` `manual=Read public function signatures for type hints, which mypy does not require by default, and confirm mypy ran clean on the new code` `source=python:4` `exceptions=team-lead`
+`origin=handbook` `classification=Required` `applies=Python` `severity=Warning` `check=none` `manual=Read public function signatures for type hints, which mypy does not require by default` `source=python:4` `exceptions=team-lead`
 
-Required: Type hints on all public function signatures. `mypy` (or equivalent) must pass on new code.
+Required: Type hints on all public function signatures. The same labelled line also requires a clean `mypy` pass. That sentence is `PY-033`, so that an exception to one does not silence the other.
 
 ### PY-015 · pathlib, f-strings and dataclasses
 
@@ -248,6 +248,12 @@ Required. The page states this as an unlabelled duty, "Before committing, always
 | clang-tidy | `ruff check` | Static analysis, naming, import order |
 | — | `mypy` | Type checking (Required checks must pass clean) |
 
+### PY-033 · A clean mypy pass on new code
+
+`origin=handbook` `classification=Required` `applies=Python` `severity=Warning` `check=mypy:all` `manual=Confirm mypy, or the equivalent the project uses, ran clean on the new code, or that the check is recorded as not run` `source=python:4,python:10` `exceptions=team-lead`
+
+Required: `mypy` (or equivalent) must pass on new code. The page states this on the same labelled line as the type hints (`PY-014`) and repeats it in the tooling table above, where the mypy row is marked that Required checks must pass clean.
+
 ## Source coverage
 
 | Source section | Requirement lines | Rules |
@@ -255,10 +261,10 @@ Required. The page states this as an unlabelled duty, "Before committing, always
 | 1 | 3 required | PY-001, PY-002 |
 | 2 | 3 required, 2 recommended | PY-003, PY-004, PY-005, PY-006, PY-007 |
 | 3 | 2 required, 1 recommended | PY-008, PY-009 |
-| 4 | 5 required, 3 recommended | PY-010, PY-011, PY-012, PY-013, PY-014, PY-015, PY-016, PY-017 |
+| 4 | 5 required, 3 recommended | PY-010, PY-011, PY-012, PY-013, PY-014, PY-015, PY-016, PY-017, PY-033 |
 | 5 | 2 required, 1 recommended | PY-018, PY-019, PY-020 |
 | 6 | 2 required, 1 recommended | PY-021, PY-022, PY-023 |
 | 7 | 3 required, 2 recommended | PY-024, PY-025, PY-026, PY-027, PY-028 |
 | 8 | 1 required | PY-029 |
 | 9 | 1 required, 1 recommended | PY-030, PY-031 |
-| 10 | none | PY-032 |
+| 10 | none | PY-032, PY-033 |
