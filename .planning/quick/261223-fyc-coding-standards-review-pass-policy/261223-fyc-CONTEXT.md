@@ -210,6 +210,7 @@ Inventory as planned. Review rounds 1 and 2 changed more; the counts below descr
 
 - One additional targeted independent Codex review attempt for the exhausted gate, after the extension's changes and local verification are complete. It must go through the approved extension mechanism and preserve all previous attempt counts, findings and dispositions. No counter resets, no launcher bypass, no manufactured review stages, no weakened independence. If the mechanism cannot accommodate it, keep the gate blocked and open a draft PR.
 - Commit, push the existing branch and open a PR against `main`. No merge and no self-approval.
+- Unsigned commits on this branch, authorized on 2026-12-29 after commit signing through 1Password had blocked every commit: "You don't need to sign the commits". Commits are made through a one-off `commit.gpgsign=false` option and the global configuration is not changed.
 
 ### Directed
 
@@ -395,5 +396,64 @@ Verdict: no blocker.
 The adoption tests found that `standards_tool.py check --repo <project>` exits 1 with 175 lines from every installed copy, so the verification the README tells a project to run could never pass. The installer does not distribute the handbook snapshots, `check` validated the coverage mapping against them, and it demanded `rules/cpp.md` of the adopting project, which receives the `ARCH` invariants in its `AGENTS.md` block.
 
 `check` now has two modes. Plain `check` validates what an installed copy has and the project's exceptions file, and prints a second line that names what it did not check, so a pass is never read as the full check. `--full` adds the snapshot hashes, the coverage rows and the `ARCH` labels of the repository that owns the package, and needs `--repo`. `gda.py check` and `gda.py standards check` always pass `--full`, so nothing in this repository is skipped because a file happens to be absent. The snapshots stay undistributed. The command an adopting project runs does not change.
+
+- This repository has no formatter, linter or type checker and adopts none in this change, so a review of it records the formatter and the linter as missing verification. `standards-exceptions.json` holds only the two exceptions the owner named, pytest and mypy. An entry excepts its whole rule, so no entry may claim to except one step of a rule.
+- Section 17's Implementation items, the correction of existing formatting drift, full-file static analysis, the separation of mechanical and behavioral changes, and its Autonomy items, routine decisions and escalation, are covered by rule text and by the gate's record checks only. They are behaviors of an agent in a consuming project, and this repository has no formatter or static analyzer to drive. The Summary's coverage map says so row by row.
+
+### 12. Corrections from the review of the complete diff against the trusted base
+
+The owner's section 19 requires the complete diff to be reviewed against the trusted base policy before the independent review. On 2026-12-24 a read-only pass compared the head `fa9cf8c` with `720f1bb` from four angles, and a second agent tried to refute each finding. The enforcement and owner-coverage angles completed: thirteen findings, all confirmed. The documentation and handbook-fidelity angles were turned away by an API rate limit and are run again. This is a same-model check that prepares the independent review. It is not that review and changes no verdict.
+
+| Finding | Disposition | Where |
+| --- | --- | --- |
+| `REV-026` pointed at a File editing bullet that no longer holds the pass rule | Fixed: it names the first bullet of `## Engineering standards`. | `standards/review-checklist.md` |
+| The skill's acceptance sentence, "a fix or a recorded reason", named no approver and was looser than the base's accepted owner exception | Fixed: acceptance is a fix, or a reason recorded with the approval the rule's `exceptions` entry names. | `skills/coding-standards-review/SKILL.md` |
+| The skill's example evidence block passed the gate verbatim for a change that touches only `gda.py` | Fixed: its version is a placeholder, so a copy as written never passes. Pinned by a test. | the skill, `tests/test_skill_text.py` |
+| `GDA-PY-TOOLING` claimed to except one step of `PY-032`; an entry excepts its whole rule, so it excepted formatting, linting and the test run too, wider than the owner authorized | Fixed: the entry is removed. Two exceptions remain, pytest and mypy. | `standards-exceptions.json`, `README.md` |
+| The gate accepted a finding whose rule ID was well formed but named no rule, and any text in `manual_rules` | Fixed: both must name a rule of the approved package, read through the tool's index. | `f4a5cb3` |
+| The gate did not require the list of files on an automated check, though the skill and `REV-005` said it did | Fixed: the list is required and may be empty only for a check that did not run. | `f4a5cb3` |
+| The launcher admitted `--extension` before a gate was exhausted, and the authorization was then spent on an attempt the gate already had | Fixed: the launcher refuses the option while routine attempts remain. The rules and the skill say so. | `14803a9` |
+| The rules made the Codex launcher the only path for every owner extension | Fixed: for another engine the authorization is recorded in the native review record, as at the base. | `rules/core.md` |
+| The `ARCH` rules carry `severity=Warning` while an architecture review calls the same breach a Blocker | Fixed by one sentence: the two scales differ, and each is stated. | `standards/coding-standards.md` |
+| The managed block omitted JavaScript, which the gate and the package cover | Fixed. | `rules/core.md` |
+| No test placed a test module in the cleanup cross-check | Fixed: one case added. | `f4a5cb3` |
+| The retrieval dates in the manifest are UTC and the documents say 2026-12-23 | Fixed: the README says the dates are UTC. | `403a3d5` |
+| Test fixtures did not turn commit signing off, so every test that commits failed on a machine whose global configuration signs commits | Fixed for the three modules this change touches: their fixture commands pass `-c commit.gpgsign=false`. `tests/test_fleet_update.py` has the same exposure and is untouched by this change. Part 13 records it with the recommended fix. | `bc4414c` |
+
+Every row is fixed. The text corrections are commit `403a3d5`, and the four that change Python are `bc4414c`, `14803a9`, `f4a5cb3` and `307c00d`. They were made after plans 06 and 07 and before plan 09, which then cleans the test modules.
+
+**The second pass, 2026-12-29.** The two angles that the rate limit had turned away were run again against `307c00d`, and each finding was confirmed by a second reader before it was acted on. The documentation angle compared 140 statements with the tool and confirmed seven. The fidelity angle compared 490 statements of the language documents with their snapshots and confirmed five. Thirteen in all.
+
+| Finding | Disposition | Commit |
+| --- | --- | --- |
+| The README said `resolve` fails on an installed copy that was not updated. Such a copy agrees with its own manifest and passes; the gate's `standards_version` check is what catches it | Fixed. | `8773466` |
+| The exceptions file needs a `repository` key and a list-shaped `scope`, and the tool requires `review` on every entry; no document said so | Fixed in the README and in `AUTO-019`, `AUTO-020`. | `8773466`, `a03e10f` |
+| The gate rejects an outcome that does not match the findings list, and a changed file that is missing from `files`; the skill's list named neither, and the gate's message for the second named the wrong cause | Fixed in the skill and the README. Each omission now has its own message, changed together with the test that pins it after plan 09. | `8773466`, `782bd53` |
+| An unapproved exception on a missing check or on an excluded file is rejected too; the skill named only two of the four places | Fixed. | `8773466` |
+| The engine-prompt skill credited `resolve` with rule IDs, which come from `index` | Fixed. | `8773466` |
+| `resolve` never lists `cleanup.md` or `autonomy.md`, and the skill did not say how to load them | Fixed: the skill says to read them by path. | `8773466` |
+| The landing page's contributor guidelines state two lines the package carried nowhere, while the coverage row said the section holds no requirement | Fixed: both are in `CORE-008` as Recommended, and the row names it. | `a03e10f` |
+| Three documents stated unlabelled mandatory sentences as Required without saying where Required comes from | Fixed: each states the reading once. | `a03e10f` |
+| The TypeScript document had dropped four code examples the page gives under Required rules | Fixed: restored as the page prints them. | `a03e10f` |
+| The documents gave the read date as 2026-12-23 and the manifest as 2026-12-24 | Fixed: the documents name the UTC date the manifest records. | `a03e10f` |
+| The topic index said the Dart page states nothing on ownership, while `REV-019` points at its section 2.3 | Fixed: the cell names 2.3. | `a03e10f` |
+
+The package check earned its place in this pass. The first form of the `CORE-008` source list was rejected, because a source entry must be written as `document:section` for each of its sections, and the commit holds the corrected form.
+
+Two document hashes changed with the text. `python3 gda.py standards freeze` rewrote them in the manifest, and `gda.py check` and `gda.py standards check` pass. The package version stays 1.0.0: no revision of it has reached `main`.
+
+### 13. Commit signing, the usage limit and the recovery
+
+After commit `fa9cf8c` no commit could be created: the user's global git configuration signs every commit through 1Password, and the signing agent refused. No commit was made unsigned until the owner said so, and no configuration file was changed.
+
+On 2026-12-29 the owner authorized unsigned commits on this branch. They are made through a one-off `commit.gpgsign=false` option on each commit.
+
+What happened to the cleanup in between:
+
+- Both cleanup executors were stopped by the model's five-hour usage limit on 2026-12-24 UTC: plan 06 while it verified task 6.5 and plan 07 while it verified task 7.4. Neither wrote its summary. The temporary folder that held their per-task patches was cleared afterwards.
+- The task trees they had written with `git write-tree` remained in the object store. On 2026-12-29 the orchestrator identified each by its content and rebuilt one commit per task from the exact tree: plan 06 tasks 6.1 to 6.4 and plan 07 tasks 7.1 to 7.3, with each commit's tree compared with the tree it was built from. Tasks 6.5 and 7.4 were finished but unverified when the executors stopped. Their changes, still in the executors' working trees, were applied as the next commits and verified afterwards. Task 6.6 had not started; the orchestrator did it.
+- The suite's result at each rebuilt commit is in the Summary.
+
+The review of the complete diff also found that the test fixtures did not turn commit signing off, so every test that creates a commit failed or waited on a machine configured to sign. The three modules this change touches now pass `commit.gpgsign=false` for their temporary repositories. `tests/test_fleet_update.py` has the same exposure and is not touched by this change. Its helper is one line, but the updater under test commits in the fixture repository itself, so a correct fix also isolates that subprocess from the global configuration. It is recorded here with that as the recommended fix.
 
 </design>

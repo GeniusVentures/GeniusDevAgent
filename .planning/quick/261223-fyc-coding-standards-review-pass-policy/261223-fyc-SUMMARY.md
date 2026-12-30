@@ -1,6 +1,6 @@
 ---
 phase: 261223-fyc
-plan: 01
+plan: 01-09
 subsystem: review-policy
 tags: [coding-standards, code-review, gsd-evidence, rules, skills, policy]
 
@@ -9,13 +9,17 @@ requires:
   - phase: none
     provides: origin/main 720f1bb (PR #29 merged; rules/cpp.md carries invariant 9)
 provides:
-  - Shared `coding-standards-review` checklist skill (nine checks, four handbook pages, scope and findings rules)
-  - `coding-standards-review` registered for `gsd-code-reviewer` in `gda.py` GSD_SKILLS
-  - `coding_standards` required field in `gda.py gsd evidence` (exit 1 when missing)
-  - `## Coding standards pass` section required in the codex-review engine contract
-  - One rule bullet in `rules/core.md` "## File editing" making the pass policy for every adopting repository
-  - `rules/cpp.md` authority link repointed to the handbook C++ page (Revision 2.0)
-affects: [gsd-code-reviewer, codex-review, PR evidence gate, every repository that adopts rules/core.md, PR #34 (gda.py split, has to carry the gda.py changes when it rebases)]
+  - A version-controlled standards package under `standards/`: eight documents, 311 rules with stable IDs, a manifest and the handbook snapshots
+  - `standards_tool.py`, installed beside the standards, for offline selective loading, validation, the rule index and the upstream check
+  - `coding-standards-review` as a loader and procedure with no rule text, registered for the GSD planner, plan checker, executor, verifier and code reviewer
+  - The coding-standards pass in every code review, enforced by a `coding_standards` field, a `## Coding standards pass` section and a structured evidence block that `gda.py gsd evidence` validates
+  - The managed rules reference the installed standards instead of restating them; the C++ authority link points at the handbook page, Revision 2.0
+  - The full-file cleanup, review and autonomy rules as `CLEAN`, `REV` and `AUTO` rules
+  - This repository's approved pytest and mypy exceptions in `standards-exceptions.json`
+  - One owner-authorized review budget extension per gate through the launcher's `--extension`
+  - The file-level cleanup policy applied to every Python file this change touches, in behavior-preserving commits
+  - Corrections from two same-model reviews of the complete diff, twenty-six confirmed findings, and five docstrings corrected after an equivalence check of the cleanup
+affects: [gsd-code-reviewer, gsd-planner, gsd-plan-checker, gsd-executor, gsd-verifier, codex-review, architecture-review, PR evidence gate, every repository that adopts rules/core.md, PR #34 (gda.py split, has to carry the gda.py changes when it rebases)]
 
 # Tech tracking
 tech-stack:
@@ -25,12 +29,35 @@ tech-stack:
 key-files:
   created:
     - skills/coding-standards-review/SKILL.md
+    - standards/coding-standards.md
+    - standards/cpp.md
+    - standards/dart.md
+    - standards/python.md
+    - standards/typescript.md
+    - standards/review-checklist.md
+    - standards/cleanup.md
+    - standards/autonomy.md
+    - standards/manifest.json
+    - standards/sources
+    - standards_tool.py
+    - standards-exceptions.json
+    - tests/test_standards.py
+    - tests/test_adoption.py
   modified:
     - skills/codex-review/SKILL.md
+    - skills/codex-review/review_budget.py
+    - skills/architecture-review/SKILL.md
+    - skills/architecture-review/references/gsd-review-playbook.md
     - gda.py
     - tests/test_gsd_evidence.py
     - tests/test_skill_text.py
+    - tests/test_install.py
+    - tests/test_check.py
+    - tests/test_review_budget.py
+    - tests/test_gsd.py
+    - tests/test_rules.py
     - README.md
+    - docs/tool-paths.md
     - rules/core.md
     - rules/cpp.md
     - docs/tool-checks.md
@@ -39,13 +66,16 @@ key-files:
 key-decisions:
   - "Owner: the pass enforces the GNUS.AI Software Engineering Handbook page for each language (C++, Dart, Python, TypeScript), not a C++-only standard"
   - "Owner: after the local commits, run the code review, resolve findings, then push and open the draft PR (outside this plan)"
-  - "Orchestrator default: rule line lives in rules/core.md (reaches every repository), not the C++ rules block"
-  - "Orchestrator default: rules/cpp.md line 5 repointed to the handbook C++ page; the two documentation lines naming the old link corrected in the same, separable commit"
-  - "Orchestrator default: scope is added and modified code; base-revision violations are inherited debt, listed separately, never blocking"
-  - "Orchestrator default: a standards finding is never Info; Warning, or Critical when it also causes or risks a bug; unaccepted findings withhold APPROVED"
-  - "Orchestrator default: one pass inside the existing review call at every depth; no added review round, no added engine invocation"
-  - "Orchestrator default: not-applicable is stated explicitly; the engine result is still required"
-  - "Orchestrator default: generated and vendored files are skipped"
+  - "Owner, scope extension of 2026-12-23: keep the requirement in rules/core.md, the C++ Revision 2.0 reference, the section validation and its tests; require the pass without imposing every handbook tooling rule; keep Python 3.9+, unittest and the standard library; document the pytest and mypy exceptions; preserve the effort and budget policies"
+  - "Owner, scope extension: one further independent review attempt through the approved extension mechanism; commit, push and open a PR against main; no merge, no self-approval"
+  - "Owner, 2026-12-29: commits on this branch need not be signed, after commit signing through 1Password had blocked every commit. They are made through a one-off option and the global configuration is not changed."
+  - "Orchestrator: the rule line lives in rules/core.md, which every repository adopts; it was a proposal and the owner approved it in the extension"
+  - "Orchestrator: rules/cpp.md line 5 points at the handbook C++ page; approved in the extension"
+  - "Orchestrator: TEST and DOC are reserved namespaces with no rule, because each cross-cutting testing and documentation requirement already has one home in REV, CLEAN or AUTO"
+  - "Orchestrator: a principle the handbook states without a label is Recommended, never Required; an unlabelled imperative sentence is Required"
+  - "Orchestrator: the standards tool lives at the repository root and is installed beside the standards, so one default path serves the checkout and both installed layouts"
+  - "Orchestrator: an exception counts only when the project's exceptions file held it at the base revision"
+  - "Orchestrator: the first-round limits (added and modified lines only; generated and vendored files skipped; the unused-parameter exception) are replaced by the owner's full-file cleanup policy"
 
 patterns-established:
   - "Evidence field trio: gda.py gsd_evidence requires it, the write_record fixture carries it by default, one test proves the exit-1 path"
@@ -59,10 +89,11 @@ requirements-completed:
   - "CONTEXT change set 6: README skill name and role"
   - "CONTEXT change set 7: tests"
   - "Owner decision: handbook page per language (C++, Dart, Python, TypeScript)"
+  - "Owner scope extension, sections 3 to 18: the standards package and its identifiers, local-first loading, distribution and versioning, the cleanup policy, tool evidence, manual review, engine integration, findings and evidence, autonomy, ownership, exceptions, regression tests and adoption fixtures"
 
 # Metrics
 duration: 9min
-completed: 2026-12-23
+completed: 2026-12-30
 ---
 
 # Quick Task 261223-fyc: Coding-standards review pass (policy) Summary
@@ -236,23 +267,245 @@ Listed so the owner can reverse any of them in review. Source: CONTEXT "Orchestr
 
 Details: CONTEXT, "Corrections from independent review round 1" and "Corrections from independent review round 2".
 
+## Scope extension (owner authorization of 2026-12-23)
+
+**The owner extended the task from one review check to a version-controlled standards package, with the tool, the policy and the tests that make it work in every adopting repository.** The instructions are in `261223-fyc-OWNER-EXTENSION.md`, verbatim. The owner's decisions are in `261223-fyc-CONTEXT.md` under `<owner_decisions>`, and the design is there under `<design>`, parts 1 to 11.
+
+### What the extension delivers
+
+| Deliverable | Where | Plan and commits |
+| --- | --- | --- |
+| Eight standards documents with 311 rules, a manifest and the snapshots of the five handbook pages, package version 1.0.0 | `standards/` | Plan 03: `61647d8`; frozen in `97e17af` |
+| The standards tool: offline loading, validation, the rule index, the upstream comparison, snapshots and the freeze | `standards_tool.py` | Plan 02: `069b862`; plan 08: `check` in two modes |
+| Installation of the tool and the package beside the skill in both skill folders, and the package check in `gda.py check` | `gda.py` | Plan 02: `22383c9` |
+| One owner-authorized extension per gate in the review launcher | `skills/codex-review/review_budget.py` | Plan 02: `112b1f7` |
+| A structured evidence block that `gda.py gsd evidence` validates | `gda.py` | Plan 02: `d4877f8` |
+| The skill as a loader and a procedure with no rule text of its own | `skills/coding-standards-review/SKILL.md` | Plan 04: `d330469`, aligned in `03a4822` |
+| The standards, the cleanup requirements and the tool evidence in the engine prompt | `skills/codex-review/SKILL.md` | Plan 04: `e9b96c4` |
+| Review wording that no longer drops a mandatory violation | `skills/architecture-review/SKILL.md`, the playbook | Plan 04: `e9b96c4` |
+| The managed rules reference the standards by rule ID instead of restating them | `rules/core.md`, `rules/cpp.md` | Plan 04: `b4121a7` |
+| README, the tool documents and this repository's pytest, mypy and tooling exceptions | `README.md`, `docs/`, `standards-exceptions.json` | Plan 04: `06cb168` |
+| Tests pinning the contract in the skills, the rules and the documents | `tests/` | Plan 04: `cd726c7` |
+| Adoption tests on fixture projects of each kind | `tests/test_adoption.py` | Plan 05: `f83d296` |
+| The engine prompt and the registration, pinned by a test | `tests/test_skill_text.py` | `74e629d` |
+| The whole-file cleanup of the production modules | `gda.py`, `standards_tool.py`, `skills/codex-review/review_budget.py` | Plans 06 and 07: `95d12eb`, `b660083`, `2d213a8`, `0bb3eb9`, `bd6b3cc`, `22feee4`, `acccd9c`, `e7df896`, `172b7ee`; `307c00d`, `db10ca2` |
+| The cleanup of the test modules | `tests/` | Plan 09: `76dd450`, `c5a94e1`, `e0d06c3`, merged in `656d102`; `93fe337` |
+| The corrections from the review of the complete diff | Policy text, the launcher, the gate, the standards documents, the documentation | `403a3d5`, `bc4414c`, `14803a9`, `f4a5cb3`, `a03e10f`, `8773466`, `782bd53` |
+
+### Rule identifiers
+
+A rule is `### ID · Title`, followed by one metadata line and the requirement text. The namespaces are `CORE` (26), `ARCH` (9), `CPP` (65), `DART` (18), `PY` (32), `TS` (60), `REV` (33), `CLEAN` (45) and `AUTO` (23). `TEST` and `DOC` are reserved and hold no rule: each cross-cutting testing or documentation requirement already has one home in `REV`, `CLEAN` or `AUTO`. The index is not stored: `standards_tool.py index` parses it from the Markdown, so no second copy of a rule can drift. `manifest.json` records the version, each source's URL, revision, retrieval date and hash, each document's hash, the namespaces, and the superseded and retired IDs. The full counts are re-read from the index in the final verification below.
+
+### Decisions the orchestrator made
+
+Each is routine under the decision order of `AUTO-002` and is listed so the owner can reverse it. The reasoning is in `261223-fyc-CONTEXT.md`, `<design>`.
+
+- The package lives at the repository root, and the tool beside it, installed into each skill folder. One default path serves the checkout and both installed layouts.
+- The snapshots of the handbook pages are not installed. They are the maintainer's copies.
+- A principle the handbook states without a label is Recommended. An unlabelled imperative sentence is Required.
+- An exception counts only when the project's exceptions file held it at the base revision.
+- The gate checks the shape and the bindings of the evidence. It does not read its meaning.
+- Upstream reviewer restrictions are not relied on and are not claimed to be overridden. The enforcement this repository controls is the deterministic gate, demonstrated by tests.
+- The Python files this change touches are cleaned up as a whole: column limit 120, verb-noun function names, explicit conditions everywhere, and the evidence gate's nested functions lifted to module level. Part 10 of the design record has the measurements and the reasoning.
+- `standards_tool.py check` has two modes: plain, for an installed copy, and `--full`, which `gda.py check` always passes. Part 11.
+- A rule a record cites, in a finding or in `manual_rules`, must be a rule of the approved package. An automated check must list the files it covered. An owner's review extension is admitted only once the gate's routine attempts are used.
+
+### Corrections made along the way
+
+- **The snapshots glued words together.** The first extraction joined inline elements without a space, so the C++ page read "5.5constCorrectness" and 111 lines lost the space after a colon. A reference extractor was written, the tool's snapshots are byte-identical to its output, and four coverage rows that the bad text had lost were restored.
+- **"Eight hard invariants" was wrong.** There are nine: PR #29 added the ninth. `ARCH-009` was added and all nine headings in `rules/cpp.md` labelled.
+- **The skill's evidence example used `"languages": ["Python"]`,** which the gate rejects. Corrected to `["python"]` and pinned by a test. The same example in the design record is corrected.
+- **Five rule IDs in the first draft of plan 06 were wrong,** for example `PY-004` cited for type hints where it is line length. Caught against `standards/python.md` before any executor saw the plan.
+- **The installed package check could never pass.** The adoption tests found that `standards_tool.py check --repo <project>` exits 1 with 175 lines from every installed copy. Fixed in plan 08 at the source. The test that found it is `test_check_repo_accepts_an_adopting_project`.
+- **Records that said Python 3.9 was not installed here were false.** `/usr/bin/python3` is 3.9.6, and the suite runs on it.
+- **A record that said commit `8f8e82d` could be dropped alone was false.** Corrected in round 2.
+- **A design record said this pull request would not clean up `gda.py`.** Withdrawn: the owner's sections 7 and 9 require it.
+- **Thirteen findings from the review of the complete diff against the trusted base,** each confirmed by a second reader before it was acted on, are corrected in four commits. The acceptance sentence names who must approve. `REV-026` points at the bullet that holds the pass rule. The skill's evidence example is a placeholder that cannot pass the gate as written. The `GDA-PY-TOOLING` entry is removed, because an entry excepts its whole rule and the owner had excepted pytest and mypy only. The launcher refuses an extension before a gate is exhausted. The gate requires rules of the package and the files a tool covered. The managed block names JavaScript. The test fixtures no longer depend on the machine's signing configuration. The table is in the design record, part 12.
+- **Both cleanup executors were stopped by the five-hour usage limit** before they could commit, and the temporary folder that held their per-task patches was cleared afterwards. Their per-task states survived in git's object store. Nine commits were rebuilt from those exact trees, each checked against the tree it came from. The two tasks that were mid-verification were finished and verified. The design record, part 13, has the account.
+- **Thirteen more findings from the second pass of that review,** each confirmed by a second reader: seven where the documentation misstated a command or the gate, and five fidelity gaps in the standards documents. All are corrected in `a03e10f`, `8773466` and `782bd53`. The table is in the design record, part 12. The package check rejected one of the corrections in its first form, a rule's source list, before it could be committed.
+
+### The cleanup of this change's Python files: commits and verification
+
+The nine commits, in the order they stand on the branch, each built from the state an executor saved at its task boundary:
+
+| Commit | Subject | Suite at that commit |
+| --- | --- | --- |
+| `95d12eb` | gda: document every function and hint every signature | 209 tests, OK |
+| `b660083` | gda: lift the evidence checks out of gsd_evidence | 209 tests, OK |
+| `2d213a8` | gda: name functions for what they do | 209 tests, OK |
+| `0bb3eb9` | gda: state conditions explicitly and finish the layout | 209 tests, OK |
+| `bd6b3cc` | standards tool: document the parser, keep its state private and name functions for what they do | 209 tests, OK |
+| `22feee4` | standards tool: state conditions explicitly and finish the layout | 209 tests, OK |
+| `acccd9c` | standards tool: use f-strings and pathlib | 209 tests, OK |
+| `e7df896` | gda: use f-strings and pathlib | 209 tests, OK |
+| `172b7ee` | review budget: document, name and tidy to the Python standard | 209 tests, OK |
+
+Each was run by the orchestrator on Python 3.14.7 with the exit code captured directly, and `gda.py check` exited 0 at each. The last of the nine also ran on `/usr/bin/python3` 3.9.6: `Ran 209 tests in 83.705s`, `OK`. Signing was switched off for those test processes only, through the environment, because the fixture fix had not landed yet.
+
+The cleanup changed no output. Nine read-only commands, among them `gda.py --help`, `gda.py check`, `gda.py standards index`, `standards_tool.py check` and the launcher's help, gave byte-identical output and exit codes at `fa9cf8c` and at `172b7ee`. `standards_tool.py resolve` differed only in the absolute path of the two worktrees it was run from.
+
+Five commits follow on the same day, 2026-12-29:
+
+| Commit | Subject |
+| --- | --- |
+| `403a3d5` | policy: name the approver for an accepted finding and narrow the tooling exception |
+| `bc4414c` | tests: fixture commits are unsigned, whatever the machine's git configuration asks |
+| `14803a9` | review budget: refuse an extension before a gate is exhausted |
+| `f4a5cb3` | gsd evidence: require rules of the package and the files a tool covered |
+| `307c00d` | gda: drop what the file no longer uses |
+
+At `f4a5cb3`, the tree with the first four of them, the orchestrator ran the full suite three times, each exit code captured directly:
+
+| Run | Result |
+| --- | --- |
+| As the machine is configured, `python3` 3.14.7 | `Ran 212 tests in 118.939s`, `OK`, exit 0 |
+| As the machine is configured, `/usr/bin/python3` 3.9.6 | `Ran 212 tests in 94.119s`, `OK`, exit 0 |
+| With a signer that always fails, `python3` 3.14.7 | `Ran 212 tests`, `FAILED (failures=25)`, exit 1 |
+
+The 25 failures of the third run are every test of `tests/test_fleet_update.py`, which this change does not touch. No other module depends on the machine's signing configuration any more. `gda.py check` exited 0.
+
+The commits that follow, through 2026-12-30:
+
+| Commit | Subject |
+| --- | --- |
+| `307c00d` | gda: drop what the file no longer uses |
+| `db10ca2` | gda: correct five docstrings |
+| `a03e10f` | standards: carry two handbook guidelines and four TypeScript examples, and state the reading of unlabelled sentences |
+| `8773466` | docs: state what the gate and each command really check |
+| `76dd450` | tests: document every test module, class, test and helper |
+| `c5a94e1` | tests: name helpers for what they do |
+| `e0d06c3` | tests: state conditions explicitly and finish the layout |
+| `656d102` | the merge of plan 09 |
+| `782bd53` | gsd evidence: name the omission when a changed file is missing from the reviewed files |
+| `93fe337` | tests: order the launcher's imports as the standard requires |
+
+Plan 09 changed no assertion, fixture value or test name. After its last task the executor ran the suite on both interpreters: `Ran 212 tests`, `OK` each, and `gda.py check` exited 0. Its own record is `261223-fyc-09-SUMMARY.md`. It renamed twenty-one helpers to verb-noun names and recorded the rules the test modules still do not meet, each with its reason: `TemporaryDirectory` with `addCleanup` in place of a `with` block, which is `unittest`'s own idiom and does not rely on `__del__`; three lambdas, which cannot carry a docstring or hints; class constants in upper case; and 137 lines between 101 and 120 columns that the plan did not write.
+
+### The equivalence check of the cleanup
+
+The conditions were rewritten by hand, so a read-only pass compared each one with what it replaced, together with every converted string and every rename: 153 changes in `gda.py` and 116 in `standards_tool.py` and the launcher. It found no difference in behavior. It then read each new docstring against its function, 94 of them, and reported five that misstate it. A second agent confirmed each by running the function. Three of the five were wrong before the cleanup, written earlier in this branch and carried onto the renamed functions; two were written by the cleanup. All five are corrected in `db10ca2`, which changes no code. This is a same-model check that prepares the independent review. It is not that review.
+
+### What stays open for the owner
+
+Each of these needs a decision or a toolchain the owner controls, so it is recorded rather than done.
+
+1. **Formatter and linter for this repository (`PY-003`, `PY-008`, `PY-024`, `PY-032`).** The repository has no formatter or linter configuration, and `ruff` and `mypy` are not installed. `black 25.1.0` is on this machine: in check mode only, at 120 columns, it would reformat all 15 Python files. No formatter was adopted here. Until the owner approves an exception or a toolchain, a review of this repository records the formatter and the linter as missing verification.
+2. **Enums for closed sets of values (`PY-010`, Required).** The closed vocabularies in `gda.py` and `standards_tool.py` are tuples of strings checked by membership. Converting them to `enum.Enum` changes how values cross the JSON, Git and command-line boundaries. The owner can approve a project exception or ask for the conversion in a change of its own.
+3. **The TypeScript page contradicts itself** on camelCase for variables and parameters: its summary table says Required, its body says Recommended. Both are reproduced as printed.
+4. **The handbook's Smart Contract Projects page has no document in the package.** It was not in the four pages the owner named.
+5. **Four cleanup safety rules are Critical:** `CLEAN-019` (a serialization or storage format change), `CLEAN-020` (a database schema change), `CLEAN-022` (a change to financial calculations) and `CLEAN-023` (a change to security or authorization semantics), each when introduced silently.
+6. **This repository's own pull requests cannot pass `gda.py gsd evidence` structurally.** `.planning/config.json` does not exist at the base revision, so the gate has no reviewer configuration to check against. Opting GeniusDevAgent into its own evidence gate is a separate owner decision.
+7. **PR #34, the module split, overlaps this branch** on `gda.py`, `README.md` and every test module. Whichever lands second re-applies its changes on top of the other.
+8. **The reviewer agent's own rules live in the GSD toolkit,** which this repository does not control: style under Info, test files skipped, an early exit when no covered-language source remains.
+9. **`tests/test_fleet_update.py` still depends on the machine's signing configuration.** On a machine that signs commits through an agent, its 25 tests fail or wait unless signing is off for the test process. This change does not touch that file. Its helper is one line, but the updater under test commits in the fixture repository itself, so a correct fix also isolates that subprocess from the global configuration.
+10. **Factory functions named `build_` or `make_` rather than `create_`.** `PY-008` prefers `create_` for factory functions. This change names its constructors of values with verbs that say what they build: `build_desired_files` in `gda.py`, `build_parser` in the tool, and test helpers such as `build_evidence_with` and `make_fresh_repo`. Each meets the verb-noun rule that is Required. The preference is read as applying to object factories. If the owner wants `create_` on every constructor-like function, it is one mechanical rename.
+
+### Known limits
+
+- The gate validates the shape and the bindings of the evidence. It does not read its meaning.
+- The Markdown parser reads headings, fences and comments only. It does not parse blockquotes, setext headings, inline code spans or list structure beyond a fence opened on a list-item line.
+- The `ARCH` invariants are stated in full only in the managed block for repositories that adopt the `core` and `cpp` sections. A repository that adopts Dart, Python or TypeScript alone does not receive them.
+- `standards_tool.py` is one module of about eleven hundred lines. It stays one file so that a skill folder is complete on its own.
+- No production repository is changed from this branch. Adoption is exercised with temporary fixture repositories only.
+
+### Regression coverage: the owner's section 17 list against the tests
+
+"Policy only" means the requirement is stated as a rule and no executable check exists, because the behavior is a reviewer's or an agent's and not a program's.
+
+| The owner's list | Tests |
+| --- | --- |
+| Offline standards resolution | `test_resolve_lists_ordered_files_offline`, `test_resolve_fails_on_a_missing_or_corrupted_file`, `test_fresh_adoption_of_both_paths` |
+| Stable rule ID uniqueness | `test_check_reports_rule_problems` |
+| Retired rule ID protection | `test_check_reports_rule_problems` |
+| Source mapping and mandatory rule coverage | `test_check_reports_coverage_problems`, `test_snapshot_sections_keys_and_counts` |
+| Manifest consistency | `test_check_reports_a_missing_manifest`, `test_freeze_rewrites_document_hashes`, `test_check_passes_on_a_good_package` |
+| Missing and corrupted references | `test_resolve_fails_on_a_missing_or_corrupted_file`, `test_edited_standards_document_is_reported_like_a_skill_file` |
+| Language-specific selective loading | `test_resolve_lists_ordered_files_offline`, `test_index_output_shape_and_filters`, `test_fresh_adoption_of_both_paths` |
+| Approved project exceptions | `test_check_reports_exceptions_problems`, `test_exceptions_must_be_approved_at_the_base_revision` |
+| Cleanup beyond changed lines | `test_cleanup_cross_check_against_changed_source_files`. The commits of plans 06, 07 and 09 show it applied. |
+| Correction of existing formatting drift | Policy only: `CLEAN-003`, `REV-005`, `REV-008`. The evidence statuses are tested by `test_automated_checks`. |
+| Full-file static analysis | Policy only: `CLEAN-010`, with the same evidence test |
+| Detection of remaining mandatory violations | `test_findings`, `test_every_required_key_is_checked_with_its_type` |
+| Preservation of unrelated untouched files | `test_update_twice_leaves_the_block_and_never_touches_project_files`, `test_edited_file_left_alone`, `test_foreign_skill_skipped_and_reported` |
+| Generated and vendored file handling | `test_evidence_gate_demands_generated_source_and_never_the_submodule`. Vendored trees: `CLEAN-036`, policy only. |
+| Submodule ownership | `test_evidence_gate_demands_generated_source_and_never_the_submodule` |
+| Separation of mechanical and behavioral changes | Policy only: `CLEAN-032`. This pull request's commits are the example. |
+| Standards reaching the actual engine prompt | `test_the_engine_prompt_carries_the_standards_and_the_evidence`, `test_coding_standards_pass_is_registered_routed_and_recorded` |
+| Formatter evidence reaching the reviewer | `test_automated_checks`, which also proves the gate requires the files a tool covered; `test_the_engine_prompt_carries_the_standards_and_the_evidence` |
+| Mandatory violations surviving cosmetic suppression | `test_mandatory_standards_findings_stay_reportable` |
+| Test files being included | `REV-011`, and `test_cleanup_cross_check_against_changed_source_files` places a test module in the cross-check |
+| Empty or unsupported evidence rejected | `test_record_without_evidence_block_fails`, `test_evidence_that_is_not_json_or_not_an_object_fails`, `test_block_outside_the_pass_section_is_not_evidence`, `test_quoted_pass_heading_does_not_pass_the_gate` |
+| Stable rule IDs in findings | `test_findings`, `test_cited_rules_must_be_rules_of_the_package`, `test_rule_ids_come_from_the_package_through_its_tool`, `test_every_rule_id_outside_the_package_names_a_rule` |
+| Missing tools reported honestly | `test_automated_checks`, `test_missing_verification_entries_need_check_impact_and_exception` |
+| Full-file cleanup evidence validated | `test_cleanup_cross_check_against_changed_source_files` |
+| Routine decisions without unnecessary clarification | Policy only: `AUTO-010`, `AUTO-012` |
+| Genuine owner decisions still escalated | Policy only: `AUTO-013` |
+| Repository identity and ownership checks | `test_repo_path_with_another_spelling`, `test_evidence_gate_demands_generated_source_and_never_the_submodule` |
+| Review budget and attempt history preserved | `test_extension_keeps_earlier_rows_in_order`, `test_database_from_the_previous_version_still_works`, `test_extension_does_not_lift_the_task_cap`, `test_extension_before_exhaustion_is_refused_and_reserves_nothing`, `test_launcher_records_the_reference_and_refuses_an_empty_one` |
+| Fresh installation | `test_install_copies_the_tool_and_standards_into_both_skill_folders`, `test_fresh_adoption_of_both_paths` |
+| Existing installation upgrades | `test_upgrade_from_a_state_without_the_standards_writes_them`, `test_install_twice_changes_nothing` |
+| Existing project rule updates | `test_update_refreshes_content_and_commit_keeps_sections`, `test_update_twice_leaves_the_block_and_never_touches_project_files` |
+| Idempotent updates | `test_install_twice_changes_nothing`, `test_fill_missing_and_idempotence`, `test_update_twice_leaves_the_block_and_never_touches_project_files` |
+| Preservation of project-owned instructions | `test_add_appends_block_and_keeps_text`, `test_update_twice_leaves_the_block_and_never_touches_project_files` |
+| Uninstall and installation ownership | `test_uninstall_removes_the_tool_and_standards`, `test_uninstall_removes_only_unchanged_files_and_state`, `test_edited_file_left_alone` |
+| Existing skill-text constraints kept | `test_codex_review_effort_and_failure_policy`, `test_convergence_rules_have_one_home`, `test_rules_block_carries_workflow_cost`, `test_skills_do_not_demand_hash_checks` |
+| Routine low effort and medium-effort risk categories kept | `test_high_effort_rejected_before_launch`, `test_failed_launch_consumes_attempt_and_default_is_low`, `test_third_attempt_is_blocked_even_with_new_finding` |
+| Python compatibility | `test_module_is_python_39_syntax_with_hints_and_docstrings` checks syntax only. The runtime check is the suite run on Python 3.9.6, in the final verification below. |
+
+## Final verification
+
+At `93fe337`, the last commit that changes code, every exit code captured directly by the orchestrator:
+
+| Check | Result |
+| --- | --- |
+| `python3 -m unittest discover -s tests`, Python 3.14.7 | `Ran 212 tests in 122.181s`, `OK`, exit 0 |
+| The same on `/usr/bin/python3`, 3.9.6 | `Ran 212 tests in 100.990s`, `OK`, exit 0 |
+| The same on `python3.11`, 3.11.6 | `Ran 212 tests in 108.649s`, `OK`, exit 0 |
+| The same on Python 3.14.7, with a signer that always fails | `Ran 212 tests in 62.827s`, `FAILED (failures=25)`, exit 1. The 25 are every test of `tests/test_fleet_update.py` and no others. |
+| `python3 gda.py check` | exit 0, no output |
+| `python3 gda.py standards check` | `standards: ok`, exit 0 |
+| `standards_tool.py check --full --repo .` | `standards: ok`, exit 0 |
+| `standards_tool.py check` | exit 0, and the line naming what it did not check |
+| `standards_tool.py index` | 311 rules: CORE 26, ARCH 9, CPP 65, DART 18, PY 32, TS 60, REV 33, CLEAN 45, AUTO 23 |
+
+The suite held 142 tests at the base and holds 212 now.
+
+**Syntax against runtime.** `test_module_is_python_39_syntax_with_hints_and_docstrings` checks syntax only. The runtime check of Python 3.9 is the suite run on 3.9.6 in the table. Python 3.14 defers evaluating annotations, so only the 3.9 and 3.11 runs prove that a name used only in an annotation is imported.
+
+The inventory after the cleanup, taken with `ast`:
+
+| File | Functions | Without docstring | Public without hints | Functions over 100 lines | Lines over 120 | Backslash continuations |
+| --- | --- | --- | --- | --- | --- | --- |
+| `gda.py` | 77 | 0 | 0 | 0 | 0 | 0 |
+| `standards_tool.py` | 37 | 0 | 0 | 0 | 0 | 0 |
+| `skills/codex-review/review_budget.py` | 4 | 0 | 0 | 0 | 0 | 0 |
+| Nine test modules | 220 | 0 | 0 | 0 | 0 | 0 |
+
+No formatter or linter was run. None is configured or installed, and the repository takes no new dependency. That is the first open item above.
+
 ## Issues Encountered
 
-- The external review budget for gate `pr` is exhausted after two attempts. The round 2 fixes are verified only by the local test suite and `gda.py check`, not by the independent engine. The review record's verdict is CHANGES REQUIRED for `c245be5`.
+- **Commit signing became unavailable.** The user's global git configuration signs every commit through 1Password, and the agent refused. No commit was made unsigned until the owner authorized it on 2026-12-29. No configuration file was changed.
+- **The model's five-hour usage limit stopped both cleanup executors** before they could commit, and the temporary folder with their patches was cleared. Nine commits were rebuilt from the task trees that remained in git's object store.
+- **Two rate limits turned away two reviewers** in the review of the complete diff. They were run again to completion.
+- **The adoption tests found a product defect.** The installed package check could never pass. Fixed at the source in plan 08.
+- **The external review budget for gate `pr` was exhausted** after two attempts on 2026-12-23. The owner authorized one further attempt.
 
 ## User Setup Required
 
-None for this plan. Consumers adopt through the existing workflow after the PR merges: `python3 gda.py update`, then `gda.py gsd configure .` (adds the new `global:coding-standards-review` registration) and `gda.py rules update <project>` (rules block) in each project.
+Nothing has to be installed. The owner's decisions that remain are listed above under "What stays open for the owner". The first three decide the rest: a formatter and linter for this repository, whether this repository adopts its own evidence gate, and whether `create_` is wanted on every constructor-like function.
+
+Consumers adopt through the existing workflow after the pull request merges. Section 11 of the pull request body and the README hold the commands.
 
 ## Next Phase Readiness
 
-- The owner decision was: code review, then draft PR. The code review ran twice. Its gate is blocked: the verdict for `c245be5` is CHANGES REQUIRED, the round 2 fixes have not been re-verified by the engine, and the external review budget for this gate is exhausted. Pushing and opening the draft PR wait for the owner, who can authorize one more review attempt or open the draft PR with the fixes unverified by the engine.
-- Open PR #34 ("Split gda.py into one module per job") will have to carry the four `gda.py` changes when it rebases (not tested here).
+- Implementation and local verification are complete at `93fe337`. The one authorized independent review is the remaining gate. Its outcome is recorded below, under "Independent review".
+- Open PR #34, the module split, overlaps this branch on `gda.py`, `README.md` and every test module. Whichever lands second re-applies its changes on top of the other.
 
 ## Self-Check: PASSED
 
-All ten files listed under "Files Created/Modified" exist on disk; all three task commits (`b568556`, `e9c7a83`, `48fa9cb`) exist with the exact subjects the plan gives; `git status` shows only this SUMMARY as untracked (the orchestrator commits the docs artifacts).
+Every deliverable in the table above is on the branch. `gda.py check` exits 0, the package validates with 311 rules, and the suite passes on Python 3.9.6, 3.11.6 and 3.14.7. Each cleanup commit was shown green on its own. The claims in this record about test results come from runs whose exit codes were captured directly. Two same-model checks prepared the independent review and are named as such wherever they are cited.
 
 ---
 *Phase: 261223-fyc*
-*Completed: 2026-12-23*
+*Completed: 2026-12-30*
