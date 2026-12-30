@@ -32,8 +32,8 @@ Installed locations: `~/.claude/skills/coding-standards-review/` for Claude Code
 The reviewer loads the language rules for each language in the diff and applies the manual review rules `REV-009` to `REV-025`, using the topic index in `coding-standards.md` to find the rules for each check.
 
 - The pass is one pass inside the existing review call at every depth, with no added review round and no added engine invocation.
-- A standards finding is a violation of a rule or a checklist item, not a style preference, and is never `Info`: it is a `Warning`, or `Critical` when it also causes or risks a bug, and the calling reviewer re-rates any the engine reports as `Info`.
-- An unaccepted finding withholds `gate_verdict: APPROVED`. Acceptance is a fix, or a reason recorded with the approval the rule's `exceptions` entry names: the team lead or the owner for a Required rule, a compelling reason for a Recommended one, an approved ID in the project's `standards-exceptions.json` for a project exception. A rule whose entry is `none` is accepted by a fix alone.
+- A standards finding is a violation of a rule or a checklist item, not a style preference, and is never `Info` (`REV-034`): it is a `Warning`, or `Critical` when it also causes or risks a bug, and the calling reviewer re-rates any the engine reports as `Info`.
+- An unaccepted finding withholds `gate_verdict: APPROVED`. What counts as acceptance is `REV-035`: a fix, or a reason recorded with the approval the rule's `exceptions` entry names.
 - The pass depends on the calling reviewer, and adoption demonstrates it.
 - The outcome is one of `no_violations`, `findings`, `not_applicable` and `generated_only`, and each is stated explicitly with its reason; none is implied by silence.
 

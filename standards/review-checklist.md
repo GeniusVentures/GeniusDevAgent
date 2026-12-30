@@ -207,3 +207,15 @@ Keep the evidence suitable for future programmatic consumption by GeniusSoftware
 `origin=policy` `classification=Required` `applies=all` `severity=Warning` `check=none` `manual=Confirm the Markdown validation in the diff preserves the existing improvements and adds no parser feature without a demonstrated requirement` `source=policy:owner-extension-2026-12-23/13` `exceptions=none`
 
 Preserve the existing Markdown validation improvements. Avoid expanding the Markdown parser beyond demonstrated requirements.
+
+### REV-034 · A standards finding is never Info
+
+`origin=policy` `classification=Required` `applies=all` `severity=Warning` `check=none` `manual=Confirm every standards finding in the record is rated Warning or Critical, whether the reviewer found it by reading or an engine reported it as Info` `source=policy:owner-extension-2026-12-23/12` `exceptions=none`
+
+A violation of a rule or of a checklist item is a standards finding, not a style preference, and is never rated Info. It is a Warning, or Critical when it also causes or risks a bug. A finding an engine reports as Info is re-rated by the calling reviewer. A subjective preference is not a finding (`REV-007`).
+
+### REV-035 · Acceptance of a finding
+
+`origin=policy` `classification=Required` `applies=all` `severity=Warning` `check=none` `manual=Confirm each finding the record marks accepted names a fix or an approval that the rule's exceptions entry allows` `source=policy:owner-extension-2026-12-23/13` `exceptions=none`
+
+An unaccepted finding withholds `gate_verdict: APPROVED`. Acceptance is a fix, or a reason recorded with the approval the rule's `exceptions` entry names: the team lead or the owner for a Required rule, a compelling reason for a Recommended one, an approved ID in the project's `standards-exceptions.json` for a project exception. A rule whose entry is `none` is accepted by a fix alone.
