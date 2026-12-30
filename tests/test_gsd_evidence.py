@@ -604,6 +604,11 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assert_accepted(base_files=approved, evidence=build_evidence_with(
             missing_verification=[
                 {"check": "clang-tidy", "impact": "unknown", "exception": "EX-1"}]))
+        # An exception the change itself adds approves nothing: the file exists only at the head,
+        # so a gate that read the head instead of the base would accept it.
+        added_by_change = {"standards-exceptions.json": approved["standards-exceptions.json"]}
+        self.assertIn(f"REVIEW.md: exception EX-1 {not_at_base}", self.assert_rejected(
+            candidate_files=added_by_change, evidence=build_evidence_with(exceptions=["EX-1"])))
 
 
 class MarkdownSectionTests(unittest.TestCase):

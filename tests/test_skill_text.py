@@ -16,11 +16,9 @@ INSTALLED_STANDARDS_FILES = [
     "coding-standards.md", "cpp.md", "dart.md", "python.md", "typescript.md",
     "review-checklist.md", "cleanup.md", "autonomy.md", "manifest.json",
 ]
-# The top-level keys of the evidence block the PR gate validates.
-EVIDENCE_BLOCK_KEYS = (
-    "standards_version", "outcome", "languages", "files", "automated_checks",
-    "manual_rules", "cleanup", "findings", "missing_verification", "exceptions", "disposition",
-)
+# The top-level keys of the evidence block the PR gate validates, read from the gate. The gate
+# checks `cleanup` as an object in its own helper, so that one key is named here.
+EVIDENCE_BLOCK_KEYS = gda.EVIDENCE_TEXT_KEYS + gda.EVIDENCE_LIST_KEYS + ("cleanup",)
 RULE_ID = re.compile(r"[A-Z][A-Z0-9]*-[0-9]{3}")
 POINTER_SKILLS = [
     SKILLS / "architecture-review" / "SKILL.md",
