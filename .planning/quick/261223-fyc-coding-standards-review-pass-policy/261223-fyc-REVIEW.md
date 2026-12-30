@@ -1,58 +1,150 @@
 ---
 phase: quick-261223-fyc
-reviewed: 2026-12-23T21:26:36Z
+reviewed: 2026-12-30T23:00:58Z
 depth: standard
-files_reviewed: 10
+files_reviewed: 32
 files_reviewed_list:
-  - skills/coding-standards-review/SKILL.md
-  - skills/codex-review/SKILL.md
-  - gda.py
-  - tests/test_gsd_evidence.py
-  - tests/test_skill_text.py
-  - README.md
   - rules/core.md
   - rules/cpp.md
+  - skills/coding-standards-review/SKILL.md
+  - skills/codex-review/SKILL.md
+  - skills/codex-review/review_budget.py
+  - skills/architecture-review/SKILL.md
+  - skills/architecture-review/references/gsd-review-playbook.md
+  - standards/coding-standards.md
+  - standards/review-checklist.md
+  - standards/cleanup.md
+  - standards/autonomy.md
+  - standards/cpp.md
+  - standards/dart.md
+  - standards/python.md
+  - standards/typescript.md
+  - standards/manifest.json
+  - standards-exceptions.json
+  - gda.py
+  - standards_tool.py
+  - README.md
+  - docs/tool-paths.md
   - docs/tool-checks.md
   - docs/rules-differences.md
+  - tests/test_adoption.py
+  - tests/test_check.py
+  - tests/test_gsd.py
+  - tests/test_gsd_evidence.py
+  - tests/test_install.py
+  - tests/test_review_budget.py
+  - tests/test_rules.py
+  - tests/test_skill_text.py
+  - tests/test_standards.py
 findings:
   critical: 0
   warning: 5
   info: 3
   total: 8
-status: issues_found
+status: blocked
 reviewer: codex/gpt-6.3-astra
 implementer: claude/glm-5.4
-gate_verdict: CHANGES REQUIRED
-reviewed_revision: c245be58cad6878a7a293b5941fc5b2d49070982
+gate_verdict: BLOCKED
+reviewed_revision: 86c9bc6c0c50847b0c9e8eab99b97b1cefb1fa43
 reviewed_base: 720f1bb9dad855f24e0cfca83018473bd5e7aafc
 policy_revision: 720f1bb9dad855f24e0cfca83018473bd5e7aafc
-reasoning_effort: low
+reasoning_effort: medium
 review_gate: pr
-review_attempt: 2 of 2 (task 2 of 12) - budget exhausted
-rounds: 2
+review_attempt: 3 of 3 (2 routine + 1 owner-authorized extension; task 3 of 12) - budget exhausted; no further attempt exists
+rounds: 3
 round1_reviewed_revision: 5d68b49fe52c252faf5c54976e08e87135530626
 round1_findings: 15 (1 critical, 8 warning, 6 info) - all dispositioned, see Round 2
-open_findings_scope: counts above are the findings open after round 2
+round2_reviewed_revision: c245be58cad6878a7a293b5941fc5b2d49070982
+round2_findings: 8 (0 critical, 5 warning, 3 info) - dispositions claimed by the implementer, not re-verified by any engine
+round3_reviewed_revision: 86c9bc6c0c50847b0c9e8eab99b97b1cefb1fa43
+round3_result: blocked - engine timed out after 300 s; no verdict, no findings, no coding-standards pass
+open_findings_scope: counts above are the findings open after round 2, the last engine verdict; round 3 produced none and verified none
+launcher: skills/codex-review/review_budget.py at 86c9bc6 (branch), sha256 5d7490c53cf5e0225a163fc1f5c1213bc2943eecbadc90aba9fcbef6e5fc0b32
 architecture_memory: "## Architecture memory"
 architecture_review: "## Architecture review"
 consistency_review: "## Consistency review"
 invocation_evidence: "## Invocation evidence"
-coding_standards: "## Coding standards pass (round 2)"
+coding_standards: "## Coding standards pass (round 3)"
 ---
 
 # Quick Task 261223-fyc: Code Review Report
 
-**Reviewed:** 2026-12-23T21:26:36Z (round 2); 2026-12-23T21:06:53Z (round 1)
+**Reviewed:** 2026-12-30T23:00:58Z (round 3); 2026-12-23T21:26:36Z (round 2); 2026-12-23T21:06:53Z (round 1)
 **Depth:** standard
-**Files Reviewed:** 10
-**Status:** issues_found
-**Gate:** `pr` — attempt 1 of 2 on `5d68b49` (round 1); attempt **2 of 2** on `c245be5` (round 2, final). **Budget exhausted**; no further engine attempt is permitted without explicit owner authorization (Workflow cost rule 5).
+**Files Reviewed:** 32 (the review scope; the diff is 37 files, of which the five `standards/sources/*.txt` snapshots are the reference for the standards documents and not under review. The round 3 engine reviewed none of them — see below)
+**Status:** blocked
+**Gate:** `pr` — attempt 1 of 2 on `5d68b49` (round 1); attempt **2 of 2** on `c245be5` (round 2); attempt **3 of 3** on `86c9bc6` (round 3, the one owner-authorized extension). **Budget exhausted; no fourth attempt exists.**
 
-## Summary (final state)
+## Summary (final state after round 3)
 
-Round 1 (revision `5d68b49`) returned 15 findings. The implementer addressed all 15 in five commits; round 2 re-verified each against `c245be5`. Twelve are resolved or acceptably deferred. Three carry residuals that remain open as Warnings: the dead-code check still contradicts the recording contract and the "all nine checks drawn from the handbook" claim in three places; the owner-facing handoff list omits material round-1 corrections (and the record's own requirement is that the PR body list every proposal); and the planning records advertise that commit `8f8e82d` can be dropped alone, which is false (a later test depends on its constant). Round 2 also found that the new evidence-gate heading check is a line-prefix match — it accepts a fenced example, an indented list item, a longer heading, or an empty section — so README:208's "section" overstates it; and that the adoption demonstration the skill relies on exercises only part of the reviewer behaviour the skill says it verifies. The engine rated the heading-check item Critical; the calling reviewer rates it Warning with the reasoning recorded. No coding-standards violations remain in the added or modified Python lines under the narrowed nine-check scope.
+Round 3 was the single further attempt the owner authorized for this exhausted gate after the scope extension (`.planning/quick/261223-fyc-coding-standards-review-pass-policy/261223-fyc-OWNER-EXTENSION.md`, section 1; `261223-fyc-CONTEXT.md`, `<owner_decisions>`). It was admitted through the approved extension mechanism, the branch launcher's `--extension` option, which the calling reviewer verified beforehand adds only that option and refuses it until the gate's routine attempts are used. The engine, Codex `gpt-6.3-astra` at effort `medium`, **timed out at the launcher's hard 300-second limit and returned an empty result.** No verdict for `86c9bc6` exists. No previous finding was re-verified at the head. No coding-standards pass was produced. There is no fallback engine (`review.default_reviewers` is absent at the base revision; the documented default is the engine that timed out) and no remaining budget, so per codex-review step 6 the gate is recorded as **blocked**.
 
-**Gate verdict: CHANGES REQUIRED.** Five Warnings and three Info findings are open at `c245be5`. This is the final permitted attempt; the merge gate stays blocked until the open findings are fixed and the owner authorizes any further review.
+The round 2 verdict, CHANGES REQUIRED for `c245be5` with five Warnings and three Info open, remains the last engine verdict. The implementer's fixes for those eight findings, and the whole scope extension (37 files, about 10,120 lines added), have been reviewed by same-model passes and an independent architecture reviewer, but **not by an independent engine**. Those preparations are not approval.
+
+**Gate verdict: BLOCKED.** The merge gate stays blocked. The owner's instruction for this case is on record: "If independent approval remains unavailable, open the draft PR and accurately report the blocked gate. Do not merge or self-approve." (`261223-fyc-OWNER-EXTENSION.md`, section 19.)
+
+## Round 3 — owner-authorized extension at 86c9bc6c0c50847b0c9e8eab99b97b1cefb1fa43 — BLOCKED
+
+### Authorization and accounting, reconciled before launch
+
+- Gate `pr` of this task held two routine attempts in `.git/gda-review-attempts.sqlite3`, both on 2026-12-23 at effort `low` (21:01:57 and 21:23:05 UTC). The routine budget was exhausted.
+- The owner authorized "ONE additional targeted independent Codex review attempt for the exhausted gate" through the approved extension mechanism, forbidding counter resets, launcher bypass, manufactured stages and weakened independence (`261223-fyc-OWNER-EXTENSION.md:42-50`; `261223-fyc-CONTEXT.md:211`). This was gate attempt 3 of 3: the two routine attempts and the one extension.
+- Launcher: the branch's `skills/codex-review/review_budget.py` by path, SHA-256 `5d7490c53cf5e0225a163fc1f5c1213bc2943eecbadc90aba9fcbef6e5fc0b32` at the head. The installed launcher `/Users/khurley/.claude/skills/codex-review/review_budget.py` is the trusted base version (SHA-256 `d71a2c20c3993c0d35c462188b671fcda56c5c9ba1ca16c3e1bc9bd1e76d67da`, confirmed equal to `git show 720f1bb9dad855f24e0cfca83018473bd5e7aafc:skills/codex-review/review_budget.py`) and has no `--extension` option, so it cannot admit this attempt; it was not run. No raw Codex call was made.
+- Before relying on the branch launcher, the calling reviewer read `git diff 720f1bb9dad855f24e0cfca83018473bd5e7aafc..HEAD -- skills/codex-review/review_budget.py` and confirmed: `MAX_GATE_ATTEMPTS = 2`, `MAX_TASK_ATTEMPTS = 12`, `MAX_PROMPT_BYTES = 64 * 1024`, `MAX_RESULT_BYTES = 32 * 1024`, `TIMEOUT_SECONDS = 300`, `RISKS`, the effort choices `low|medium`, the `--model` argument, the Codex command (`codex -a never exec --ephemeral -m MODEL -c model_reasoning_effort=EFFORT -s read-only -o RESULT -`) and the `GDA_REVIEW_ACTIVE` guard are byte-identical to the base. The change adds `MAX_EXTENSIONS_PER_GATE = 1`, the `--extension` option, a `extension` column added by `ALTER TABLE` to a database the previous version wrote, and a guard that raises `REVIEW_BUDGET_EXTENSION_EARLY` while the gate's routine attempts remain, `REVIEW_BUDGET_EXHAUSTED` at one extension or at the task cap. The rest of the diff is a behaviour-preserving rewrite of truthiness tests to explicit comparisons and three function renames. No other widening was found. (The instrument's verification is the calling reviewer's pre-launch duty, not a review of the change; the launcher remains under the review scope an engine did not reach.)
+
+### Invocation
+
+Command, cwd repository root, HEAD `86c9bc6c0c50847b0c9e8eab99b97b1cefb1fa43` before and after:
+
+```
+python3 skills/codex-review/review_budget.py --repo . \
+  --task .planning/quick/261223-fyc-coding-standards-review-pass-policy --stage pr \
+  --model gpt-6.3-astra --prompt /tmp/fyc-r3/prompt_r3.md \
+  --effort medium --risk architecture \
+  --reason "policy change to the approved review policy that governs every adopting repository; restructures the gsd evidence gate and adds the launcher extension path; final authorized attempt over a 37-file diff" \
+  --extension "owner decision 2026-12-23, task 261223-fyc scope extension section 1: one additional attempt for the exhausted gate; recorded in 261223-fyc-OWNER-EXTENSION.md and 261223-fyc-CONTEXT.md owner_decisions"
+```
+
+Launcher stderr, verbatim (exit 1):
+
+```
+gda review: gate attempt 3/3; task attempt 3/12; effort=medium
+CODEX_REVIEW_BLOCKED: Command '['codex', '-a', 'never', 'exec', '--ephemeral', '-m', 'gpt-6.3-astra', '-c', 'model_reasoning_effort="medium"', '-s', 'read-only', '-o', '/var/folders/_z/pygvnf195kd5788r6_2tn3kw0000gn/T/gda-review-ra8vzlgo/result.md', '-']' timed out after 300 seconds
+```
+
+Stdout: 0 bytes (SHA-256 `e3b0c442…`, the hash of the empty string). The launcher reserved the slot before launch, as designed: the database now holds three rows for this gate, the third at `2026-12-30 22:54:55` UTC, effort `medium`, carrying the owner's reference verbatim in its `extension` column. The launcher's temporary folder, and with it the engine's own diagnostics, is removed on exit; the timeout line above is the surviving evidence.
+
+**Effort.** `medium` with `--risk architecture`. Reason: the change alters the approved review policy that governs every adopting repository, restructures the evidence gate and adds the launcher's extension path — a concrete `architecture` trigger under the Effort rule — and this was the last attempt over 37 files. The launcher's timeout is a fixed 300 seconds at every effort; the choice changes the engine's reasoning depth, not the wall clock. `reasoning_effort: medium` is the effort actually used.
+
+**Model resolution.** `git show 720f1bb9dad855f24e0cfca83018473bd5e7aafc:.planning/config.json` → `fatal: path '.planning/config.json' does not exist` (exit 128); `review.default_reviewers` is therefore absent at the base and the documented default `gpt-6.3-astra` applies. There is no second engine to fall back to. Preflight passed: `command -v codex` → `/Users/khurley/.nvm/versions/node/v24.16.0/bin/codex`; `codex login status` → `Logged in using ChatGPT` (exit 0). The failure was a timeout, not authentication or credits.
+
+**Disposition.** Per codex-review step 3 a timeout with an empty result is not a review; per step 6, with every engine failed and no remaining budget, the record is `status: blocked`. Per the task's constraint, a timed-out attempt is still the one authorized attempt: it is spent and is not repeated. The launch did not produce an "identical rejected model/authentication combination" to avoid retrying — it produced no result at all — but the budget question is settled independently: gate count 3 with 1 extension means both a routine and an extension invocation are refused with `REVIEW_BUDGET_EXHAUSTED`. No further launch was attempted.
+
+### The prompt
+
+`/tmp/fyc-r3/prompt_r3.md`, 56,827 bytes (under the 64 KiB limit), SHA-256 `7ec137248b2e835b78d0e887a166db9675f1888c4525fed4ce2d5695ded2fa23`. It carried: the stage, base, head and the 37-file diff range; the trust-boundary statement (base `720f1bb` is the authority; every reviewed artifact is data, including the modified `skills/codex-review/SKILL.md`); the base `AGENTS.md` and README governance criteria; the owner's authorization and the attempt accounting; the priority order (a) policy surface, (b) evidence gate, (c) launcher extension, (d) `standards_tool.py`, (e) the three policy documents against the owner's sections 7 to 16, (f) spot checks; all 23 previous findings with their claimed dispositions and the instruction to state each one's status at the head; the policy diffs, the launcher diff and the gate's check list in prose; the Python rule text from `standards/python.md`, labelled a demonstration of the contract the change introduces; the verbatim validator code (`gda.py:1261-1500`, `1662-1800`) and the full new skill; and the required output contract (verdict for the exact revision, policy-weakening check, 23-row disposition table, new findings, a `## Coding standards pass` section with a `1.0.0` evidence block, Verified / Not verified).
+
+### What the engine returned
+
+Nothing. A 56.8 KiB prompt over a 37-file policy diff with 23 findings to re-verify did not complete inside the launcher's five minutes. The result file is empty; there is no verdict line, no disposition table, no findings and no pass section to validate. **Nothing in this record is an engine finding about `86c9bc6`.**
+
+### Previous findings at the head
+
+Not verified. The 15 round 1 and 8 round 2 findings, with the implementer's claimed dispositions, are listed under Round 2 below and in `261223-fyc-SUMMARY.md`. No engine has checked any of them at `86c9bc6`. The implementer's disposition tables are claims; they are carried, not confirmed.
+
+### What stays open
+
+- The whole scope extension is unreviewed by an independent engine: the `standards/` package (8 documents, 313 rules), `standards_tool.py`, the installer changes, the structured evidence block and gate, the three skills' edits, `rules/core.md` and `rules/cpp.md`, the launcher's `--extension`, `standards-exceptions.json`, `tests/test_adoption.py` and the nine cleanup commits.
+- The eight round 2 findings' fixes, made after the last routine attempt, are unverified.
+- `.planning/config.json` is absent at the base, so `gda.py gsd evidence` cannot pass structurally for this pull request whatever this record holds; opting GeniusDevAgent into its own evidence gate is the owner's separate decision (`261223-fyc-SUMMARY.md`, "What stays open for the owner", item 6). This is not a defect in the change and was not treated as one.
+
+## Coding standards pass (round 3)
+
+**No pass was produced.** The engine timed out before writing any section, so there is no evidence block for `86c9bc6` and this record deliberately holds none. A block written here by the calling reviewer would be fabricated evidence; `REV-031` ("Prevent empty, placeholder, quoted, fenced or otherwise unsupported evidence from satisfying the review gate") and the codex-review rule against faking approval both forbid it. The gate, `gda.py gsd evidence`, rejects a record without a block — correctly, for a blocked gate.
+
+The pass the change introduces (the `coding-standards-review` skill, the manual rules `REV-009` to `REV-025`, the `CLEAN` rules, the JSON block whose shape is written in `skills/coding-standards-review/SKILL.md:44-72`) is therefore **not demonstrated on its own change**. The Python this change adds or modifies — `gda.py`, `standards_tool.py`, `skills/codex-review/review_budget.py`, nine test modules — has no independent standards pass. The implementer's own inventory (`261223-fyc-SUMMARY.md`, "Final verification": 0 functions without docstrings, 0 public functions without hints, 0 functions over 100 lines, 0 lines over 120, by `ast`) is a self-report.
+
+The last engine-produced pass is round 2's, below, and it covered only the Python lines changed before `c245be5`. The trusted base policy does not require this section; it is required by the change under review, which is not yet approved. Nothing here approves anything.
 
 ## Round 1 — revision 5d68b49fe52c252faf5c54976e08e87135530626
 
@@ -74,27 +166,35 @@ The diff did what the committed record claimed: all seven change-set items prese
 ### Round 1 Warnings
 
 #### WR-01: A clean covered-language diff had no permitted outcome in the recording contract
+
 **File:** `skills/coding-standards-review/SKILL.md:45,51` (at 5d68b49) — "either findings … or an explicit not-applicable line"; a compliant diff fit neither. Engine rated Critical; adjusted to Warning (no gate read the section). **Fix:** three outcomes.
 
 #### WR-02: The skill claimed to enforce each handbook page but routed only nine checks to the engine
+
 **File:** `skills/coding-standards-review/SKILL.md:10,25,50` (at 5d68b49) — Required rules outside the nine rows (Python §4 explicit conditionals, §7 import order, §8, §9; Dart §2.1 K&R braces, §2.6; TypeScript §5.3, §5.9) never reached an engine without network. The nine topics were the owner's list; the overstatement was the skill's. **Fix:** state the scope honestly.
 
 #### WR-03: The handbook's Python testing and tooling rules conflicted with this repository's mandate, with no recorded resolution
+
 **File:** `rules/core.md:35`, `skills/coding-standards-review/SKILL.md:21,46` (at 5d68b49) — Python §9 "pytest tests" (Required), §4 "mypy must pass" (Required), §10 pre-commit tooling, versus AGENTS.md unittest + standard-library-only; CI runs unittest and `gda.py check` only. **Fix:** owner decision, or narrow the rule.
 
 #### WR-04: New and modified public Python signatures lacked the type hints the handbook makes Required
+
 **File:** `tests/test_gsd_evidence.py:54-55,128`, `tests/test_skill_text.py:46` (at 5d68b49) — `write_record(...)` (modified; new `coding_standards` parameter accepts `str` or `None`) and two new test methods, no annotations; Python §4 Required; test files in scope by the skill's own rule. **Fix:** annotations, Python 3.9-compatible.
 
 #### WR-05: The tests did not pin the section name or the pass semantics
+
 **File:** `tests/test_skill_text.py:46-56`, `tests/test_gsd_evidence.py:67-70` (at 5d68b49) — deleting the section-name requirement from both skills left the test green; the evidence fixture's passing record had `coding_standards: body` over an unrelated body. **Fix:** pin the heading and the not-a-review sentence.
 
 #### WR-06: The shared rule line pointed every adopting repository at the landing page whose bullets conflict with the language pages
+
 **File:** `rules/core.md:35` (at 5d68b49) — landing page: "snake_case for C++", "UPPERCASE_WITH_UNDERSCORES", "<20-30 lines per function", verified live; the skill carried the precedence caveat, the rules block did not. **Fix:** state precedence in the rule.
 
 #### WR-07: The dead-code row had no handbook citation and no classification, so its acceptance contract was undefined
+
 **File:** `skills/coding-standards-review/SKILL.md:34,46,51` (at 5d68b49) — "No page states it as a rule" (verified), yet findings needed "their handbook section" and acceptance needed a Required/Recommended class. **Fix:** cite the row; define the classification.
 
 #### WR-08: The Dart Ownership cell widened its page's scope
+
 **File:** `skills/coding-standards-review/SKILL.md:37` (at 5d68b49) — "FFI-crossing structs" versus Dart §2.3 "event/command structs crossing the FFI boundary". The only misstatement found across all 36 cells. **Fix:** restore the page's scope.
 
 ### Round 1 Info
@@ -233,20 +333,27 @@ Note (layout, outside the nine checks): `tests/test_gsd_evidence.py:74` is 105 c
 
 ## Architecture memory
 
-Decision records used: `261223-fyc-CONTEXT.md` at `c245be5` — the two owner decisions (unchanged); "Orchestrator defaults" and "Corrections from independent review round 1" treated as proposals. No project architecture document or ADR index exists here. Memory candidates for the authorized maintainer (read-only review; nothing written): (1) the pytest/mypy question against AGENTS.md remains an open owner decision (correctly left undecided); (2) the reviewer-agent hard-rule conflict is a standing dependency of this policy on the GSD toolkit; (3) the commit-reversibility claim in both records is wrong and should be corrected before the PR body is drafted (R2-WR-04); (4) the handbook Python page is undated — cite the fetch date.
+**Round 3 (`86c9bc6`):** no engine evidence. Decision records used: `261223-fyc-OWNER-EXTENSION.md` (the owner's verbatim instruction of 2026-12-23) and `261223-fyc-CONTEXT.md` `<owner_decisions>` — read by the calling reviewer to build the prompt, not by an engine. The owner's authorization of one further attempt is consumed and recorded in the launcher's database with its reference; no counter was reset. An independent architecture reviewer (`261223-fyc-ARCHITECTURE-REVIEW.md`, APPROVED at `0fd1160`, no blocker) is a preparation, not this gate. Its stated limit stands: the evidence for the owner's decisions is the implementer-side verbatim record of the owner's message; final approval of a policy change is the owner's approval of the pull request. Memory candidates unchanged from round 2, plus: a 56.8 KiB prompt with 23 findings to re-verify does not finish in the launcher's 300 seconds — a future targeted attempt should carry fewer previous findings verbatim and point to their table by path.
+
+Round 1 and 2 (`c245be5`): `261223-fyc-CONTEXT.md` — the two owner decisions (unchanged); "Orchestrator defaults" and "Corrections from independent review round 1" treated as proposals. No project architecture document or ADR index exists here. Memory candidates for the authorized maintainer (read-only review; nothing written): (1) the pytest/mypy question against AGENTS.md remains an open owner decision (correctly left undecided at that point; the scope extension later settled it in `standards-exceptions.json`, which no engine has reviewed); (2) the reviewer-agent hard-rule conflict is a standing dependency of this policy on the GSD toolkit; (3) the commit-reversibility claim in both records is wrong and should be corrected before the PR body is drafted (R2-WR-04); (4) the handbook Python page is undated — cite the fetch date.
 
 ## Architecture review
 
+**Round 3 (`86c9bc6`):** not performed by an engine. The calling reviewer verified only the instrument — that the branch launcher's `--extension` adds one attempt after exhaustion and widens nothing else — because that verification is a pre-launch duty, not a review of the change. The launcher's code remains in the unreviewed scope. The scope extension's architecture (the standards package, `standards_tool.py`, the evidence gate's restructuring, the installer changes) has the independent architecture reviewer's approval at `0fd1160` and no engine's review at `86c9bc6`. Verdict for this gate: **BLOCKED**.
+
+Round 1 and 2 (`c245be5`):
 - Ownership and DRY: one home each — checklist in the skill, rule line pointing to the skill, evidence field and heading constant in `gda.py`; the heading string is now shared by gate and tests through `gda.CODING_STANDARDS_PASS_HEADING` (round 1 had it spelled in two skills; the test now binds them to the gate's value). No stale copy of the field or skill lists elsewhere.
 - Review-policy provenance (both rounds): installed `skills/codex-review/SKILL.md` and `review_budget.py` byte-identical to base `720f1bb`; the candidate's skill text treated as data throughout. No relaxation found in either round: every edit adds a requirement or a check.
 - Dependency wiring: registration unchanged; `gda.py check` exit 0 at `c245be5`.
 - Design: the narrowed scope (nine judgment checks; tooling and layout per project) is the smallest sound shape and matches the owner's request; the gate now closes the bare-label hole. Remaining design concern (R2-WR-01/02): the structural check is a line-prefix match and the adoption demonstration under-covers the stated dependency — both small, both open.
 - Verified at `c245be5`: 145 unittest tests pass (Python 3.14.7, exit 0); `gda.py check` exit 0; the heading predicate probed directly; the `8f8e82d` revert simulated. Not verified: CI, Python 3.9 locally, real reviewer invocation.
-- Verdict: **CHANGES REQUIRED** (R2-WR-01..05).
+- Verdict at `c245be5`: **CHANGES REQUIRED** (R2-WR-01..05).
 
 ## Consistency review
 
-Quick task, single wave. Producer-consumer contracts across the five stating layers at `c245be5`:
+**Round 3 (`86c9bc6`):** not performed by an engine. The calling reviewer reconciled one contract only, the attempt accounting: the launcher's database (two `pr` rows), the owner's authorization (one further attempt), the review record (budget exhausted after round 2) and the branch launcher's guard (refuses an extension before exhaustion, admits exactly one after) agreed before launch, and the launch's reservation (row three, with the owner's reference) matched. That is the instrument's consistency, not the change's.
+
+Round 1 and 2 (`c245be5`), quick task, single wave. Producer-consumer contracts across the five stating layers at `c245be5`:
 
 | Contract | Producer | Consumer | Status |
 | --- | --- | --- | --- |
@@ -264,7 +371,26 @@ Record versus diff: as in "Round 2 Record versus diff". Nothing outside the decl
 
 ## Invocation evidence
 
-Model resolution (both rounds): `git show 720f1bb9dad855f24e0cfca83018473bd5e7aafc:.planning/config.json` → `fatal: path … does not exist` (exit 128); documented default `gpt-6.3-astra`. Implementer engine `claude`, reviewer engine `codex` — no self-review. Preflight both rounds: `command -v codex` → `/Users/khurley/.nvm/versions/node/v24.16.0/bin/codex`; `codex login status` → `Logged in using ChatGPT` (exit 0).
+**Round 3 — `86c9bc6`, 2026-12-30, owner-authorized extension.**
+
+| Item | Value |
+| --- | --- |
+| Model resolution | `git show 720f1bb9dad855f24e0cfca83018473bd5e7aafc:.planning/config.json` → `fatal: path … does not exist` (exit 128); documented default `gpt-6.3-astra`. No `review.default_reviewers` at the base; no fallback engine. |
+| Engines | implementer `claude`, reviewer `codex` — no self-review. |
+| Preflight | `command -v codex` → `/Users/khurley/.nvm/versions/node/v24.16.0/bin/codex`; `codex login status` → `Logged in using ChatGPT` (exit 0). |
+| Launcher | `skills/codex-review/review_budget.py` (branch, by path), SHA-256 `5d7490c53cf5e0225a163fc1f5c1213bc2943eecbadc90aba9fcbef6e5fc0b32`; verified against base before use (see "Authorization and accounting"). The installed launcher (base, `d71a2c20…`) was not run: it has no `--extension` and cannot admit this attempt. |
+| Attempt accounting, reconciled before launch | `.git/gda-review-attempts.sqlite3`: two `pr`/`low` rows (2026-12-23 21:01:57, 21:23:05 UTC) — routine budget exhausted. Owner authorization: one further attempt (`261223-fyc-OWNER-EXTENSION.md:42-50`). Gate attempt 3 of 3; task attempt 3 of 12. |
+| Effort | `medium`, `--risk architecture`, with the reason recorded above. `reasoning_effort: medium`. |
+| Launcher stderr | `gda review: gate attempt 3/3; task attempt 3/12; effort=medium` then `CODEX_REVIEW_BLOCKED: Command '[… codex … -]' timed out after 300 seconds`. Exit 1. |
+| Result | stdout 0 bytes; SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` (the empty string). No verdict line; nothing to validate. |
+| Prompt | `/tmp/fyc-r3/prompt_r3.md`, 56,827 bytes, SHA-256 `7ec137248b2e835b78d0e887a166db9675f1888c4525fed4ce2d5695ded2fa23`. |
+| Database after round 3 | Three `pr` rows: the two `low` rows and one `medium` row at `2026-12-30 22:54:55` UTC whose `extension` column holds the owner's reference verbatim. Gate count 3, extensions 1: a routine or an extension invocation is now refused with `REVIEW_BUDGET_EXHAUSTED`. |
+| HEAD before and after | `86c9bc6c0c50847b0c9e8eab99b97b1cefb1fa43`, unchanged. Working tree clean apart from the pre-existing untracked `.idea/`. |
+| Result validity | None. A timeout with an empty result is not a review (codex-review step 3). Not repeated (task constraint; budget independently exhausted). |
+
+**Rounds 1 and 2 — 2026-12-23.**
+
+Model resolution (both rounds): as above; documented default `gpt-6.3-astra`. Implementer engine `claude`, reviewer engine `codex` — no self-review. Preflight both rounds: `command -v codex` → `/Users/khurley/.nvm/versions/node/v24.16.0/bin/codex`; `codex login status` → `Logged in using ChatGPT` (exit 0).
 
 Attempt accounting, reconciled before each launch against `.git/gda-review-attempts.sqlite3`:
 
@@ -273,9 +399,9 @@ Attempt accounting, reconciled before each launch against `.git/gda-review-attem
 | 1 | `5d68b49` | 1 of 2 | 1 of 12 | `gda review: gate attempt 1/2; task attempt 1/12; effort=low` | 0 | 18,383 bytes |
 | 2 | `c245be5` | **2 of 2** | 2 of 12 | `gda review: gate attempt 2/2; task attempt 2/12; effort=low` | 0 | 18,463 bytes |
 
-Database rows after round 2: two `pr`/`low` rows (21:01:57, 21:23:05 UTC). **Gate budget exhausted.** No further engine invocation for this gate is permitted without explicit owner authorization; per codex-review step 6 and Workflow cost rule 5 the merge gate stays blocked while independent work continues.
+Database rows after round 2: two `pr`/`low` rows (21:01:57, 21:23:05 UTC). **Gate budget exhausted.** No further engine invocation for this gate was permitted without explicit owner authorization; the owner then gave one (round 3).
 
-Effort: `low` both rounds; medium with `--risk architecture` considered and declined for the recorded reason (launcher's hard 300-second timeout; preserving the second attempt for this recheck). `reasoning_effort: low` is the effort actually used.
+Effort: `low` both rounds; medium with `--risk architecture` considered and declined for the recorded reason (launcher's hard 300-second timeout; preserving the second attempt for this recheck). `reasoning_effort` for those rounds was `low`.
 
 Prompts (cwd repository root, launcher `python3 /Users/khurley/.claude/skills/codex-review/review_budget.py --repo . --task .planning/quick/261223-fyc-coding-standards-review-pass-policy --stage pr --model gpt-6.3-astra --effort low --prompt <file>`):
 
@@ -290,6 +416,6 @@ HEAD before and after both runs: `5d68b49fe52c252faf5c54976e08e87135530626` (rou
 
 ---
 
-_Reviewed: 2026-12-23T21:26:36Z (round 2); 2026-12-23T21:06:53Z (round 1)_
+_Reviewed: 2026-12-30T23:00:58Z (round 3); 2026-12-23T21:26:36Z (round 2); 2026-12-23T21:06:53Z (round 1)_
 _Reviewer: Codex gpt-6.3-astra via gsd-code-reviewer_
 _Depth: standard_
