@@ -464,4 +464,17 @@ Its two warnings and two of its three infos are fixed in `9fa2438`, `72775dd`, `
 
 It judged every open item in the Summary acceptable as recorded. It stated what it could not verify: the evidence for the owner's decisions is the implementer-side verbatim record of the owner's message, and no independent artifact exists. The final approval of a policy change is the owner's approval of the pull request.
 
+### 15. The authorized attempt, and two gaps it exposed
+
+The one attempt the owner authorized ran on 2026-12-30 at `86c9bc6`. The calling reviewer confirmed first that the installed launcher is the trusted base version, that it has no `--extension`, and that the branch's launcher changes only that option. It ran the branch's launcher by path, as attempt 3 of 3, with the owner's reference stored beside the attempt, at effort `medium` on the `architecture` trigger. The engine reached the launcher's limit of 300 seconds and returned an empty result. The attempt is spent. It was not repeated, no counter was reset and no raw engine call was made. The record, `261223-fyc-REVIEW.md`, is blocked, and the Summary states what stands and what does not.
+
+On its own account the calling reviewer raised a gap in this repository's exceptions. Two decisions follow, each made by the orchestrator as a correction of a demonstrated defect:
+
+- **D15.1 The mypy pass has its own rule.** `PY-014` held two Required sentences of the page, type hints and a clean mypy pass. An exceptions entry covers a whole rule, so the mypy exception also excused missing type hints, which the owner wanted kept. The mypy pass is `PY-033`, with both of the page's statements as its source, and the exception names it. `PY-014` keeps the type hints. Commit `64dcc35`.
+- **D15.2 An exception excuses a finding only on the rule it names.** The gate checked that an exception was in the project's file at the base revision, and nothing more. One approved exception could accept a finding about any rule. The base file is now read as each exception's ID with its rule. An entry that names no rule approves nothing. An exception on a finding must name that finding's rule. Commit `a213645`.
+
+Both commits change code after the revision the attempt reviewed. Their tests pass. Neither has had an independent review, and the Summary says so.
+
+The calling reviewer recorded a lesson for any future attempt: a prompt of 56.8 KiB that carried 23 findings to re-verify did not finish in the launcher's 300 seconds. A future prompt points to the disposition table by path and carries fewer findings verbatim.
+
 </design>

@@ -9,7 +9,7 @@ requires:
   - phase: none
     provides: origin/main 720f1bb (PR #29 merged; rules/cpp.md carries invariant 9)
 provides:
-  - A version-controlled standards package under `standards/`: eight documents, 313 rules with stable IDs, a manifest and the handbook snapshots
+  - A version-controlled standards package under `standards/`: eight documents, 314 rules with stable IDs, a manifest and the handbook snapshots
   - `standards_tool.py`, installed beside the standards, for offline selective loading, validation, the rule index and the upstream check
   - `coding-standards-review` as a loader and procedure with no rule text, registered for the GSD planner, plan checker, executor, verifier and code reviewer
   - The coding-standards pass in every code review, enforced by a `coding_standards` field, a `## Coding standards pass` section and a structured evidence block that `gda.py gsd evidence` validates
@@ -275,7 +275,7 @@ Details: CONTEXT, "Corrections from independent review round 1" and "Corrections
 
 | Deliverable | Where | Plan and commits |
 | --- | --- | --- |
-| Eight standards documents with 313 rules, a manifest and the snapshots of the five handbook pages, package version 1.0.0 | `standards/` | Plan 03: `61647d8`; frozen in `97e17af`; `a03e10f`, `9fa2438` |
+| Eight standards documents with 314 rules, a manifest and the snapshots of the five handbook pages, package version 1.0.0 | `standards/` | Plan 03: `61647d8`; frozen in `97e17af`; `a03e10f`, `9fa2438`, `64dcc35` |
 | The standards tool: offline loading, validation, the rule index, the upstream comparison, snapshots and the freeze | `standards_tool.py` | Plan 02: `069b862`; plan 08: `check` in two modes |
 | Installation of the tool and the package beside the skill in both skill folders, and the package check in `gda.py check` | `gda.py` | Plan 02: `22383c9` |
 | One owner-authorized extension per gate in the review launcher | `skills/codex-review/review_budget.py` | Plan 02: `112b1f7` |
@@ -294,7 +294,7 @@ Details: CONTEXT, "Corrections from independent review round 1" and "Corrections
 
 ### Rule identifiers
 
-A rule is `### ID · Title`, followed by one metadata line and the requirement text. The namespaces are `CORE` (26), `ARCH` (9), `CPP` (65), `DART` (18), `PY` (32), `TS` (60), `REV` (35), `CLEAN` (45) and `AUTO` (23). `TEST` and `DOC` are reserved and hold no rule: each cross-cutting testing or documentation requirement already has one home in `REV`, `CLEAN` or `AUTO`. The index is not stored: `standards_tool.py index` parses it from the Markdown, so no second copy of a rule can drift. `manifest.json` records the version, each source's URL, revision, retrieval date and hash, each document's hash, the namespaces, and the superseded and retired IDs. The full counts are re-read from the index in the final verification below.
+A rule is `### ID · Title`, followed by one metadata line and the requirement text. The namespaces are `CORE` (26), `ARCH` (9), `CPP` (65), `DART` (18), `PY` (33), `TS` (60), `REV` (35), `CLEAN` (45) and `AUTO` (23). `TEST` and `DOC` are reserved and hold no rule: each cross-cutting testing or documentation requirement already has one home in `REV`, `CLEAN` or `AUTO`. The index is not stored: `standards_tool.py index` parses it from the Markdown, so no second copy of a rule can drift. `manifest.json` records the version, each source's URL, revision, retrieval date and hash, each document's hash, the namespaces, and the superseded and retired IDs. The full counts are re-read from the index in the final verification below.
 
 ### Decisions the orchestrator made
 
@@ -323,6 +323,8 @@ Each is routine under the decision order of `AUTO-002` and is listed so the owne
 - **Thirteen findings from the review of the complete diff against the trusted base,** each confirmed by a second reader before it was acted on, are corrected in four commits. The acceptance sentence names who must approve. `REV-026` points at the bullet that holds the pass rule. The skill's evidence example is a placeholder that cannot pass the gate as written. The `GDA-PY-TOOLING` entry is removed, because an entry excepts its whole rule and the owner had excepted pytest and mypy only. The launcher refuses an extension before a gate is exhausted. The gate requires rules of the package and the files a tool covered. The managed block names JavaScript. The test fixtures no longer depend on the machine's signing configuration. The table is in the design record, part 12.
 - **Both cleanup executors were stopped by the five-hour usage limit** before they could commit, and the temporary folder that held their per-task patches was cleared afterwards. Their per-task states survived in git's object store. Nine commits were rebuilt from those exact trees, each checked against the tree it came from. The two tasks that were mid-verification were finished and verified. The design record, part 13, has the account.
 - **Thirteen more findings from the second pass of that review,** each confirmed by a second reader: seven where the documentation misstated a command or the gate, and five fidelity gaps in the standards documents. All are corrected in `a03e10f`, `8773466` and `782bd53`. The table is in the design record, part 12. The package check rejected one of the corrections in its first form, a rule's source list, before it could be committed.
+- **The mypy exception silenced the type hints too.** `PY-014` held two Required sentences of the handbook page, and an exceptions entry covers a whole rule. This repository's mypy exception therefore also excused missing type hints, which the owner wanted kept. The mypy pass is now `PY-033` and the exception names it. Type hints stay required under `PY-014`. Fixed in `64dcc35`, from a point the third review's calling reviewer raised on its own account.
+- **An approved exception could accept a finding about any rule.** The gate checked only that an exception was in the project's file at the base revision. It now requires the exception to name the finding's rule, and an entry that names no rule approves nothing. Fixed in `a213645`.
 
 ### The cleanup of this change's Python files: commits and verification
 
@@ -383,6 +385,10 @@ The commits that follow, through 2026-12-30:
 | `72775dd` | tests: prove an exception the change adds approves nothing, and read the gate's keys from the gate |
 | `0fd1160` | the independent architecture review and the review record of rounds 1 and 2 |
 | `2352c98` | architecture-review: name the rule behind its never-Info sentence |
+| `86c9bc6` | the records of the architecture gate and the final verification; the revision the third review attempted |
+| `64dcc35` | standards: separate the mypy pass from the type hints so the exception covers only what was excepted |
+| `a213645` | gsd evidence: an exception excuses a finding only on the rule it names |
+| `160592d` | the blocked third review attempt |
 
 Plan 09 changed no assertion, fixture value or test name. After its last task the executor ran the suite on both interpreters: `Ran 212 tests`, `OK` each, and `gda.py check` exited 0. Its own record is `261223-fyc-09-SUMMARY.md`. It renamed twenty-one helpers to verb-noun names and recorded the rules the test modules still do not meet, each with its reason: `TemporaryDirectory` with `addCleanup` in place of a `with` block, which is `unittest`'s own idiom and does not rely on `__del__`; three lambdas, which cannot carry a docstring or hints; class constants in upper case; and 137 lines between 101 and 120 columns that the plan did not write.
 
@@ -483,21 +489,21 @@ It judged every open item in the list above acceptable as recorded. It stated wh
 
 ## Final verification
 
-At `0fd1160`, whose code is that of `72775dd`, every exit code captured directly by the orchestrator:
+At `160592d`, the head of the branch and its last change to code, every exit code captured directly by the orchestrator:
 
 | Check | Result |
 | --- | --- |
-| `python3 -m unittest discover -s tests`, Python 3.14.7 | `Ran 212 tests in 121.777s`, `OK`, exit 0 |
-| The same on `/usr/bin/python3`, 3.9.6 | `Ran 212 tests in 99.849s`, `OK`, exit 0 |
-| The same on `python3.11`, 3.11.6 | `Ran 212 tests in 114.811s`, `OK`, exit 0 |
-| The same on Python 3.14.7, with a signer that always fails | `Ran 212 tests in 65.069s`, `FAILED (failures=25)`, exit 1. The 25 are every test of `tests/test_fleet_update.py` and no others. |
+| `python3 -m unittest discover -s tests`, Python 3.14.7 | `Ran 212 tests in 117.909s`, `OK`, exit 0 |
+| The same on `/usr/bin/python3`, 3.9.6 | `Ran 212 tests in 98.032s`, `OK`, exit 0 |
+| The same on `python3.11`, 3.11.6 | `Ran 212 tests in 111.281s`, `OK`, exit 0 |
+| The same on Python 3.14.7, with a signer that always fails | `Ran 212 tests in 65.580s`, `FAILED (failures=25)`, exit 1. The 25 are every test of `tests/test_fleet_update.py` and no others. |
 | `python3 gda.py check` | exit 0, no output |
 | `python3 gda.py standards check` | `standards: ok`, exit 0 |
 | `standards_tool.py check --full --repo .` | `standards: ok`, exit 0 |
 | `standards_tool.py check` | exit 0, and the line naming what it did not check |
-| `standards_tool.py index` | 313 rules: CORE 26, ARCH 9, CPP 65, DART 18, PY 32, TS 60, REV 35, CLEAN 45, AUTO 23 |
+| `standards_tool.py index` | 314 rules: CORE 26, ARCH 9, CPP 65, DART 18, PY 33, TS 60, REV 35, CLEAN 45, AUTO 23 |
 
-The same runs at `93fe337`, before the two rules and the two tests of the architecture review were added, gave the same verdicts with 311 rules. One commit follows `0fd1160`: `2352c98` adds one citation to a sentence of `skills/architecture-review/SKILL.md` and touches no code. After it the orchestrator ran the twelve tests of that skill's text: `Ran 12 tests`, `OK`.
+The same runs were made at `93fe337`, when the package held 311 rules, and at `0fd1160`, when it held 313. Each gave the same verdicts.
 
 The suite held 142 tests at the base and holds 212 now.
 
@@ -516,9 +522,30 @@ No formatter or linter was run. None is configured or installed, and the reposit
 
 ## Independent review
 
-Rounds 1 and 2 ran on 2026-12-23, by Codex `gpt-6.3-astra` at effort `low`. Their findings and dispositions are in the two tables above. The record is `261223-fyc-REVIEW.md`, committed in `0fd1160`.
+**The gate is blocked.** The last verdict an engine gave is round 2's, CHANGES REQUIRED at `c245be5`. Nothing after it has been reviewed by an independent engine.
 
-The third attempt is the one the owner authorized for the exhausted gate. Its outcome is recorded here when its record is committed.
+Rounds 1 and 2 ran on 2026-12-23, by Codex `gpt-6.3-astra` at effort `low`. Their findings and dispositions are in the two tables above.
+
+**Round 3, the attempt the owner authorized, was spent without a verdict.** It ran on 2026-12-30 at `86c9bc6`, through the branch's launcher by path, as attempt 3 of 3, with the owner's reference stored beside the attempt.
+
+- Before launching, the reviewer confirmed that the installed launcher is the trusted base version and has no `--extension`, and that the branch's launcher changes only the extension option: the routine limits, the effort choices, the engine command, the sandbox, the timeout and the size limits are the base's.
+- It chose effort `medium` on the `architecture` trigger, and recorded the reason.
+- Its prompt was 56,827 bytes: the criteria, all 23 earlier findings with their dispositions, and the rule text as a labelled demonstration.
+- The engine reached the launcher's limit of 300 seconds and returned an empty result. A timed-out attempt is the spent attempt. It was not repeated, no counter was reset, and no raw engine call was made. The launcher's database holds three rows for the gate.
+- The record is `261223-fyc-REVIEW.md`, with `gate_verdict: BLOCKED`. It is committed in `160592d`. It holds no evidence block for round 3, because the engine produced none and a record must not contain one that was written by hand.
+
+What the preparation covers, and what it does not replace:
+
+| Check | Covers | Does not replace |
+| --- | --- | --- |
+| The independent architecture review | The design and the diff against the base, at `0fd1160` and `6776132` | An engine's review of the code |
+| The same-model passes | Enforcement, the owner's requirements, documentation against the tool, handbook fidelity | Independence |
+| The equivalence check | The cleanup's 269 rewritten conditions, strings and names | A review of the logic that was not rewritten |
+| The suite and the repository checks | The behavior the tests state | A review |
+
+Two commits change code after the revision that attempt reviewed, `64dcc35` and `a213645`. Their tests pass. They have had no review beyond the orchestrator's.
+
+On its own account, and not as engine findings, the calling reviewer judged that the items recorded for the owner are the owner's to decide in the pull request and not defects in this change, with one exception it called a real tension: the closed vocabularies are tuples of strings while the change's own `PY-010` is Required. It raised the exception gap that `64dcc35` and `a213645` close. It recorded a lesson for any future attempt: a prompt of 56.8 KiB carrying 23 findings to re-verify did not finish in 300 seconds.
 
 ## Issues Encountered
 
@@ -526,7 +553,7 @@ The third attempt is the one the owner authorized for the exhausted gate. Its ou
 - **The model's five-hour usage limit stopped both cleanup executors** before they could commit, and the temporary folder with their patches was cleared. Nine commits were rebuilt from the task trees that remained in git's object store.
 - **Two rate limits turned away two reviewers** in the review of the complete diff. They were run again to completion.
 - **The adoption tests found a product defect.** The installed package check could never pass. Fixed at the source in plan 08.
-- **The external review budget for gate `pr` was exhausted** after two attempts on 2026-12-23. The owner authorized one further attempt.
+- **The external review budget for gate `pr` was exhausted** after two attempts on 2026-12-23. The owner authorized one further attempt. It ran on 2026-12-30 and timed out at the launcher's limit without a result, so the gate is blocked.
 
 ## User Setup Required
 
@@ -536,12 +563,14 @@ Consumers adopt through the existing workflow after the pull request merges. Sec
 
 ## Next Phase Readiness
 
-- Implementation and local verification are complete, and the independent architecture review approved the diff with no blocker. The code was last verified in full at `0fd1160`; `2352c98` after it changes one sentence of a skill. The one authorized independent review is the remaining gate. Its outcome is recorded below, under "Independent review".
+- Implementation and local verification are complete, and the independent architecture review approved the diff with no blocker. The independent review gate is blocked: the one attempt the owner authorized ended without a verdict. The owner's instruction for that outcome is to open the draft pull request and report the blocked gate accurately. That is the next step. No merge and no self-approval.
 - Open PR #34, the module split, overlaps this branch on `gda.py`, `README.md` and every test module. Whichever lands second re-applies its changes on top of the other.
 
-## Self-Check: PASSED
+## Self-Check
 
-Every deliverable in the table above is on the branch. `gda.py check` exits 0, the package validates with 313 rules, and the suite passes on Python 3.9.6, 3.11.6 and 3.14.7. Each cleanup commit was shown green on its own. The claims in this record about test results come from runs whose exit codes were captured directly. Two same-model checks prepared the independent review and are named as such wherever they are cited.
+The orchestrator's own checks pass. Every deliverable in the table above is on the branch. `gda.py check` exits 0, the package validates with 314 rules, and the suite passes on Python 3.9.6, 3.11.6 and 3.14.7. Each cleanup commit was shown green on its own. Every test result in this record comes from a run whose exit code was captured directly. The same-model checks that prepared the independent review are named as such wherever they are cited.
+
+One gate does not pass. The independent review is blocked, because the one authorized attempt ended without a verdict. The pull request is opened as a draft and says so. Two facts belong next to any claim of completeness: nothing after `c245be5` has been reviewed by an independent engine, and two commits that change code came after the revision the authorized attempt reviewed.
 
 ---
 *Phase: 261223-fyc*
