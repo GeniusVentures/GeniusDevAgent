@@ -112,3 +112,21 @@ No exception was relied on to clear a finding. Both warnings stand on the diff a
 `APPROVED`. The change does what the owner's sections 1 to 19 ask: the rules have one home and stable IDs, the installer and the gate read them through one tool, the gate fails closed and honors only base-revision exceptions, the launcher's routine limits are untouched and the extension is exactly one attempt after exhaustion, and no review wording was loosened. The base gate's every check survives the cleanup.
 
 Recommended before merge: Warning 1 (three lines of test) and Warning 2 (two REV rules and a freeze). Info 4 before the authorized extension attempt is launched.
+
+## Re-review
+
+**Reviewed head:** `0fd1160026f1b8e6b3efb27b3e41312b73fc4648`. Code commits after the head reviewed above: `9fa2438` and `72775dd`; `0fd1160` adds this record and the round 1 and 2 review record. Base unchanged: `720f1bb`. Reviewed on 2026-12-30, read-only; the working tree is clean apart from `.idea/`.
+
+Confirmed at the new head:
+
+- **Warning 1 — fixed.** `tests/test_gsd_evidence.py:607-611` places `standards-exceptions.json` only in `candidate_files` and requires "is not approved at the base revision". The mutation was reproduced independently: with `gda._read_approved_exceptions` patched in memory to read `HEAD` (no file touched), the test fails at line 610 with `0 != 1`; restored, it passes. The base-only read is now pinned.
+- **Warning 2 — fixed.** `REV-034` and `REV-035` in `standards/review-checklist.md`, both `Required`, `exceptions=none`, sourced to the owner's sections 12 and 13; the `manifest.json` hash is refreshed; `gda.py check`, `gda.py standards check` and `standards_tool.py check --full --repo .` exit 0; the index holds 313 rules, 0 duplicates, REV 35. The skill's two bullets now point at the IDs. Residual, Info: `skills/architecture-review/SKILL.md:104` still states the never-Info rule for its own scale without citing `REV-034`; one token would tie the copy to its home.
+- **Info 4 — fixed.** `261223-fyc-REVIEW.md` is tracked at `0fd1160`.
+- **Info 5 — fixed.** `tests/test_skill_text.py:19-21` reads `EVIDENCE_BLOCK_KEYS` from `gda.EVIDENCE_TEXT_KEYS + gda.EVIDENCE_LIST_KEYS + ("cleanup",)`, with the comment saying why `cleanup` is named.
+- **Info 3 — unchanged, as agreed;** recorded for the owner.
+
+Tests run: `python3 -m unittest discover -s tests -k test_exceptions_must_be_approved_at_the_base_revision -k test_skill_text` → `Ran 13 tests`, `OK`, exit 0. The full suite was not re-run.
+
+Records residual, Info: `261223-fyc-SUMMARY.md:493` still states 311 rules and REV 33; the index holds 313 and REV 35. One line.
+
+**Verdict for `0fd1160`: `APPROVED`.** No blocker and no warning open. Two infos remain: the architecture-review sentence's missing `REV-034` citation, and the Summary's count.

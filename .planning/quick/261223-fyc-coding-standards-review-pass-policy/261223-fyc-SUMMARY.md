@@ -9,7 +9,7 @@ requires:
   - phase: none
     provides: origin/main 720f1bb (PR #29 merged; rules/cpp.md carries invariant 9)
 provides:
-  - A version-controlled standards package under `standards/`: eight documents, 311 rules with stable IDs, a manifest and the handbook snapshots
+  - A version-controlled standards package under `standards/`: eight documents, 313 rules with stable IDs, a manifest and the handbook snapshots
   - `standards_tool.py`, installed beside the standards, for offline selective loading, validation, the rule index and the upstream check
   - `coding-standards-review` as a loader and procedure with no rule text, registered for the GSD planner, plan checker, executor, verifier and code reviewer
   - The coding-standards pass in every code review, enforced by a `coding_standards` field, a `## Coding standards pass` section and a structured evidence block that `gda.py gsd evidence` validates
@@ -275,7 +275,7 @@ Details: CONTEXT, "Corrections from independent review round 1" and "Corrections
 
 | Deliverable | Where | Plan and commits |
 | --- | --- | --- |
-| Eight standards documents with 311 rules, a manifest and the snapshots of the five handbook pages, package version 1.0.0 | `standards/` | Plan 03: `61647d8`; frozen in `97e17af` |
+| Eight standards documents with 313 rules, a manifest and the snapshots of the five handbook pages, package version 1.0.0 | `standards/` | Plan 03: `61647d8`; frozen in `97e17af`; `a03e10f`, `9fa2438` |
 | The standards tool: offline loading, validation, the rule index, the upstream comparison, snapshots and the freeze | `standards_tool.py` | Plan 02: `069b862`; plan 08: `check` in two modes |
 | Installation of the tool and the package beside the skill in both skill folders, and the package check in `gda.py check` | `gda.py` | Plan 02: `22383c9` |
 | One owner-authorized extension per gate in the review launcher | `skills/codex-review/review_budget.py` | Plan 02: `112b1f7` |
@@ -294,7 +294,7 @@ Details: CONTEXT, "Corrections from independent review round 1" and "Corrections
 
 ### Rule identifiers
 
-A rule is `### ID · Title`, followed by one metadata line and the requirement text. The namespaces are `CORE` (26), `ARCH` (9), `CPP` (65), `DART` (18), `PY` (32), `TS` (60), `REV` (33), `CLEAN` (45) and `AUTO` (23). `TEST` and `DOC` are reserved and hold no rule: each cross-cutting testing or documentation requirement already has one home in `REV`, `CLEAN` or `AUTO`. The index is not stored: `standards_tool.py index` parses it from the Markdown, so no second copy of a rule can drift. `manifest.json` records the version, each source's URL, revision, retrieval date and hash, each document's hash, the namespaces, and the superseded and retired IDs. The full counts are re-read from the index in the final verification below.
+A rule is `### ID · Title`, followed by one metadata line and the requirement text. The namespaces are `CORE` (26), `ARCH` (9), `CPP` (65), `DART` (18), `PY` (32), `TS` (60), `REV` (35), `CLEAN` (45) and `AUTO` (23). `TEST` and `DOC` are reserved and hold no rule: each cross-cutting testing or documentation requirement already has one home in `REV`, `CLEAN` or `AUTO`. The index is not stored: `standards_tool.py index` parses it from the Markdown, so no second copy of a rule can drift. `manifest.json` records the version, each source's URL, revision, retrieval date and hash, each document's hash, the namespaces, and the superseded and retired IDs. The full counts are re-read from the index in the final verification below.
 
 ### Decisions the orchestrator made
 
@@ -378,6 +378,11 @@ The commits that follow, through 2026-12-30:
 | `656d102` | the merge of plan 09 |
 | `782bd53` | gsd evidence: name the omission when a changed file is missing from the reviewed files |
 | `93fe337` | tests: order the launcher's imports as the standard requires |
+| `6776132` | the records of the cleanup, the corrections and the final verification |
+| `9fa2438` | review checklist: give the two rules the skill stated an identifier |
+| `72775dd` | tests: prove an exception the change adds approves nothing, and read the gate's keys from the gate |
+| `0fd1160` | the independent architecture review and the review record of rounds 1 and 2 |
+| `2352c98` | architecture-review: name the rule behind its never-Info sentence |
 
 Plan 09 changed no assertion, fixture value or test name. After its last task the executor ran the suite on both interpreters: `Ran 212 tests`, `OK` each, and `gda.py check` exited 0. Its own record is `261223-fyc-09-SUMMARY.md`. It renamed twenty-one helpers to verb-noun names and recorded the rules the test modules still do not meet, each with its reason: `TemporaryDirectory` with `addCleanup` in place of a `with` block, which is `unittest`'s own idiom and does not rely on `__del__`; three lambdas, which cannot carry a docstring or hints; class constants in upper case; and 137 lines between 101 and 120 columns that the plan did not write.
 
@@ -452,21 +457,47 @@ Each of these needs a decision or a toolchain the owner controls, so it is recor
 | Routine low effort and medium-effort risk categories kept | `test_high_effort_rejected_before_launch`, `test_failed_launch_consumes_attempt_and_default_is_low`, `test_third_attempt_is_blocked_even_with_new_finding` |
 | Python compatibility | `test_module_is_python_39_syntax_with_hints_and_docstrings` checks syntax only. The runtime check is the suite run on Python 3.9.6, in the final verification below. |
 
+## Independent architecture review
+
+A fresh read-only agent applied the installed `architecture-review` skill to the complete diff and wrote `261223-fyc-ARCHITECTURE-REVIEW.md`. It reviewed base `720f1bb` against head `6776132` on 2026-12-30, under the trusted authority: it confirmed first that the installed review skills are byte-identical to the base.
+
+**Verdict: APPROVED. No blocker.** It confirmed:
+
+- The base gate's 24 checks all survived the restructuring of the evidence gate.
+- The launcher's routine path is unchanged, and the extension is exactly one attempt, only after the gate's routine attempts are used, with the task cap intact.
+- The 22 implementation bullets removed from `rules/cpp.md` are each present as a Required `CPP` rule.
+- Every wording change in the skills and the playbook narrows an exemption or names a mechanism the base permits.
+- `gda.py` holds no second parser of the rule format.
+
+| Finding | Disposition | Commit |
+| --- | --- | --- |
+| Warning: every exceptions fixture existed at both revisions, so the tests did not prove that the gate reads the base | Fixed: one case places the file only at the head. Checked by mutation: with the gate changed to read the head, the test fails. | `72775dd` |
+| Warning: the skill stated two rules without an identifier while saying it holds no rule text | Fixed: they are `REV-034` and `REV-035`, and the skill points at them. | `9fa2438` |
+| Info: the review record of rounds 1 and 2 was untracked, and the extension reference has to name it | Fixed: committed. | `0fd1160` |
+| Info: a test kept a hand copy of the gate's key list | Fixed: the test reads the keys from the gate. | `72775dd` |
+| Info: the reference given with `--extension` is bound by policy and not verified by code | Recorded for the owner. It is the trust model the base already has for `--reason`. | none |
+
+It judged every open item in the list above acceptable as recorded. It stated what it could not verify: the evidence for the owner's decisions is the implementer-side verbatim record of the owner's message, and no independent artifact exists. The final approval of a policy change is the owner's approval of the pull request. It did not rerun the full suite, check each rule against its snapshot, or run a formatter.
+
+**Re-review.** The same reviewer confirmed the four fixes at `0fd1160` and gave the same verdict for that head: APPROVED, with no blocker and no warning open. It reproduced the mutation in memory, without touching a file, and saw the test fail against a gate that reads the head. Its record carries a re-review section for that head. It left one item of Info: the architecture-review skill states the never-Info rule for its own scale without naming `REV-034`. That is fixed in `2352c98`.
+
 ## Final verification
 
-At `93fe337`, the last commit that changes code, every exit code captured directly by the orchestrator:
+At `0fd1160`, whose code is that of `72775dd`, every exit code captured directly by the orchestrator:
 
 | Check | Result |
 | --- | --- |
-| `python3 -m unittest discover -s tests`, Python 3.14.7 | `Ran 212 tests in 122.181s`, `OK`, exit 0 |
-| The same on `/usr/bin/python3`, 3.9.6 | `Ran 212 tests in 100.990s`, `OK`, exit 0 |
-| The same on `python3.11`, 3.11.6 | `Ran 212 tests in 108.649s`, `OK`, exit 0 |
-| The same on Python 3.14.7, with a signer that always fails | `Ran 212 tests in 62.827s`, `FAILED (failures=25)`, exit 1. The 25 are every test of `tests/test_fleet_update.py` and no others. |
+| `python3 -m unittest discover -s tests`, Python 3.14.7 | `Ran 212 tests in 121.777s`, `OK`, exit 0 |
+| The same on `/usr/bin/python3`, 3.9.6 | `Ran 212 tests in 99.849s`, `OK`, exit 0 |
+| The same on `python3.11`, 3.11.6 | `Ran 212 tests in 114.811s`, `OK`, exit 0 |
+| The same on Python 3.14.7, with a signer that always fails | `Ran 212 tests in 65.069s`, `FAILED (failures=25)`, exit 1. The 25 are every test of `tests/test_fleet_update.py` and no others. |
 | `python3 gda.py check` | exit 0, no output |
 | `python3 gda.py standards check` | `standards: ok`, exit 0 |
 | `standards_tool.py check --full --repo .` | `standards: ok`, exit 0 |
 | `standards_tool.py check` | exit 0, and the line naming what it did not check |
-| `standards_tool.py index` | 311 rules: CORE 26, ARCH 9, CPP 65, DART 18, PY 32, TS 60, REV 33, CLEAN 45, AUTO 23 |
+| `standards_tool.py index` | 313 rules: CORE 26, ARCH 9, CPP 65, DART 18, PY 32, TS 60, REV 35, CLEAN 45, AUTO 23 |
+
+The same runs at `93fe337`, before the two rules and the two tests of the architecture review were added, gave the same verdicts with 311 rules. One commit follows `0fd1160`: `2352c98` adds one citation to a sentence of `skills/architecture-review/SKILL.md` and touches no code. After it the orchestrator ran the twelve tests of that skill's text: `Ran 12 tests`, `OK`.
 
 The suite held 142 tests at the base and holds 212 now.
 
@@ -482,6 +513,12 @@ The inventory after the cleanup, taken with `ast`:
 | Nine test modules | 220 | 0 | 0 | 0 | 0 | 0 |
 
 No formatter or linter was run. None is configured or installed, and the repository takes no new dependency. That is the first open item above.
+
+## Independent review
+
+Rounds 1 and 2 ran on 2026-12-23, by Codex `gpt-6.3-astra` at effort `low`. Their findings and dispositions are in the two tables above. The record is `261223-fyc-REVIEW.md`, committed in `0fd1160`.
+
+The third attempt is the one the owner authorized for the exhausted gate. Its outcome is recorded here when its record is committed.
 
 ## Issues Encountered
 
@@ -499,12 +536,12 @@ Consumers adopt through the existing workflow after the pull request merges. Sec
 
 ## Next Phase Readiness
 
-- Implementation and local verification are complete at `93fe337`. The one authorized independent review is the remaining gate. Its outcome is recorded below, under "Independent review".
+- Implementation and local verification are complete, and the independent architecture review approved the diff with no blocker. The code was last verified in full at `0fd1160`; `2352c98` after it changes one sentence of a skill. The one authorized independent review is the remaining gate. Its outcome is recorded below, under "Independent review".
 - Open PR #34, the module split, overlaps this branch on `gda.py`, `README.md` and every test module. Whichever lands second re-applies its changes on top of the other.
 
 ## Self-Check: PASSED
 
-Every deliverable in the table above is on the branch. `gda.py check` exits 0, the package validates with 311 rules, and the suite passes on Python 3.9.6, 3.11.6 and 3.14.7. Each cleanup commit was shown green on its own. The claims in this record about test results come from runs whose exit codes were captured directly. Two same-model checks prepared the independent review and are named as such wherever they are cited.
+Every deliverable in the table above is on the branch. `gda.py check` exits 0, the package validates with 313 rules, and the suite passes on Python 3.9.6, 3.11.6 and 3.14.7. Each cleanup commit was shown green on its own. The claims in this record about test results come from runs whose exit codes were captured directly. Two same-model checks prepared the independent review and are named as such wherever they are cited.
 
 ---
 *Phase: 261223-fyc*
