@@ -4,7 +4,7 @@ This document is part of the GeniusDevAgent standards package; `coding-standards
 
 The page is a delta document against the C++ Coding Standards. In its words: everything not restated here applies unchanged — general principles (§1.1), comment discipline (§2), error handling philosophy (§7), and tooling expectations (§12). Where Dart idiom conflicts with the C++ rule, this document wins for Dart code. The primary reference is the official Dart style guide; Effective Dart is the baseline, and the page only records where the workspace deviates from it. Every requirement the page states has its own DART rule below; the C++ rules it does not restate live in the C++ document, so this document points to them by section and never restates them.
 
-Rules keep the same classifications as the C++ standard: Required / Recommended. Required is mandatory and a deviation needs team-lead approval; Recommended is followed unless there is a compelling reason to deviate.
+Rules keep the same classifications as the C++ standard: Required / Recommended. Required is mandatory and a deviation needs team-lead approval; Recommended is followed unless there is a compelling reason to deviate. Each rule's `classification` key carries the page's label or, where the page states a sentence without a label in mandatory words such as shall, require or always, the package's reading of that wording as Required; an unlabelled sentence without them is Recommended.
 
 ## 1. Scope
 

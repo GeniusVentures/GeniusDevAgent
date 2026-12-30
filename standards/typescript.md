@@ -2,7 +2,7 @@
 
 This document is part of the GeniusDevAgent standards package; `coding-standards.md` is the entry point. It restates the SuperGenius TypeScript Coding Standards, Revision 1.0 (July 2026), published at https://docs.gnus.ai/technical-information/software-engineering-handbook/typescript-coding-standards/, as rules TS-001 onward. The page covers TypeScript 5.x / ECMAScript 2022+ codebases: SuperGenius TypeScript and JavaScript source files (frontends, Node services, tooling), so every code rule here applies to TypeScript and JavaScript. The page governs where this document and the page differ.
 
-The page classifies every rule one of two ways. Required is mandatory: deviations must be approved by the team lead. Recommended should be followed unless there is a compelling reason to deviate. Each rule's `classification` key carries the page's label and its `exceptions` key names the approval a deviation needs.
+The page classifies every rule one of two ways. Required is mandatory: deviations must be approved by the team lead. Recommended should be followed unless there is a compelling reason to deviate. Each rule's `classification` key carries the page's label or, where the page states a sentence without a label in mandatory words such as shall, require or always, the package's reading of that wording as Required, and its `exceptions` key names the approval a deviation needs.
 
 ## 1. Scope
 
@@ -51,6 +51,17 @@ Every source file shall have a top-of-file comment. Use TSDoc/JSDoc-compatible f
 
 All exported functions, classes, interfaces, and type aliases shall have TSDoc comments. The comment size should match the function's size and complexity.
 
+The page's example:
+
+```
+/**
+ * Attaches a rendering window to the context.
+ * @param rendWin The window to attach.
+ * @returns false on failure.
+ */
+attachRenderWindow(rendWin: RenderWindow): boolean;
+```
+
 ### TS-006 · Inline, block and trailing comments
 
 `origin=handbook` `classification=Required+Recommended` `applies=TypeScript,JavaScript` `severity=Warning` `check=none` `manual=Read comment form: // for inline comments, block comments at the code's indentation, trailing comments only for annotations, and workarounds tied to an issue or spec` `source=typescript:2.2` `exceptions=team-lead,compelling-reason`
@@ -72,6 +83,18 @@ Recommended: Document workarounds and non-obvious decisions with a linked issue 
 `origin=handbook` `classification=Required` `applies=TypeScript,JavaScript` `severity=Warning` `check=prettier:bracketSameLine` `manual=none` `source=typescript:3.1` `exceptions=team-lead`
 
 Opening braces go on the same line as the statement (1TBS / K&R style). Allman braces are not used in TypeScript code. Enforced by prettier (default bracketSameLine behavior for control statements).
+
+The page's example:
+
+```
+function doSomething(): void {
+  if (x !== y) {
+    y = x;
+  } else {
+    // ...
+  }
+}
+```
 
 ### TS-008 · Braces on control statements
 
@@ -120,6 +143,20 @@ Lines should not exceed 100 columns. Enforced by prettier(printWidth: 100).
 `origin=handbook` `classification=Required` `applies=TypeScript,JavaScript` `severity=Warning` `check=none` `manual=Read wrapped lines: continuation lines are indented past the current indent column, conditional expressions break after the logical operators, long signatures break after a parameter comma` `source=typescript:3.4` `exceptions=team-lead`
 
 When wrapping a line, indent the continuation past the current indent column. Wrap conditional expressions after the logical operators. Wrap long function signatures after a parameter comma, with indentation.
+
+The page's examples:
+
+```
+if (theNameOfTheGame === aGameName &&
+    theTimeBeingPlayed > aLimit) {
+  // ...
+}
+
+function setValues(a1: ObjectRef, a2: ObjectRef, aName: string,
+                   aValue: number): void {
+  // ...
+}
+```
 
 ## 3.5 Declarations
 

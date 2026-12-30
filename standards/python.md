@@ -1,6 +1,6 @@
 # Python coding standards
 
-This document is part of the GeniusDevAgent standards package; `coding-standards.md` is the entry point and holds the loading and precedence rules. Its source is the Python Coding Standards page of the GNUS.AI Software Engineering Handbook at https://docs.gnus.ai/technical-information/software-engineering-handbook/python-coding-standards/. The page carries no revision number or date; this document reflects the page as read on 2026-12-23. The page governs where this document and the page differ.
+This document is part of the GeniusDevAgent standards package; `coding-standards.md` is the entry point and holds the loading and precedence rules. Its source is the Python Coding Standards page of the GNUS.AI Software Engineering Handbook at https://docs.gnus.ai/technical-information/software-engineering-handbook/python-coding-standards/. The page carries no revision number or date; this document reflects the page as read on 2026-12-24, the UTC date that `manifest.json` records. The page governs where this document and the page differ.
 
 The page extends the SuperGenius C++ Coding Standards to Python source files (for example gnus-poc/, tooling and test harnesses). The §1.1 General Principles apply unchanged: maintainability first, think of the reader, be explicit, minimize scope. The level-2 headings below carry the page's section numbers, and each rule's `source` names the section it comes from.
 

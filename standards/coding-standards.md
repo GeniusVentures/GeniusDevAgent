@@ -1,6 +1,6 @@
 # Coding standards
 
-This document is part of the GeniusDevAgent standards package; `coding-standards.md` is the entry point and holds the loading and precedence rules. Its source is the Software Engineering Handbook landing page of the GNUS.AI team at https://docs.gnus.ai/technical-information/software-engineering-handbook/, which states the handbook's shared principles and links its language pages. The page carries no revision number or date; this document reflects the page as read on 2026-12-23. The page governs where this document and the page differ. The architecture rules at the end are the one exception: they are Genius Ventures policy whose source is the managed C++ rules block of this repository, `rules/cpp.md`, and they carry `origin=policy`.
+This document is part of the GeniusDevAgent standards package; `coding-standards.md` is the entry point and holds the loading and precedence rules. Its source is the Software Engineering Handbook landing page of the GNUS.AI team at https://docs.gnus.ai/technical-information/software-engineering-handbook/, which states the handbook's shared principles and links its language pages. The page carries no revision number or date; this document reflects the page as read on 2026-12-24, the UTC date that `manifest.json` records. The page governs where this document and the page differ. The architecture rules at the end are the one exception: they are Genius Ventures policy whose source is the managed C++ rules block of this repository, `rules/cpp.md`, and they carry `origin=policy`.
 
 The handbook classifies every rule one of two ways, in the words of its language pages. **Required** is mandatory: a deviation must be approved by the team lead. **Recommended** should be followed unless there is a compelling reason to deviate. The landing page labels little: it marks its Cross-Platform Source Isolation section Required, and labels one line of that section and four lines of its Code Generation Principle section Required; everything else it states without a label. A statement the page leaves unlabelled is recorded here as Recommended, so the package does not make mandatory what the page leaves unlabelled, with one exception: a sentence the page writes as a plain order in the words always, never, must not or do not is recorded as Required and says so in its text. Each rule's `classification` key carries the result and its `exceptions` key names the approval a deviation needs.
 
@@ -80,9 +80,9 @@ Optimize only when profiling indicates the need, especially in performance-criti
 
 ### CORE-008 · Descriptive commits and a branch per change
 
-`origin=handbook` `classification=Recommended` `applies=all` `severity=Warning` `check=none` `manual=Read the change's commits for descriptive messages and for the branch model the project uses` `source=handbook:Coding Standards` `exceptions=compelling-reason`
+`origin=handbook` `classification=Recommended` `applies=all` `severity=Warning` `check=none` `manual=Read the change's commits for descriptive messages, and its branch and pull request against the project's branch convention` `source=handbook:Preferred contributor guidelines,handbook:Coding Standards` `exceptions=compelling-reason`
 
-Commit frequently with descriptive messages. Use feature and bug branches, following Git Flow or similar. The branch model is the project's convention to choose: the AUTO namespace settles branch and pull request organization as a routine decision (`autonomy.md`, section 14 of the owner's instructions), so this rule asks for a branch per change and descriptive messages, not for one named model. The page states this line without a label, so it is Recommended here.
+Commit frequently with descriptive messages. Use feature and bug branches, following Git Flow or similar. The branch model is the project's convention to choose: the AUTO namespace settles branch and pull request organization as a routine decision (`autonomy.md`, section 14 of the owner's instructions), so this rule asks for a branch per change and descriptive messages, not for one named model. The page's Preferred contributor guidelines add two lines to the same effect: work on the develop branch unless a major change or a major feature calls for a feature branch with a pull request to develop, and use `git rebase` instead of merge. The page states all of this without a label, so it is Recommended here.
 
 ## SOLID Principles
 
@@ -236,7 +236,7 @@ The nine checks of the coding-standards review and the sections of each language
 | Dead code | none stated | none stated | none stated | none stated |
 | Language level | 5.1 (C++17) | 2.3 (sound null safety, Dart 3) | none stated | 1, 5.1 (TypeScript 5.x, strict mode) |
 | The error contract | 7.1, 7.2, 7.3, 5.6 | 2.4 (C++ 7 unchanged) | 6 | 7.1, 7.2, 7.3 |
-| Ownership and lifetime | 5.17, 6.2, 7.3 | none stated | 4 | 6.2, 7.3 |
+| Ownership and lifetime | 5.17, 6.2, 7.3 | 2.3 (immutable value types; no lifetime rule) | 4 | 6.2, 7.3 |
 
 No language page states dead code. That requirement is Genius Ventures policy and lives in the review checklist (REV namespace, section 11 of the owner's instructions) and the cleanup standards (CLEAN namespace, section 7). The landing page's own rule for a check is in this document and is already loaded: naming CORE-001 and CORE-002; comments CORE-004; documentation CORE-004; magic numbers CORE-002; function size CORE-006; the error contract CORE-005. Dead code and language level have no landing-page rule, and ownership and lifetime has one for C++ only, ARCH-004.
 
@@ -319,7 +319,7 @@ The language rules for comments and documentation, by namespace and source secti
 
 | Source section | Requirement lines | Rules |
 | --- | --- | --- |
-| Preferred contributor guidelines | none | no requirement |
+| Preferred contributor guidelines | none | CORE-008 |
 | Git Rebase Workflows | none | no requirement |
 | Coding Standards | none | CORE-001, CORE-002, CORE-003, CORE-004, CORE-005, CORE-006, CORE-007, CORE-008 |
 | SOLID Principles | none | CORE-009 |

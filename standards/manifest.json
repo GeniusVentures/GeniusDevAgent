@@ -50,7 +50,7 @@
   "documents": [
     {
       "path": "coding-standards.md",
-      "sha256": "9b6bdbe13b1a82eb7f1d0d2d209b9ccc593eab3dccc34b66791ca59e74672076",
+      "sha256": "5ff550d06fbb3d3d6c01bba2a7a239e1ad581265c0cc20d4e856bd49e90f7883",
       "namespaces": [
         "CORE",
         "ARCH"
@@ -61,7 +61,7 @@
     },
     {
       "path": "cpp.md",
-      "sha256": "c8a32b424636dc4b04f6ee1c3ce444b66056835ac62646d18bc357d9ce476b54",
+      "sha256": "afc9cb685963e6c162ce1706965c9dacd8241e9ec10210e4ee517d518fe57e1e",
       "namespaces": [
         "CPP"
       ],
@@ -71,7 +71,7 @@
     },
     {
       "path": "dart.md",
-      "sha256": "66ad53c7ee03cfc806b778f1f52babe03b8cba9ba6a5c2b2484403dfef7ee1b2",
+      "sha256": "50fdac7ff10765c17c948144b072da191e7f1c3178fd7efd7b45e3347b5584ad",
       "namespaces": [
         "DART"
       ],
@@ -81,7 +81,7 @@
     },
     {
       "path": "python.md",
-      "sha256": "0ca4721f75d6468ee64db3172f7a0cad67cae3c9270b9010c372def802104032",
+      "sha256": "d2fc149591c9e6883b32fa98e370f5cc84f1cb6d8a5256898a384a625c2965df",
       "namespaces": [
         "PY"
       ],
@@ -91,7 +91,7 @@
     },
     {
       "path": "typescript.md",
-      "sha256": "31baa369ed4929ac97d08c6bbe4feaeae2990fb777335436554d71ba4b466a0e",
+      "sha256": "c5b960bdbc553a9e6f66f10b94b10e48e68669bbc6a2e85910035351d5ee45ce",
       "namespaces": [
         "TS"
       ],
@@ -117,7 +117,7 @@
     },
     {
       "path": "autonomy.md",
-      "sha256": "6d95323793bab21855eb461b6db13fbe139c5201b14c3df242827e578c9f4866",
+      "sha256": "9cf0805f23013b1e59f83bcceec3fbf50b20ee48f09845797b2e18b57b07e28c",
       "namespaces": [
         "AUTO"
       ],

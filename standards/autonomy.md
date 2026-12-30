@@ -126,13 +126,13 @@ Do not silently modify submodule contents, change pinned commits or introduce cr
 
 `origin=policy` `classification=Required` `applies=all` `severity=Warning` `check=none` `manual=Confirm each exception applied is in the project's standards-exceptions.json at the repository root` `source=policy:owner-extension-2026-12-23/16` `exceptions=none`
 
-Provide a consistent mechanism for recording approved project-specific exceptions: the file `standards-exceptions.json` at the root of an adopting repository. Reuse existing project decision mechanisms where practical: an approval reference in the file may point at a decision record the project already keeps.
+Provide a consistent mechanism for recording approved project-specific exceptions: the file `standards-exceptions.json` at the root of an adopting repository, a JSON object with `repository`, the adopting repository's name, and `exceptions`, the list of entries. Reuse existing project decision mechanisms where practical: an approval reference in the file may point at a decision record the project already keeps.
 
 ### AUTO-020 · Exception fields
 
-`origin=policy` `classification=Required` `applies=all` `severity=Warning` `check=none` `manual=Confirm each exception carries all seven fields, with the review condition present whenever one applies` `source=policy:owner-extension-2026-12-23/16` `exceptions=none`
+`origin=policy` `classification=Required` `applies=all` `severity=Warning` `check=none` `manual=Confirm each exception carries all seven fields` `source=policy:owner-extension-2026-12-23/16` `exceptions=none`
 
-Each exception identifies: `id`, the exception's own identifier; `rule`, the applicable rule ID; `scope`, the repository or file scope; `reason`; `alternative`, the approved alternative; `approval`, the approval reference; and `review`, the expiration or review condition, when applicable.
+Each exception identifies: `id`, the exception's own identifier; `rule`, the applicable rule ID; `scope`, a non-empty list of the file or path patterns the exception covers; `reason`; `alternative`, the approved alternative; `approval`, the approval reference; and `review`, the expiration or review condition.
 
 ### AUTO-021 · Existing configuration differences are not exceptions
 

@@ -2,7 +2,7 @@
 
 This document is part of the GeniusDevAgent standards package; `coding-standards.md` is the entry point. It restates the SuperGenius C++ Coding Standards, Revision 2.0 (June 2026), as rules with IDs. The source page is published at https://docs.gnus.ai/technical-information/software-engineering-handbook/c%2B%2B-coding-standards/ and is adapted from the Corelinux Consortium C++ Coding Standards (2000), modernized for C++17. Revision 2.0 supersedes Revision 1.0 (June 2000, last revised March 2020). Where this document and the page differ, the page governs.
 
-The page classifies every rule one of two ways. **Required** is mandatory: deviations must be approved by the team lead, and its clang-tidy check should pass clean. **Recommended** should be followed unless there is a compelling reason to deviate; its clang-tidy check may produce warnings. A rule marked Required+Recommended carries sentences of both kinds, and its text says which sentence is which.
+The page classifies every rule one of two ways. **Required** is mandatory: deviations must be approved by the team lead, and its clang-tidy check should pass clean. **Recommended** should be followed unless there is a compelling reason to deviate; its clang-tidy check may produce warnings. A rule marked Required+Recommended carries sentences of both kinds, and its text says which sentence is which. Where the page states a sentence without a label in mandatory words such as shall, require or always, the rule that carries it is Required by the package's reading of that wording.
 
 ## 1. Scope
 
