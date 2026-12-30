@@ -1423,7 +1423,7 @@ def _describe_cleanup_problem(cleanup: object, files: Set[str],
 
 
 def describe_evidence_problem(block: object, version: str, rule_ids: Set[str], code_paths: Set[str],
-                              approved: Set[str]) -> Optional[str]:
+                              approved: Dict[str, str]) -> Optional[str]:
     """Return the first reason an evidence block does not support a coding-standards pass, or None.
 
     Args:
@@ -1431,7 +1431,7 @@ def describe_evidence_problem(block: object, version: str, rule_ids: Set[str], c
         version: The approved package's version, which standards_version must equal.
         rule_ids: The rule IDs of the approved package, which every cited rule must be one of.
         code_paths: The pull request's changed source files that still exist at the head.
-        approved: The exception IDs approved at the base revision.
+        approved: The exception IDs approved at the base revision, each with the rule it covers.
 
     Returns:
         The message a record is rejected with, after the record's path; None when the block passes.
@@ -1497,6 +1497,10 @@ def describe_evidence_problem(block: object, version: str, rule_ids: Set[str], c
     for name in named:
         if name not in approved:
             return f"exception {name} is not approved at the base revision"
+    # An exception covers the one rule it names, so it excuses a finding only on that rule.
+    for finding in block["findings"]:
+        if finding["exception"] is not None and approved.get(finding["exception"]) != finding["rule"]:
+            return f"exception {finding['exception']} does not cover rule {finding['rule']}"
     return None
 
 
@@ -1626,8 +1630,8 @@ def _read_base_reviewers(repo: Path, rev: str) -> Set[str]:
     return {x.strip().lower() for x in listed}
 
 
-def _read_approved_exceptions(repo: Path, rev: str) -> Set[str]:
-    """Return the standards exception IDs approved at a revision.
+def _read_approved_exceptions(repo: Path, rev: str) -> Dict[str, str]:
+    """Return the standards exceptions approved at a revision, each with the rule it covers.
 
     Args:
         repo: The repository the revision belongs to.
@@ -1635,23 +1639,23 @@ def _read_approved_exceptions(repo: Path, rev: str) -> Set[str]:
             review never grants its own exceptions.
 
     Returns:
-        The IDs of the file's exceptions; empty when the file is absent, malformed or
-        holds no list.
+        Each exception's ID with the rule it names; empty when the file is absent, malformed or
+        holds no list, and without an entry whose ID or rule is not text.
     """
     # Exceptions are granted by the base revision, never by the head under review; a
     # file that is absent or malformed there approves nothing.
     proc = subprocess.run(["git", "show", rev + ":" + STANDARDS_EXCEPTIONS.as_posix()],
                           cwd=str(repo), capture_output=True)
     if proc.returncode != 0:
-        return set()
+        return {}
     try:
         entries = json.loads(proc.stdout.decode("utf-8"))["exceptions"]
     except (ValueError, KeyError, TypeError):
-        return set()
+        return {}
     if not isinstance(entries, list):
-        return set()
-    return {entry["id"] for entry in entries
-            if isinstance(entry, dict) and _is_text(entry.get("id"))}
+        return {}
+    return {entry["id"]: entry["rule"] for entry in entries
+            if isinstance(entry, dict) and _is_text(entry.get("id")) and _is_text(entry.get("rule"))}
 
 
 def _is_source_path(path: str) -> bool:
@@ -1671,7 +1675,7 @@ class _EvidenceContext(NamedTuple):
         reviews: The changed paths that are final review records.
         standards_version: The approved standards package's version.
         rule_ids: The approved package's rule IDs, which every rule a record cites must be one of.
-        approved: The exception IDs approved at the base.
+        approved: The exception IDs approved at the base, each with the rule it covers.
         code_paths: The changed source files that still exist at the head.
     """
 
@@ -1683,7 +1687,7 @@ class _EvidenceContext(NamedTuple):
     reviews: Set[str]
     standards_version: str
     rule_ids: Set[str]
-    approved: Set[str]
+    approved: Dict[str, str]
     code_paths: Set[str]
 
 

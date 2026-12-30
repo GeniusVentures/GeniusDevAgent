@@ -584,8 +584,9 @@ class GsdEvidenceTests(unittest.TestCase):
                       "remaining": [], "excluded": []}))
 
     def test_exceptions_must_be_approved_at_the_base_revision(self) -> None:
-        """An exception cited anywhere in the block must be approved at the base revision."""
-        approved = {"standards-exceptions.json": json.dumps({"repository": "x", "exceptions": [{"id": "EX-1"}]})}
+        """An exception must be approved at the base revision, and on a finding it must cover that rule."""
+        approved = {"standards-exceptions.json": json.dumps(
+            {"repository": "x", "exceptions": [{"id": "EX-1", "rule": "PY-003"}]})}
         finding = dict(FIXED_FINDING, disposition="accepted", exception="EX-1")
         not_at_base = "is not approved at the base revision"
         self.assertIn(f"REVIEW.md: exception EX-1 {not_at_base}",
@@ -609,6 +610,15 @@ class GsdEvidenceTests(unittest.TestCase):
         added_by_change = {"standards-exceptions.json": approved["standards-exceptions.json"]}
         self.assertIn(f"REVIEW.md: exception EX-1 {not_at_base}", self.assert_rejected(
             candidate_files=added_by_change, evidence=build_evidence_with(exceptions=["EX-1"])))
+        # An exception covers the one rule it names: on a finding about another rule it excuses
+        # nothing, and an entry that names no rule approves nothing.
+        self.assertIn("REVIEW.md: exception EX-1 does not cover rule PY-004", self.assert_rejected(
+            base_files=approved, evidence=build_evidence_with(
+                outcome="findings", findings=[dict(finding, rule="PY-004")])))
+        ruleless = {"standards-exceptions.json": json.dumps(
+            {"repository": "x", "exceptions": [{"id": "EX-1"}]})}
+        self.assertIn(f"REVIEW.md: exception EX-1 {not_at_base}", self.assert_rejected(
+            base_files=ruleless, evidence=build_evidence_with(exceptions=["EX-1"])))
 
 
 class MarkdownSectionTests(unittest.TestCase):
