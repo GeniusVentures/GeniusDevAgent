@@ -1,3 +1,4 @@
+"""Tests of the shared review text: what the skills, rules and docs must say and not restate."""
 import json
 import re
 import sys
@@ -32,10 +33,17 @@ POINTER_SKILLS = [
 
 
 class SkillTextTests(unittest.TestCase):
-    def read(self, path):
+    """Skills and rules name the standards, the pass and Workflow cost once, and restate nothing."""
+
+    def read(self, path: Path) -> str:
+        """Read a text file as UTF-8."""
         return path.read_text(encoding="utf-8")
 
-    def test_codex_review_effort_and_failure_policy(self):
+    def test_codex_review_effort_and_failure_policy(self) -> None:
+        """The codex-review skill sets routine effort to low and keeps going past a dead engine.
+
+        It never self-reviews, and binds an exception to the owner's recorded decision and revision.
+        """
         text = self.read(SKILLS / "codex-review" / "SKILL.md")
         self.assertIn("Routine effort is `low`", text)
         # A dead engine must not stop other work.
@@ -94,7 +102,7 @@ class SkillTextTests(unittest.TestCase):
         # A finding carries its origin, and the two origins and three dispositions are named.
         for token in ("origin", "introduced", "existing", "fixed", "accepted", "open",
                       "warning", "critical", "not_applicable", "generated_only"):
-            self.assertIn("`{}`".format(token), text)
+            self.assertIn(f"`{token}`", text)
         self.assertIn("REV-029", text)
 
     def test_the_engine_prompt_carries_the_standards_and_the_evidence(self) -> None:
@@ -166,7 +174,11 @@ class SkillTextTests(unittest.TestCase):
         self.assertNotIn("Use `nullptr` for null pointers.", cpp)
         self.assertIn("the `CPP` rules in `standards/cpp.md`", cpp)
 
-    def test_effective_skill_verification_is_fail_closed(self):
+    def test_effective_skill_verification_is_fail_closed(self) -> None:
+        """The architecture-review skill states gda.py's checks precisely.
+
+        It returns REVIEW INCOMPLETE when loaded-skill verification is unavailable.
+        """
         text = self.read(SKILLS / "architecture-review" / "SKILL.md")
         # gda.py's checks are stated precisely, and the loaded-skill gap is
         # closed by trusted verification, not dropped.
@@ -174,7 +186,8 @@ class SkillTextTests(unittest.TestCase):
                       text.lower())
         self.assertIn("return REVIEW INCOMPLETE when that verification is unavailable", text)
 
-    def test_convergence_rules_have_one_home(self):
+    def test_convergence_rules_have_one_home(self) -> None:
+        """Every skill points to rules/core.md for the cost directives and restates none of them."""
         home = self.read(CONVERGENCE_HOME)
         for phrase in ("One independent review per required gate",
                        "Never reopen a resolved finding without new evidence",
@@ -204,7 +217,11 @@ class SkillTextTests(unittest.TestCase):
                                "automatic advance"):
                     self.assertNotIn(phrase, text.lower())
 
-    def test_architecture_review_references_the_playbook_on_demand(self):
+    def test_architecture_review_references_the_playbook_on_demand(self) -> None:
+        """architecture-review names the playbook as an on-demand reference, not a default load.
+
+        No other skill says to also read it.
+        """
         text = self.read(SKILLS / "architecture-review" / "SKILL.md")
         self.assertIn("gsd-review-playbook.md", text)
         # The playbook must not be a default load.
@@ -215,7 +232,8 @@ class SkillTextTests(unittest.TestCase):
             with self.subTest(path=str(path.relative_to(gda.ROOT))):
                 self.assertNotIn("also read", self.read(path))
 
-    def test_skills_do_not_demand_hash_checks(self):
+    def test_skills_do_not_demand_hash_checks(self) -> None:
+        """No review skill tells agents to verify skill hashes; they say to run the rules check."""
         for path in (SKILLS / "architecture-review" / "SKILL.md",
                      SKILLS / "gsd-consistency-review" / "SKILL.md",
                      PLAYBOOK):
@@ -227,7 +245,8 @@ class SkillTextTests(unittest.TestCase):
                 self.assertIn("Do not compute", text)
                 self.assertIn("rules check", text)
 
-    def test_rules_block_carries_workflow_cost(self):
+    def test_rules_block_carries_workflow_cost(self) -> None:
+        """The rules block carries Workflow cost: compare by hash, and options never block."""
         text = self.read(CONVERGENCE_HOME)
         for phrase in ("## Workflow cost", "compare by git hash",
                        "Optional improvements never block",
