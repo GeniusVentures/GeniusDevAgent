@@ -531,8 +531,15 @@ class GsdEvidenceTests(unittest.TestCase):
         code = {"tool.py": "x = 1\n", "lib/component.dart": "void main() {}\n", "web/app.tsx": "export {}\n",
                 "src/unit.cc": "int main() { return 0; }\n"}
         names = sorted(code)
+        not_listed = f"REVIEW.md: {names[0]} was changed but is not in the reviewed files"
         not_reviewed = f"REVIEW.md: {names[0]} was changed but is not reviewed in full or excluded"
-        self.assertIn(not_reviewed, self.assert_rejected(candidate_files=code))
+        # A changed file that is missing from the files list is named for that omission, even
+        # when it is listed as reviewed in full.
+        self.assertIn(not_listed, self.assert_rejected(candidate_files=code))
+        self.assertIn(not_listed, self.assert_rejected(
+            candidate_files=code,
+            evidence=build_evidence_with(files=[], cleanup={
+                "reviewed_in_full": names, "corrected": len(names), "remaining": [], "excluded": []})))
         self.assertIn(not_reviewed, self.assert_rejected(
             candidate_files=code, evidence=build_evidence_with(files=names)))
         reviewed = build_evidence_with(files=names, cleanup={
@@ -569,7 +576,7 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         # A test module is source like any other: test files are not exempt.
         tests = {"tests/test_unit.py": "x = 1\n"}
-        self.assertIn("REVIEW.md: tests/test_unit.py was changed but is not reviewed in full or excluded",
+        self.assertIn("REVIEW.md: tests/test_unit.py was changed but is not in the reviewed files",
                       self.assert_rejected(candidate_files=tests))
         self.assert_accepted(candidate_files=tests, evidence=build_evidence_with(
             files=["tests/test_unit.py"], languages=["python"],

@@ -1413,7 +1413,11 @@ def _describe_cleanup_problem(cleanup: object, files: Set[str],
             return f"{where}.excluded[{index}] must have path and reason"
         excluded.add(entry["path"])
     for path in sorted(code_paths):
-        if path not in files or (path not in reviewed and path not in excluded):
+        # Two different omissions, named separately: a reviewer who listed a file as reviewed in
+        # full but left it out of `files` is told that, not that it was not reviewed.
+        if path not in files:
+            return f"{path} was changed but is not in the reviewed files"
+        if path not in reviewed and path not in excluded:
             return f"{path} was changed but is not reviewed in full or excluded"
     return None
 
