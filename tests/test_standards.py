@@ -1,3 +1,7 @@
+"""Tests of standards_tool.py, the installed tool's source, on a tiny standards package.
+
+resolve, check, index, upstream, snapshot and freeze are each run against a fixture built here.
+"""
 import contextlib
 import io
 import json
@@ -33,6 +37,7 @@ RULE_META = {"origin": "handbook", "classification": "Required", "applies": "C++
 
 
 def rule(rule_id: str, title: str, **overrides: str) -> str:
+    """Return the markdown of one rule section with the given metadata line."""
     meta = dict(RULE_META)
     meta.update(overrides)
     return "### {} · {}\n\n{}\n\nRequirement text for {}.\n".format(
@@ -74,11 +79,13 @@ PLAIN_PASS = ("standards: ok\n"
 
 
 def write(path: Path, text: str) -> None:
+    """Write text to a path as UTF-8, creating parent folders."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
 def build_package(root: Path) -> Path:
+    """Build a tiny standards package under root from DOCS and one snapshot; return its folder."""
     standards = root / "standards"
     for name, text in DOCS.items():
         write(standards / name, text)
@@ -96,6 +103,7 @@ def build_package(root: Path) -> Path:
 
 
 def run(*args: object) -> Tuple[int, str]:
+    """Run the tool's main with the arguments; return its exit code and what it printed."""
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
         code = tool.main([str(arg) for arg in args])
@@ -103,7 +111,13 @@ def run(*args: object) -> Tuple[int, str]:
 
 
 class StandardsToolTests(unittest.TestCase):
+    """What standards_tool.py reports on a tiny package, and what its commands rewrite.
+
+    A clean pass; each rule, coverage, exception and snapshot fault by name; and each rewrite.
+    """
+
     def setUp(self) -> None:
+        """Build a tiny standards package in a temporary folder."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
@@ -111,6 +125,7 @@ class StandardsToolTests(unittest.TestCase):
         self.snapshot = self.standards / "sources" / "cpp.txt"
 
     def tool(self, command: str, *args: object) -> Tuple[int, str]:
+        """Run the tool on the fixture package; return its exit code and output."""
         return run(command, "--standards", self.standards, *args)
 
     def check(self, *args: object) -> List[str]:
@@ -120,13 +135,16 @@ class StandardsToolTests(unittest.TestCase):
         return [line for line in out.splitlines() if line != ""]
 
     def assert_clean(self) -> None:
+        """Require the full check to exit 0 and print only the pass line."""
         code, out = self.tool("check", "--repo", self.root, "--full")
         self.assertEqual((code, out), (tool.EXIT_OK, "standards: ok\n"))
 
     def assert_reported(self, expected: str) -> None:
+        """Require the full check to fail and one of its lines to contain the expected text."""
         self.assertTrue(any(expected in line for line in self.check()), expected)
 
     def manifest(self) -> Dict[str, object]:
+        """Read the fixture package's manifest.json."""
         return json.loads((self.standards / "manifest.json").read_text(encoding="utf-8"))
 
     def test_extract_text_follows_the_reference_algorithm(self) -> None:
@@ -143,6 +161,7 @@ class StandardsToolTests(unittest.TestCase):
                           "## 2. Examples", "", "An example."])
 
     def test_snapshot_sections_keys_and_counts(self) -> None:
+        """snapshot_sections counts Required and Recommended lines per section of a page."""
         sections = tool.snapshot_sections(tool.extract_text(PAGE_HTML))
         self.assertEqual(sections, {"1": (1, 1), "1.1": (1, 0), "2": (0, 0)})
         landing = "# Handbook\n\n### Naming\n\nRequired: Name well.\n\n#### C++\n\ntext\n\n### SOLID\n\n"
@@ -151,9 +170,14 @@ class StandardsToolTests(unittest.TestCase):
         self.assertEqual(tool.snapshot_sections(mixed), {"1": (1, 0)})
 
     def test_default_standards_dir_is_beside_the_tool(self) -> None:
+        """The tool's default standards folder is the one beside it in this repository."""
         self.assertEqual(tool.find_default_standards_dir(), ROOT / "standards")
 
     def test_resolve_lists_ordered_files_offline(self) -> None:
+        """resolve lists the package's files offline in the documented order with their hashes.
+
+        With --languages, --review and --repo it filters, adds the checklist and names the file.
+        """
         with mock.patch.object(tool, "fetch_url", side_effect=AssertionError("network used")):
             code, out = self.tool("resolve")
         self.assertEqual(code, tool.EXIT_OK)
@@ -173,6 +197,7 @@ class StandardsToolTests(unittest.TestCase):
         self.assertEqual(result["exceptions"]["sha256"], tool.digest_file(self.root / "standards-exceptions.json"))
 
     def test_resolve_fails_on_a_missing_or_corrupted_file(self) -> None:
+        """resolve exits 1 on a missing document, an unknown language and a hash that differs."""
         (self.standards / "python.md").unlink()
         code, out = self.tool("resolve", "--languages", "python")
         self.assertEqual(code, tool.EXIT_ERROR)
@@ -186,10 +211,16 @@ class StandardsToolTests(unittest.TestCase):
         self.assertIn("cpp.md: hash differs from the manifest", out)
 
     def test_check_passes_on_a_good_package(self) -> None:
+        """The full check exits 0 on a good package with an exceptions file."""
         write(self.root / "standards-exceptions.json", json.dumps(EXCEPTIONS))
         self.assert_clean()
 
     def test_check_reports_rule_problems(self) -> None:
+        """The full check names each rule fault, with the hash refreshed first or left stale.
+
+        A duplicate, malformed or retired id; a missing key; a bad classification; an unregistered
+        namespace; a split metadata line; a malformed heading; a stale hash; an unlisted document.
+        """
         # name: document, its new text, the expected report, and whether the manifest hash is refreshed first.
         cases = {
             "duplicate": ("coding-standards.md", DOCS["coding-standards.md"] + rule("CPP-001", "Again"),
@@ -225,6 +256,11 @@ class StandardsToolTests(unittest.TestCase):
         self.assert_clean()
 
     def test_check_reports_coverage_problems(self) -> None:
+        """The full check names each source-coverage fault of a document's table.
+
+        A missing row, differing counts, none with lines, no requirement with lines, no required
+        rule, an unknown rule, a row that is no section, no table at all, a tampered snapshot.
+        """
         body = CPP_DOC.split("\n## Source coverage")[0]
         header = "\n## Source coverage\n\n| Source section | Requirement lines | Rules |\n| --- | --- | --- |\n"
         rows = ("| 1 | 1 required, 1 recommended | CPP-001, CPP-002 |\n"
@@ -264,6 +300,7 @@ class StandardsToolTests(unittest.TestCase):
         self.assert_clean()
 
     def test_check_reports_exceptions_problems(self) -> None:
+        """The full check names an entry with a missing rule, no approval, or invalid JSON."""
         broken = json.loads(json.dumps(EXCEPTIONS))
         broken["exceptions"][0]["rule"] = "NOPE-001"
         write(self.root / "standards-exceptions.json", json.dumps(broken))
@@ -275,6 +312,10 @@ class StandardsToolTests(unittest.TestCase):
         self.assert_reported("standards-exceptions.json: not valid JSON")
 
     def test_check_reports_an_arch_rule_missing_from_the_rules_file(self) -> None:
+        """An ARCH rule is confirmed only when rules/cpp.md names it under its heading.
+
+        A missing rules/cpp.md, or one that names the rule unlabelled, is reported.
+        """
         write(self.standards / "coding-standards.md",
               DOCS["coding-standards.md"] + rule("ARCH-001", "One owner", applies="all", **POLICY))
         self.assertEqual(self.tool("freeze")[0], tool.EXIT_OK)
@@ -333,6 +374,7 @@ class StandardsToolTests(unittest.TestCase):
         self.assertEqual((code, out), (tool.EXIT_OK, PLAIN_PASS))
 
     def test_index_output_shape_and_filters(self) -> None:
+        """index prints the version and each rule's fields, filtered by namespace or languages."""
         code, out = self.tool("index")
         self.assertEqual(code, tool.EXIT_OK)
         result = json.loads(out)
@@ -353,6 +395,10 @@ class StandardsToolTests(unittest.TestCase):
         self.assertEqual([entry["id"] for entry in json.loads(out)["rules"]], ["CORE-001", "PY-001", "REV-001"])
 
     def test_upstream_reports_through_the_double(self) -> None:
+        """upstream reports each source unchanged or changed, with diff lines, through fetch_url.
+
+        A failed fetch exits 2; the manifest and the snapshot are never rewritten.
+        """
         before = (self.standards / "manifest.json").read_bytes(), self.snapshot.read_bytes()
         with mock.patch.object(tool, "fetch_url", return_value=PAGE_HTML) as fetch:
             code, out = self.tool("upstream")
@@ -373,6 +419,10 @@ class StandardsToolTests(unittest.TestCase):
         self.assertEqual(self.snapshot.read_bytes(), before[1])
 
     def test_snapshot_rewrites_snapshots_and_hashes(self) -> None:
+        """snapshot rewrites a source's snapshot and its hash when the fetch succeeds.
+
+        A failed fetch exits 2 and leaves the manifest as it was; the package then checks clean.
+        """
         before = (self.standards / "manifest.json").read_bytes()
         with mock.patch.object(tool, "fetch_url", side_effect=OSError("unreachable")):
             code, out = self.tool("snapshot")
@@ -390,6 +440,10 @@ class StandardsToolTests(unittest.TestCase):
         self.assert_clean()
 
     def test_freeze_rewrites_document_hashes(self) -> None:
+        """freeze rewrites the document hashes so an edited package checks clean.
+
+        With a document missing it exits 1 and leaves the manifest untouched.
+        """
         write(self.standards / "python.md", DOCS["python.md"] + "More text.\n")
         self.assert_reported("python.md: hash differs from the manifest")
         code, out = self.tool("freeze")
@@ -407,6 +461,7 @@ class StandardsToolTests(unittest.TestCase):
         self.assertEqual(json.loads(json.dumps(manifest["documents"])), self.manifest()["documents"])
 
     def test_check_reports_a_missing_manifest(self) -> None:
+        """A missing manifest.json is the one line the full check and resolve report."""
         (self.standards / "manifest.json").unlink()
         self.assertEqual(self.check(), ["standards/manifest.json: package missing"])
         code, out = self.tool("resolve")

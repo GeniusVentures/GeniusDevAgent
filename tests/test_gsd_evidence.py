@@ -1,3 +1,7 @@
+"""Tests of the evidence gate, gda.py gsd evidence: which review records pass, and which fail.
+
+POLICY and evidence_with build the fixtures that test_adoption.py imports.
+"""
 import copy
 import io
 import json
@@ -6,7 +10,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, List, Optional, Tuple, Union
 from unittest import mock
 
 import gda
@@ -41,7 +45,7 @@ FINAL_CASES = [
 ]
 
 
-def evidence_with(**changes):
+def evidence_with(**changes: object) -> Dict[str, object]:
     """Return a copy of the valid block with the given top-level keys replaced."""
     evidence = copy.deepcopy(VALID_EVIDENCE)
     evidence.update(changes)
@@ -49,7 +53,14 @@ def evidence_with(**changes):
 
 
 class GsdEvidenceTests(unittest.TestCase):
-    def setUp(self):
+    """What gda.py gsd evidence accepts and rejects in a final review record.
+
+    The reviewer engine, the base configuration, the coding-standards pass and its evidence block
+    are each checked; the helpers build the fixture repository and its records.
+    """
+
+    def setUp(self) -> None:
+        """Build a fresh fixture repository and pin the approved standards version for each test."""
         self.fresh()
         # The version is pinned so the gate's version check does not depend on the package's.
         # The rule IDs are not pinned: the gate reads the real package through its tool.
@@ -57,23 +68,34 @@ class GsdEvidenceTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def fresh(self):
+    def fresh(self) -> None:
+        """Create an empty temporary folder as the repository root, removed at cleanup."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.repo = Path(tmp.name)
 
-    def git(self, *args):
+    def git(self, *args: str) -> str:
+        """Run Git in the fixture repository with unsigned commits; return its output."""
         # Fixture commits are never signed, whatever the machine's git configuration asks.
         return subprocess.check_output(["git", "-c", "commit.gpgsign=false", *args], cwd=self.repo,
                                        stderr=subprocess.STDOUT).decode().strip()
 
-    def commit(self, message):
+    def commit(self, message: str) -> str:
+        """Stage everything, commit it with the message and return the commit's hash."""
         self.git("add", ".")
         self.git("commit", "-m", message)
         return self.git("rev-parse", "HEAD")
 
-    def make_repo(self, directory, base_reviewers, stage_name, head_reviewers=None, raw=None,
-                  base_files=None, candidate_files=None):
+    def make_repo(self, directory: str, base_reviewers: object, stage_name: str,
+                  head_reviewers: Optional[List[str]] = None, raw: Optional[str] = None,
+                  base_files: Optional[Dict[str, str]] = None,
+                  candidate_files: Optional[Dict[str, str]] = None) -> Tuple[str, str]:
+        """Build a repository with a base and a candidate commit around a task folder.
+
+        The base holds the reviewers' config and files; the candidate may hold a head config and
+        candidate files. The task folder gets a PLAN.md, a SUMMARY.md and a supporting review
+        without final frontmatter. Return both commit hashes.
+        """
         self.git("init")
         self.git("config", "user.name", "Test")
         self.git("config", "user.email", "test@example.invalid")
@@ -105,7 +127,7 @@ class GsdEvidenceTests(unittest.TestCase):
                      implementer: Optional[str] = "claude/main",
                      coding_standards: Optional[str] = "body",
                      pass_text: Optional[str] = "Synthetic pass section.\n",
-                     evidence=VALID_EVIDENCE) -> None:
+                     evidence: Optional[Union[Dict[str, object], str]] = VALID_EVIDENCE) -> None:
         """Write a final review record whose frontmatter carries every PR-gate field.
 
         The pass section carries a json evidence block: the dict given, the text given, or none.
@@ -130,7 +152,7 @@ class GsdEvidenceTests(unittest.TestCase):
                 body += "\n```json\n" + block + "\n```\n"
         (self.task / name).write_text("---\n" + "\n".join(meta) + "\n---\n" + body)
 
-    def rejected(self, **kwargs) -> str:
+    def rejected(self, **kwargs: object) -> str:
         """Build a fresh fixture, write a record with the given evidence, and return the rejection."""
         self.fresh()
         base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md",
@@ -142,7 +164,7 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assertEqual(code, 1, err)
         return err
 
-    def accepted(self, **kwargs) -> None:
+    def accepted(self, **kwargs: object) -> None:
         """Build a fresh fixture, write a record with the given evidence, and require a pass."""
         self.fresh()
         base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md",
@@ -153,13 +175,15 @@ class GsdEvidenceTests(unittest.TestCase):
         code, err = self.evidence(base, head)
         self.assertEqual(code, 0, err)
 
-    def evidence(self, base, head, policy=POLICY):
+    def evidence(self, base: str, head: str, policy: str = POLICY) -> Tuple[int, str]:
+        """Run the evidence gate on the fixture and return its exit code and stderr."""
         stderr = io.StringIO()
         with redirect_stderr(stderr):
             code = gda.check_gsd_evidence(self.repo, base, head, policy)
         return code, stderr.getvalue()
 
-    def test_final_record_names_pass(self):
+    def test_final_record_names_pass(self) -> None:
+        """A final record under each accepted name passes, and fails for another policy as stale."""
         for directory, final_name, stage_name in FINAL_CASES:
             with self.subTest(directory=directory):
                 base, reviewed = self.make_repo(directory, ["codex"], stage_name)
@@ -170,13 +194,15 @@ class GsdEvidenceTests(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertIn("stale base or policy", err)
 
-    def test_fallback_engine_listed_in_base_config_passes(self):
+    def test_fallback_engine_listed_in_base_config_passes(self) -> None:
+        """A reviewer engine listed in the base config passes even when it is not the primary."""
         base, reviewed = self.make_repo("quick/test", ["codex", "gemini"], "ARCHITECTURE-REVIEW.md")
         self.write_record("REVIEW.md", reviewed, base, reviewer="gemini/flash")
         head = self.commit("review")
         self.assertEqual(self.evidence(base, head)[0], 0)
 
-    def test_engine_only_listed_in_head_config_fails(self):
+    def test_engine_only_listed_in_head_config_fails(self) -> None:
+        """A reviewer engine listed only in the head config fails; the gate reads the base list."""
         base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md",
                                         head_reviewers=["codex", "gemini"])
         self.write_record("REVIEW.md", reviewed, base, reviewer="gemini/flash")
@@ -185,7 +211,8 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("not in base review.default_reviewers", err)
 
-    def test_arbitrary_engine_fails(self):
+    def test_arbitrary_engine_fails(self) -> None:
+        """A reviewer engine nobody listed in the base config fails."""
         base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md")
         self.write_record("REVIEW.md", reviewed, base, reviewer="qwen/2.5")
         head = self.commit("review")
@@ -193,7 +220,8 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("not in base review.default_reviewers", err)
 
-    def test_reviewer_equals_implementer_engine_fails(self):
+    def test_reviewer_equals_implementer_engine_fails(self) -> None:
+        """A reviewer from the implementer's engine fails as self-review."""
         base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md")
         self.write_record("REVIEW.md", reviewed, base, reviewer="codex/x", implementer="codex/y")
         head = self.commit("review")
@@ -201,7 +229,8 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("equals implementer engine", err)
 
-    def test_missing_implementer_fails(self):
+    def test_missing_implementer_fails(self) -> None:
+        """A record without an implementer fails, and the message says so."""
         base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md")
         self.write_record("REVIEW.md", reviewed, base, implementer=None)
         head = self.commit("review")
@@ -238,7 +267,8 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("missing coding standards pass section", err)
 
-    def test_malformed_reviewer_field_fails(self):
+    def test_malformed_reviewer_field_fails(self) -> None:
+        """A reviewer field without an engine and model fails, and the message names the shape."""
         base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md")
         self.write_record("REVIEW.md", reviewed, base, reviewer="codex")
         head = self.commit("review")
@@ -246,7 +276,8 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("reviewer must be", err)
 
-    def test_padded_implementer_engine_still_counts_as_self_review(self):
+    def test_padded_implementer_engine_still_counts_as_self_review(self) -> None:
+        """Spaces around the implementer's engine do not hide a self-review."""
         base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md")
         self.write_record("REVIEW.md", reviewed, base, reviewer="codex/x", implementer="codex /y")
         head = self.commit("review")
@@ -254,7 +285,8 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("equals implementer engine", err)
 
-    def test_malformed_base_default_reviewers_fails_closed(self):
+    def test_malformed_base_default_reviewers_fails_closed(self) -> None:
+        """A base default_reviewers that is no list of texts fails closed, authorizing nothing."""
         # A dict (or null/string) at the base revision is malformed configuration,
         # reported distinctly from an unlisted reviewer, and authorizes nothing.
         base, reviewed = self.make_repo("quick/test", {"gemini": False}, "ARCHITECTURE-REVIEW.md")
@@ -264,7 +296,8 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("malformed base reviewer configuration", err)
 
-    def test_duplicate_base_reviewer_key_fails(self):
+    def test_duplicate_base_reviewer_key_fails(self) -> None:
+        """A base config with a duplicate default_reviewers key fails as malformed configuration."""
         # Plain json.loads would keep the last duplicate key and authorize it.
         raw = ('{"review": {"default_reviewers": ["codex"], '
                '"default_reviewers": ["gemini"]}}')
@@ -276,7 +309,8 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assertIn("malformed base reviewer configuration", err)
         self.assertNotIn("not in base review.default_reviewers", err)
 
-    def test_null_member_in_base_reviewers_fails(self):
+    def test_null_member_in_base_reviewers_fails(self) -> None:
+        """A null member in the base reviewers invalidates the whole list; it is not filtered."""
         # A malformed member must invalidate the whole list, not be filtered
         # out while the valid strings still authorize.
         base, reviewed = self.make_repo("quick/test", ["codex", None], "ARCHITECTURE-REVIEW.md")
@@ -287,7 +321,8 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assertIn("malformed base reviewer configuration", err)
         self.assertNotIn("not in base review.default_reviewers", err)
 
-    def test_supporting_doc_edited_after_approval_fails(self):
+    def test_supporting_doc_edited_after_approval_fails(self) -> None:
+        """Editing a supporting review document after approval fails: reviewed content changed."""
         base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md")
         self.write_record("REVIEW.md", reviewed, base)
         head = self.commit("review")
@@ -298,7 +333,8 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("reviewed content changed after approval", err)
 
-    def test_source_edited_after_review_fails(self):
+    def test_source_edited_after_review_fails(self) -> None:
+        """Editing a source file after the review commit fails the record as stale."""
         base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md")
         self.write_record("REVIEW.md", reviewed, base)
         head = self.commit("review")
@@ -333,6 +369,10 @@ class GsdEvidenceTests(unittest.TestCase):
                 self.assertIn("REVIEW.md: " + message, self.rejected(evidence=block))
 
     def test_every_required_key_is_checked_with_its_type(self) -> None:
+        """Every required key is rejected when missing or of the wrong type.
+
+        Every list key is rejected when it holds a non-text.
+        """
         wrong_type = "coding standards evidence: {} is missing or has the wrong type"
         for key in ("standards_version", "outcome", "languages", "files", "automated_checks", "manual_rules",
                     "cleanup", "findings", "missing_verification", "exceptions", "disposition"):
@@ -351,6 +391,7 @@ class GsdEvidenceTests(unittest.TestCase):
                               self.rejected(evidence=evidence_with(**{key: [1]})))
 
     def test_standards_version_must_equal_the_approved_package(self) -> None:
+        """The evidence block's standards_version must equal the approved package's version."""
         self.assertIn("REVIEW.md: coding standards evidence: standards version differs from the approved package",
                       self.rejected(evidence=evidence_with(standards_version="0.9.0")))
 
@@ -373,6 +414,7 @@ class GsdEvidenceTests(unittest.TestCase):
                 self.assertIn("REVIEW.md: " + message, self.rejected(evidence=evidence))
 
     def test_three_legitimate_outcomes_pass(self) -> None:
+        """The outcomes no_violations, findings, not_applicable and generated_only each pass."""
         self.accepted(evidence=evidence_with(outcome="no_violations"))
         self.accepted(evidence=evidence_with(outcome="findings", findings=[FIXED_FINDING]))
         self.accepted(evidence=evidence_with(outcome="not_applicable", languages=[], manual_rules=[],
@@ -380,6 +422,10 @@ class GsdEvidenceTests(unittest.TestCase):
         self.accepted(evidence=evidence_with(outcome="generated_only", manual_rules=["CLEAN-001"]))
 
     def test_automated_checks(self) -> None:
+        """Every automated check names a tool, a status, a result and its files.
+
+        A check that ran lists its files; one that passed carries its result. A mixed list passes.
+        """
         must_name = ("coding standards evidence: automated_checks[0] must name a tool, a status, a result "
                      "and its files")
         ran = "a check that ran must list the files it covered"
@@ -415,6 +461,10 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assertIn("CLEAN-001", gda.list_package_rule_ids())
 
     def test_findings(self) -> None:
+        """Each finding carries every field with its type, a known rule and a valid disposition.
+
+        The outcome must match the findings; a finding the cleanup records as existing passes.
+        """
         without = lambda key: {k: v for k, v in FIXED_FINDING.items() if k != key}  # noqa: E731
         cases = [
             (evidence_with(outcome="findings", findings=[]), "outcome does not match the findings"),
@@ -448,6 +498,7 @@ class GsdEvidenceTests(unittest.TestCase):
             cleanup={"reviewed_in_full": ["gda.py"], "corrected": 1, "remaining": [], "excluded": []}))
 
     def test_missing_verification_entries_need_check_impact_and_exception(self) -> None:
+        """A missing-verification entry names a check, an impact and an exception, possibly null."""
         must_have = "coding standards evidence: missing_verification[0] must have check, impact and exception"
         for entry in ({"check": "clang-tidy"}, {"check": "clang-tidy", "impact": "unknown", "exception": 4},
                       "not an object"):
@@ -458,6 +509,11 @@ class GsdEvidenceTests(unittest.TestCase):
             {"check": "clang-tidy", "impact": "unknown", "exception": None}]))
 
     def test_cleanup_cross_check_against_changed_source_files(self) -> None:
+        """Every changed source file is reviewed in full or excluded with a reason, tests too.
+
+        Files outside the covered suffixes, under .planning or deleted are not demanded, and the
+        cleanup counts must agree.
+        """
         code = {"tool.py": "x = 1\n", "lib/component.dart": "void main() {}\n", "web/app.tsx": "export {}\n",
                 "src/unit.cc": "int main() { return 0; }\n"}
         names = sorted(code)
@@ -502,6 +558,7 @@ class GsdEvidenceTests(unittest.TestCase):
                       "remaining": [], "excluded": []}))
 
     def test_exceptions_must_be_approved_at_the_base_revision(self) -> None:
+        """An exception cited anywhere in the block must be approved at the base revision."""
         approved = {"standards-exceptions.json": json.dumps({"repository": "x", "exceptions": [{"id": "EX-1"}]})}
         finding = dict(FIXED_FINDING, disposition="accepted", exception="EX-1")
         not_approved = "REVIEW.md: exception {} is not approved at the base revision"
@@ -520,7 +577,10 @@ class GsdEvidenceTests(unittest.TestCase):
 
 
 class MarkdownSectionTests(unittest.TestCase):
-    """The gate's heading check must accept a real section and reject look-alikes."""
+    """The gate's heading check must accept a real section and reject look-alikes.
+
+    HEADING is looked for; each body in REAL_SECTIONS holds one, none in LOOK_ALIKES does.
+    """
 
     HEADING = gda.CODING_STANDARDS_PASS_HEADING
     # Each body holds one real pass section; all of them must be accepted.

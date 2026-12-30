@@ -133,6 +133,7 @@ class AdoptionTests(unittest.TestCase):
     """Both distribution paths, walked on each kind of project."""
 
     def setUp(self) -> None:
+        """Create a temporary base folder for the fixture homes and projects."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name).resolve()
