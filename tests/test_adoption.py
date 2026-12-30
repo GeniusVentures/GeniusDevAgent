@@ -23,7 +23,7 @@ from typing import Callable, Dict, List, NamedTuple, Optional, Tuple
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import gda  # noqa: E402
 from test_check import write  # noqa: E402
-from test_gsd_evidence import POLICY, evidence_with  # noqa: E402
+from test_gsd_evidence import POLICY, build_evidence_with  # noqa: E402
 
 # What the installer must put beside the skill: the nine standards files, and nothing else.
 STANDARDS_FILES = ("autonomy.md", "cleanup.md", "coding-standards.md", "cpp.md", "dart.md", "manifest.json",
@@ -99,7 +99,7 @@ def run(func: Callable[..., int], *args: object, **kwargs: object) -> Tuple[int,
     return code, out.getvalue()
 
 
-def git(repo: Path, *args: str) -> str:
+def run_git(repo: Path, *args: str) -> str:
     """Run Git in a fixture repository with a fixture identity; return its output."""
     return subprocess.check_output(["git"] + list(GIT_OPTIONS) + list(args), cwd=str(repo),
                                    stderr=subprocess.STDOUT).decode("utf-8").strip()
@@ -110,7 +110,7 @@ def digest(data: bytes) -> str:
     return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
 
 
-def exceptions_file(rule: str) -> str:
+def build_exceptions_text(rule: str) -> str:
     """Return the standards-exceptions.json of the fixture project; its one entry cites the given rule."""
     return json.dumps({"repository": "existing-exceptions", "exceptions": [
         {"id": "EX-001", "rule": rule, "scope": ["src/legacy_engine.cpp"], "reason": "Legacy names.",
@@ -138,7 +138,7 @@ class AdoptionTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name).resolve()
 
-    def fixture(self, name: str) -> Tuple[Path, Path]:
+    def build_fixture(self, name: str) -> Tuple[Path, Path]:
         """Create a fresh temporary home beside a not yet built project folder."""
         home = self.base / (name + "-home")
         home.mkdir()
@@ -148,10 +148,10 @@ class AdoptionTests(unittest.TestCase):
         """Create a small committed repository to add as a submodule."""
         source = self.base / (Path(name).name + "-source")
         source.mkdir()
-        git(source, "init")
+        run_git(source, "init")
         write(source / "README.md", name + "\n")
-        git(source, "add", ".")
-        git(source, "commit", "-m", "base")
+        run_git(source, "add", ".")
+        run_git(source, "commit", "-m", "base")
         return source
 
     def build_project(self, project: Path, scenario: Scenario) -> Tuple[bytes, bytes]:
@@ -172,17 +172,17 @@ class AdoptionTests(unittest.TestCase):
         if scenario.generated is not None:
             write(project / scenario.generated, GENERATED_TEXT)
         if scenario.exceptions:
-            write(project / gda.STANDARDS_EXCEPTIONS, exceptions_file(REAL_RULE))
+            write(project / gda.STANDARDS_EXCEPTIONS, build_exceptions_text(REAL_RULE))
         if scenario.submodule is not None:
-            git(project, "init")
-            git(project, "add", ".")
-            git(project, "commit", "-m", "project base")
-            git(project, "submodule", "add", str(self.make_submodule_source(scenario.submodule)),
+            run_git(project, "init")
+            run_git(project, "add", ".")
+            run_git(project, "commit", "-m", "project base")
+            run_git(project, "submodule", "add", str(self.make_submodule_source(scenario.submodule)),
                 scenario.submodule)
-            git(project, "commit", "-m", "add submodule")
+            run_git(project, "commit", "-m", "add submodule")
         return agents_own.encode("utf-8"), claude_own.encode("utf-8")
 
-    def tool(self, skill: Path, *args: str) -> Tuple[int, str]:
+    def run_tool(self, skill: Path, *args: str) -> Tuple[int, str]:
         """Run the installed tool from its skill folder, as a project does; return its exit code and output."""
         command = [sys.executable, gda.STANDARDS_TOOL.as_posix()] + list(args)
         proc = subprocess.run(command, cwd=str(skill), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -228,7 +228,7 @@ class AdoptionTests(unittest.TestCase):
 
     def assert_resolved(self, skill: Path, scenario: Scenario, project: Path) -> None:
         """The installed tool resolves offline the entry document, one file per language, the checklist and exceptions."""
-        code, out = self.tool(skill, "resolve", "--languages", ",".join(scenario.languages), "--review",
+        code, out = self.run_tool(skill, "resolve", "--languages", ",".join(scenario.languages), "--review",
                               "--repo", str(project))
         self.assertEqual(code, 0, out)
         result = json.loads(out)
@@ -253,7 +253,7 @@ class AdoptionTests(unittest.TestCase):
         """Each kind of project installs, adopts, checks its block, resolves and uninstalls both paths."""
         for index, scenario in enumerate(SCENARIOS):
             with self.subTest(project=scenario.name):
-                home, project = self.fixture(str(index))
+                home, project = self.build_fixture(str(index))
                 agents_own, claude_own = self.build_project(project, scenario)
                 code, out = run(gda.install, gda.ROOT, home, False, {}, False)
                 self.assertEqual(code, 0, out)
@@ -279,19 +279,19 @@ class AdoptionTests(unittest.TestCase):
 
     def test_check_repo_names_an_exception_whose_rule_does_not_exist(self) -> None:
         """The installed tool's check exits 1 and names the entry of an exceptions file that cites a rule that is no rule."""
-        home, project = self.fixture("check")
+        home, project = self.build_fixture("check")
         exceptions = next(scenario for scenario in SCENARIOS if scenario.exceptions)
         self.build_project(project, exceptions)
         self.assertEqual(run(gda.install, gda.ROOT, home, False, {}, False)[0], 0)
         skill = home / gda.SKILL_TARGETS[0] / gda.CODING_STANDARDS_SKILL
-        write(project / gda.STANDARDS_EXCEPTIONS, exceptions_file(MISSING_RULE))
-        code, out = self.tool(skill, "check", "--repo", str(project))
+        write(project / gda.STANDARDS_EXCEPTIONS, build_exceptions_text(MISSING_RULE))
+        code, out = self.run_tool(skill, "check", "--repo", str(project))
         self.assertEqual(code, 1, out)
         self.assertIn("standards-exceptions.json: exceptions[0]: rule {} does not exist".format(MISSING_RULE), out)
 
     def test_check_repo_accepts_an_adopting_project(self) -> None:
         """The README's rollout verification: the installed tool's check exits 0 for a project of each kind."""
-        home, _ = self.fixture("check")
+        home, _ = self.build_fixture("check")
         code, out = run(gda.install, gda.ROOT, home, False, {}, False)
         self.assertEqual(code, 0, out)
         skill = home / gda.SKILL_TARGETS[0] / gda.CODING_STANDARDS_SKILL
@@ -300,11 +300,11 @@ class AdoptionTests(unittest.TestCase):
                 project = self.base / ("check-project-" + str(index))
                 project.mkdir()
                 if scenario.exceptions:
-                    write(project / gda.STANDARDS_EXCEPTIONS, exceptions_file(REAL_RULE))
-                code, out = self.tool(skill, "check", "--repo", str(project))
+                    write(project / gda.STANDARDS_EXCEPTIONS, build_exceptions_text(REAL_RULE))
+                code, out = self.run_tool(skill, "check", "--repo", str(project))
                 self.assertEqual(code, 0, out)
 
-    def owned_files(self, project: Path) -> Dict[str, bytes]:
+    def collect_owned_files(self, project: Path) -> Dict[str, bytes]:
         """Return the project's own files by path, except the two agent instruction files adoption rewrites."""
         return {path.relative_to(project).as_posix(): path.read_bytes()
                 for path in project.rglob("*")
@@ -315,9 +315,9 @@ class AdoptionTests(unittest.TestCase):
         """An existing project upgrades in place: a second update changes nothing, a hand edit inside the block fails the check, and the project's own files are never modified."""
         for index, scenario in enumerate(SCENARIOS):
             with self.subTest(project=scenario.name):
-                _, project = self.fixture(str(index))
+                _, project = self.build_fixture(str(index))
                 agents_own, _ = self.build_project(project, scenario)
-                owned = self.owned_files(project)
+                owned = self.collect_owned_files(project)
                 code, out = run(gda.add_rules, gda.ROOT, project, list(scenario.sections))
                 self.assertEqual(code, 0, out)
                 code, out = run(gda.update_rules, gda.ROOT, project)
@@ -332,69 +332,69 @@ class AdoptionTests(unittest.TestCase):
                 (project / "AGENTS.md").write_bytes(edited)
                 code, out = run(gda.check_rules, gda.ROOT, project, False)
                 self.assertEqual(code, 1, out)
-                self.assertEqual(self.owned_files(project), owned)
+                self.assertEqual(self.collect_owned_files(project), owned)
                 self.assertTrue((project / "AGENTS.md").read_bytes().startswith(agents_own))
 
     def test_evidence_gate_demands_generated_source_and_never_the_submodule(self) -> None:
         """A handwritten change, a generated change and a submodule's new commit: the record passes only when both source files are reviewed in full, or the generated one is excluded with a reason; the submodule's path is never demanded."""
         repo = self.base / "project"
         repo.mkdir()
-        git(repo, "init")
+        run_git(repo, "init")
         write(repo / ".planning" / "config.json", json.dumps({"review": {"default_reviewers": ["codex"]}}))
         write(repo / HANDWRITTEN, "def run():\n    return 0\n")
         write(repo / GENERATED, GENERATED_TEXT)
-        git(repo, "add", ".")
-        git(repo, "commit", "-m", "files")
-        git(repo, "submodule", "add", str(self.make_submodule_source(SUBMODULE)), SUBMODULE)
-        git(repo, "commit", "-m", "base")
-        base = git(repo, "rev-parse", "HEAD")
+        run_git(repo, "add", ".")
+        run_git(repo, "commit", "-m", "files")
+        run_git(repo, "submodule", "add", str(self.make_submodule_source(SUBMODULE)), SUBMODULE)
+        run_git(repo, "commit", "-m", "base")
+        base = run_git(repo, "rev-parse", "HEAD")
         # The candidate changes the handwritten file, the generated file and the submodule's commit.
         write(repo / HANDWRITTEN, "def run():\n    return 1\n")
         write(repo / GENERATED, GENERATED_TEXT + "CHANGED = 1\n")
         write(repo / SUBMODULE / "CHANGE.txt", "submodule change\n")
-        git(repo / SUBMODULE, "add", ".")
-        git(repo / SUBMODULE, "commit", "-m", "submodule change")
-        git(repo, "add", SUBMODULE)
+        run_git(repo / SUBMODULE, "add", ".")
+        run_git(repo / SUBMODULE, "commit", "-m", "submodule change")
+        run_git(repo, "add", SUBMODULE)
         task = repo / ".planning" / "quick" / "test"
         write(task / "PLAN.md", "plan\n")
         write(task / "SUMMARY.md", "summary\n")
         write(task / "ARCHITECTURE-REVIEW.md", "Supporting evidence without final review frontmatter.\n")
-        git(repo, "add", ".")
-        git(repo, "commit", "-m", "candidate")
-        reviewed = git(repo, "rev-parse", "HEAD")
-        changed = git(repo, "diff", "--name-only", base, reviewed).splitlines()
+        run_git(repo, "add", ".")
+        run_git(repo, "commit", "-m", "candidate")
+        reviewed = run_git(repo, "rev-parse", "HEAD")
+        changed = run_git(repo, "diff", "--name-only", base, reviewed).splitlines()
         self.assertIn(SUBMODULE, changed)
         self.assertIn(HANDWRITTEN, changed)
         self.assertIn(GENERATED, changed)
 
-        def cleanup(reviewed_in_full: List[str],
+        def build_cleanup(reviewed_in_full: List[str],
                     excluded: Optional[List[Dict[str, object]]] = None) -> Dict[str, object]:
             """Return the cleanup object of a record that reviewed the given files in full and excluded the rest."""
             return {"reviewed_in_full": reviewed_in_full, "corrected": 0, "remaining": [], "excluded": excluded or []}
 
-        def excluded(paths: List[str]) -> List[Dict[str, object]]:
+        def build_exclusions(paths: List[str]) -> List[Dict[str, object]]:
             """Return cleanup exclusions with a reason for each path."""
             return [{"path": path, "reason": "generated by the build; reviewed through its source", "exception": None}
                     for path in paths]
 
         both = sorted([HANDWRITTEN, GENERATED])
         cases = [
-            ("nothing reviewed", evidence_with(files=both, cleanup=cleanup([])), 1, DEMANDED.format(GENERATED)),
-            ("both reviewed in full", evidence_with(files=both, cleanup=cleanup(both)), 0, ""),
+            ("nothing reviewed", build_evidence_with(files=both, cleanup=build_cleanup([])), 1, DEMANDED.format(GENERATED)),
+            ("both reviewed in full", build_evidence_with(files=both, cleanup=build_cleanup(both)), 0, ""),
             ("generated excluded with a reason",
-             evidence_with(files=both, cleanup=cleanup([HANDWRITTEN], excluded([GENERATED]))), 0, ""),
+             build_evidence_with(files=both, cleanup=build_cleanup([HANDWRITTEN], build_exclusions([GENERATED]))), 0, ""),
             ("generated neither reviewed nor excluded",
-             evidence_with(files=both, cleanup=cleanup([HANDWRITTEN])), 1, DEMANDED.format(GENERATED)),
+             build_evidence_with(files=both, cleanup=build_cleanup([HANDWRITTEN])), 1, DEMANDED.format(GENERATED)),
             ("handwritten neither reviewed nor excluded",
-             evidence_with(files=both, cleanup=cleanup([], excluded([GENERATED]))), 1, DEMANDED.format(HANDWRITTEN)),
+             build_evidence_with(files=both, cleanup=build_cleanup([], build_exclusions([GENERATED]))), 1, DEMANDED.format(HANDWRITTEN)),
         ]
         for name, evidence, expected, message in cases:
             with self.subTest(case=name):
                 evidence["standards_version"] = gda.read_approved_standards_version()
                 write_review(task / "REVIEW.md", reviewed, base, evidence)
-                git(repo, "add", ".")
-                git(repo, "commit", "-m", "review: " + name)
-                head = git(repo, "rev-parse", "HEAD")
+                run_git(repo, "add", ".")
+                run_git(repo, "commit", "-m", "review: " + name)
+                head = run_git(repo, "rev-parse", "HEAD")
                 err = io.StringIO()
                 with contextlib.redirect_stderr(err):
                     code = gda.check_gsd_evidence(repo, base, head, POLICY)

@@ -46,7 +46,7 @@ class InstallTests(unittest.TestCase):
         """Run gda.install on the fixture clone and home; return its exit code and output."""
         return run(gda.install, self.root, self.home, gsm, self.env, force)
 
-    def state(self) -> Dict[str, object]:
+    def read_state(self) -> Dict[str, object]:
         """Read the installed state.json from the fixture home."""
         return json.loads((self.home / ".gda" / "state.json").read_text(encoding="utf-8"))
 
@@ -67,7 +67,7 @@ class InstallTests(unittest.TestCase):
             self.assertEqual((skill / "refs" / "extra.md").read_text(encoding="utf-8"), "extra\n")
         self.assertFalse((self.home / ".copilot" / "skills").exists())
         self.assertFalse((self.home / ".cursor").exists())
-        self.assertIn(".claude/skills/alpha/SKILL.md", self.state()["files"])
+        self.assertIn(".claude/skills/alpha/SKILL.md", self.read_state()["files"])
 
     def test_platform_adapter_files_install_as_siblings(self) -> None:
         """A skill's platform adapter files install beside its SKILL.md and are recorded."""
@@ -79,7 +79,7 @@ class InstallTests(unittest.TestCase):
             skill = self.home / folder / "skills" / "alpha"
             self.assertEqual((skill / "copilot.md").read_text(encoding="utf-8"), "# Copilot adapter\n")
             self.assertEqual((skill / "claude.md").read_text(encoding="utf-8"), "# Claude adapter\n")
-        self.assertIn(".agents/skills/alpha/copilot.md", self.state()["files"])
+        self.assertIn(".agents/skills/alpha/copilot.md", self.read_state()["files"])
 
     def test_gsm_skills_only_with_flag(self) -> None:
         """The gsm skills install only with the flag, which the state then remembers."""
@@ -87,7 +87,7 @@ class InstallTests(unittest.TestCase):
         self.assertFalse((self.home / ".claude" / "skills" / "beta").exists())
         self.install(gsm=True)
         self.assertTrue((self.home / ".claude" / "skills" / "beta" / "SKILL.md").is_file())
-        self.assertTrue(self.state()["gsm"])
+        self.assertTrue(self.read_state()["gsm"])
 
     def test_output_is_lf_even_from_crlf_source(self) -> None:
         """A CRLF source file installs with LF line endings."""
@@ -106,10 +106,10 @@ class InstallTests(unittest.TestCase):
     def test_install_twice_changes_nothing(self) -> None:
         """A second install over an unchanged clone writes nothing and changes no state."""
         self.install()
-        before = self.state()
+        before = self.read_state()
         code, out = self.install()
         self.assertEqual(code, 0)
-        self.assertEqual(self.state(), before)
+        self.assertEqual(self.read_state(), before)
         self.assertNotIn("skipped (", out)
         self.assertIn("0 written", out)
 
@@ -127,8 +127,8 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(out.count("skipped (not ours)"), 1)
         self.assertIn("skipped (not ours): " + str(folder), out)
         self.assertFalse((folder / "refs").exists())
-        self.assertNotIn(".claude/skills/alpha/SKILL.md", self.state()["files"])
-        self.assertNotIn(".claude/skills/alpha/refs/extra.md", self.state()["files"])
+        self.assertNotIn(".claude/skills/alpha/SKILL.md", self.read_state()["files"])
+        self.assertNotIn(".claude/skills/alpha/refs/extra.md", self.read_state()["files"])
         self.assertTrue((self.home / ".agents" / "skills" / "alpha" / "SKILL.md").is_file())
 
     def test_identical_untracked_file_is_adopted(self) -> None:
@@ -138,7 +138,7 @@ class InstallTests(unittest.TestCase):
         code, out = self.install()
         self.assertEqual(code, 0)
         self.assertNotIn("skipped (", out)
-        self.assertIn(".claude/skills/alpha/SKILL.md", self.state()["files"])
+        self.assertIn(".claude/skills/alpha/SKILL.md", self.read_state()["files"])
 
     def test_failed_write_is_reported_and_others_recorded(self) -> None:
         """An unwritable file is reported, exit is 1, and the files that did write are recorded."""
@@ -146,7 +146,7 @@ class InstallTests(unittest.TestCase):
         code, out = self.install()
         self.assertEqual(code, 1)
         self.assertIn("skipped (error): ", out)
-        files = self.state()["files"]
+        files = self.read_state()["files"]
         self.assertIn(".claude/skills/alpha/SKILL.md", files)
         self.assertIn(".agents/skills/alpha/refs/extra.md", files)
         self.assertNotIn(".claude/skills/alpha/refs/extra.md", files)
@@ -176,7 +176,7 @@ class InstallTests(unittest.TestCase):
         code, _ = self.install(force=True)
         self.assertEqual(code, 0)
         self.assertIn("name: alpha", mine.read_text(encoding="utf-8"))
-        self.assertIn(".claude/skills/alpha/SKILL.md", self.state()["files"])
+        self.assertIn(".claude/skills/alpha/SKILL.md", self.read_state()["files"])
 
     def test_edited_file_left_alone(self) -> None:
         """An edited file is kept and reported as edited until --force overwrites it."""
@@ -219,7 +219,7 @@ class InstallTests(unittest.TestCase):
         self.assertTrue((self.home / ".agents" / "skills").is_dir())
         self.assertTrue(keep.is_file())
         # The standards package is not a skill and is not retired with one.
-        remaining = [k for k in self.state()["files"] if "/skills/" in k]
+        remaining = [k for k in self.read_state()["files"] if "/skills/" in k]
         self.assertTrue(remaining)
         self.assertTrue(all(k.startswith((".claude/skills/coding-standards-review/",
                                          ".agents/skills/coding-standards-review/")) for k in remaining), remaining)
@@ -235,7 +235,7 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(target.read_bytes(), b"edited\n")
         self.assertIn("kept (edited, no longer ours): " + str(target), out)
         self.assertFalse((self.home / ".claude" / "skills" / "alpha" / "SKILL.md").exists())
-        self.assertNotIn(".claude/skills/alpha/refs/extra.md", self.state()["files"])
+        self.assertNotIn(".claude/skills/alpha/refs/extra.md", self.read_state()["files"])
         code, _ = self.install()
         self.assertEqual(code, 0)
         self.assertEqual(target.read_bytes(), b"edited\n")
@@ -275,12 +275,12 @@ class InstallTests(unittest.TestCase):
         self.install(gsm=True)
         calls = []
 
-        def fake_git(args: List[str], cwd: Path) -> Tuple[int, str]:
+        def record_git_call(args: List[str], cwd: Path) -> Tuple[int, str]:
             """Stand in for gda._capture_git: record the arguments and report a successful pull."""
             calls.append(list(args))
             return 0, "abc123"
 
-        with mock.patch.object(gda, "_capture_git", fake_git), mock.patch.object(gda, "install", return_value=0) as inst:
+        with mock.patch.object(gda, "_capture_git", record_git_call), mock.patch.object(gda, "install", return_value=0) as inst:
             code, _ = run(gda.update, self.root, self.home, self.env)
         self.assertEqual(code, 0)
         self.assertTrue(any("pull" in c and "--ff-only" in c for c in calls))
@@ -315,7 +315,7 @@ class InstallTests(unittest.TestCase):
         code, out = self.install()
         self.assertEqual(code, 0)
         self.assertNotIn("warning:", out)
-        installed = [k for k in self.state()["files"] if "coding-standards-review" in k]
+        installed = [k for k in self.read_state()["files"] if "coding-standards-review" in k]
         self.assertEqual(sorted(installed), sorted(
             "{}/skills/coding-standards-review/{}".format(folder, name)
             for folder in (".claude", ".agents")
@@ -338,7 +338,7 @@ class InstallTests(unittest.TestCase):
         self.install()
         target = self.home / ".claude" / "skills" / "coding-standards-review" / "standards" / "cpp.md"
         rel = ".claude/skills/coding-standards-review/standards/cpp.md"
-        recorded = self.state()["files"][rel]
+        recorded = self.read_state()["files"][rel]
         write(target, "edited\n")
         write(self.root / "standards" / "cpp.md", DOCS["cpp.md"] + "Changed upstream.\n")
         write(self.root / "standards" / "python.md", DOCS["python.md"] + "Changed upstream.\n")
@@ -347,7 +347,7 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(target.read_bytes(), b"edited\n")
         self.assertIn("skipped (edited): " + str(target), out)
         self.assertIn("Changed upstream.", (target.parent / "python.md").read_text(encoding="utf-8"))
-        self.assertEqual(self.state()["files"][rel], recorded)
+        self.assertEqual(self.read_state()["files"][rel], recorded)
         code, _ = self.install(force=True)
         self.assertEqual(code, 0)
         self.assertIn("Changed upstream.", target.read_text(encoding="utf-8"))
@@ -366,7 +366,7 @@ class InstallTests(unittest.TestCase):
         """Upgrading from a state without the standards writes the package and records it."""
         # An older version recorded no standards: its state and home lack them both.
         self.install()
-        state = self.state()
+        state = self.read_state()
         for rel in [k for k in state["files"] if "coding-standards-review" in k]:
             del state["files"][rel]
         (self.home / ".gda" / "state.json").write_text(json.dumps(state), encoding="utf-8")
@@ -375,7 +375,7 @@ class InstallTests(unittest.TestCase):
         code, out = self.install()
         self.assertEqual(code, 0)
         self.assertIn("16 written", out)
-        self.assertIn(".agents/skills/coding-standards-review/standards/manifest.json", self.state()["files"])
+        self.assertIn(".agents/skills/coding-standards-review/standards/manifest.json", self.read_state()["files"])
         self.assertTrue((self.home / ".claude" / "skills" / "coding-standards-review" / "standards_tool.py").is_file())
 
     def test_tool_installs_without_a_package_and_one_warning_names_it(self) -> None:

@@ -34,7 +34,7 @@ class ReviewBudgetTests(unittest.TestCase):
         self.db = self.root / "attempts.sqlite3"
         self.task = ".planning/phases/01-example"
 
-    def rows(self) -> List[Tuple[str, str, str]]:
+    def read_rows(self) -> List[Tuple[str, str, str]]:
         """Return the attempt rows the database holds, oldest first; no database means no rows."""
         if not self.db.exists():
             return []
@@ -64,7 +64,7 @@ class ReviewBudgetTests(unittest.TestCase):
         """A blank reference is refused and reserves nothing; an empty one is the routine path."""
         with self.assertRaisesRegex(ValueError, "reference"):
             budget.reserve(self.db, self.task, "plan", "low", "   ")
-        self.assertEqual(self.rows(), [])
+        self.assertEqual(self.read_rows(), [])
         # No extension at all is the routine path.
         self.assertEqual(budget.reserve(self.db, self.task, "plan", "low", ""), (1, 1))
 
@@ -73,11 +73,11 @@ class ReviewBudgetTests(unittest.TestCase):
         budget.reserve(self.db, self.task, "plan", "low")
         budget.reserve(self.db, self.task, "plan", "medium")
         budget.reserve(self.db, self.task, "plan", "low", OWNER_DECISION)
-        self.assertEqual(self.rows(), [("plan", "low", ""), ("plan", "medium", ""),
+        self.assertEqual(self.read_rows(), [("plan", "low", ""), ("plan", "medium", ""),
                                        ("plan", "low", OWNER_DECISION)])
         with self.assertRaises(ValueError):
             budget.reserve(self.db, self.task, "plan", "low", OWNER_DECISION)
-        self.assertEqual(len(self.rows()), 3)
+        self.assertEqual(len(self.read_rows()), 3)
 
     def test_database_from_the_previous_version_still_works(self) -> None:
         """A database from the previous schema, without the extension column, takes an extension."""
@@ -89,7 +89,7 @@ class ReviewBudgetTests(unittest.TestCase):
             db.executemany("INSERT INTO attempts(task, stage, effort) VALUES (?, ?, ?)",
                            [(self.task, "plan", "low")] * 2)
         self.assertEqual(budget.reserve(self.db, self.task, "plan", "low", OWNER_DECISION), (3, 3))
-        self.assertEqual(self.rows(), [("plan", "low", ""), ("plan", "low", ""), ("plan", "low", OWNER_DECISION)])
+        self.assertEqual(self.read_rows(), [("plan", "low", ""), ("plan", "low", ""), ("plan", "low", OWNER_DECISION)])
 
     def test_extension_does_not_lift_the_task_cap(self) -> None:
         """An extension is refused once the task cap is reached, even at an exhausted gate."""
@@ -99,7 +99,7 @@ class ReviewBudgetTests(unittest.TestCase):
         budget.reserve(self.db, self.task, "plan", "low")
         with self.assertRaisesRegex(ValueError, "REVIEW_BUDGET_EXHAUSTED.*12/12 task attempts"):
             budget.reserve(self.db, self.task, "plan", "low", OWNER_DECISION)
-        self.assertEqual(len(self.rows()), budget.MAX_TASK_ATTEMPTS)
+        self.assertEqual(len(self.read_rows()), budget.MAX_TASK_ATTEMPTS)
 
     def test_extension_before_exhaustion_is_refused_and_reserves_nothing(self) -> None:
         """An extension is refused and reserves nothing before exhaustion, admitted after it."""
@@ -108,7 +108,7 @@ class ReviewBudgetTests(unittest.TestCase):
         budget.reserve(self.db, self.task, "plan", "low")
         with self.assertRaisesRegex(ValueError, "REVIEW_BUDGET_EXTENSION_EARLY"):
             budget.reserve(self.db, self.task, "plan", "low", OWNER_DECISION)
-        self.assertEqual(self.rows(), [("plan", "low", "")])
+        self.assertEqual(self.read_rows(), [("plan", "low", "")])
         # The authorization is still whole once the gate is exhausted.
         budget.reserve(self.db, self.task, "plan", "low")
         self.assertEqual(budget.reserve(self.db, self.task, "plan", "low", OWNER_DECISION), (3, 3))
@@ -129,7 +129,7 @@ class ReviewBudgetTests(unittest.TestCase):
                 self.assertEqual(budget.main(args + ["--extension", "  "]), 1)
             self.assertIn("CODEX_REVIEW_BLOCKED: --extension needs the reference", err.getvalue())
             run.assert_not_called()
-            self.assertEqual(self.rows(), [])
+            self.assertEqual(self.read_rows(), [])
             with redirect_stderr(err):
                 self.assertEqual(budget.main(args), 1)
             # Before the gate is exhausted the reference is refused and nothing is reserved.
@@ -138,7 +138,7 @@ class ReviewBudgetTests(unittest.TestCase):
                 self.assertEqual(budget.main(args + ["--extension", OWNER_DECISION]), 1)
             self.assertIn("CODEX_REVIEW_BLOCKED: REVIEW_BUDGET_EXTENSION_EARLY", err.getvalue())
             self.assertEqual(run.call_count, launches)
-            self.assertEqual(self.rows(), [("plan", "low", "")])
+            self.assertEqual(self.read_rows(), [("plan", "low", "")])
             with redirect_stderr(err):
                 self.assertEqual(budget.main(args), 1)
             err = io.StringIO()
@@ -146,7 +146,7 @@ class ReviewBudgetTests(unittest.TestCase):
                 self.assertEqual(budget.main(args + ["--extension", OWNER_DECISION]), 1)
             self.assertIn(f"gate attempt 3/{budget.MAX_GATE_ATTEMPTS + budget.MAX_EXTENSIONS_PER_GATE}",
                           err.getvalue())
-            self.assertEqual(self.rows(), [("plan", "low", ""), ("plan", "low", ""),
+            self.assertEqual(self.read_rows(), [("plan", "low", ""), ("plan", "low", ""),
                                            ("plan", "low", OWNER_DECISION)])
             self.assertEqual(run.call_count, 3)
 
@@ -171,19 +171,19 @@ class ReviewBudgetTests(unittest.TestCase):
 
     def test_shared_worktree_counter(self) -> None:
         """A linked worktree shares the main checkout's database, so both count to the same gate."""
-        def git(*args: str) -> None:
+        def run_git(*args: str) -> None:
             """Run Git quietly in the fixture repository."""
             subprocess.check_call(["git", *args], cwd=self.root,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        git("init")
+        run_git("init")
         (self.root / self.task).mkdir(parents=True)
         (self.root / self.task / "PLAN.md").write_text("plan")
-        git("add", ".")
-        git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+        run_git("add", ".")
+        run_git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
             "-c", "commit.gpgsign=false", "commit", "-m", "initial")  # fixture commits are unsigned
         with tempfile.TemporaryDirectory() as tmp:
             linked = Path(tmp) / "linked"
-            git("worktree", "add", "--detach", str(linked), "HEAD")
+            run_git("worktree", "add", "--detach", str(linked), "HEAD")
             _, primary_db = budget.find_review_context(self.root, self.task, "plan")
             _, linked_db = budget.find_review_context(linked, self.task, "plan")
             self.assertEqual(primary_db, linked_db)

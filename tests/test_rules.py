@@ -233,7 +233,7 @@ class RulesTests(unittest.TestCase):
         """
         real = gda._write
 
-        def flaky(path: Path, text: str) -> None:
+        def raise_on_claude_write(path: Path, text: str) -> None:
             """Write through the real function, but raise OSError for CLAUDE.md like a full disk."""
             if path == self.claude:
                 raise OSError("disk full")
@@ -245,7 +245,7 @@ class RulesTests(unittest.TestCase):
                     self.agents.unlink() if self.agents.exists() else None
                 else:
                     self.agents.write_bytes(before)
-                with mock.patch.object(gda, "_write", side_effect=flaky):
+                with mock.patch.object(gda, "_write", side_effect=raise_on_claude_write):
                     self.assertEqual(self.add()[0], 1)
                 if before is None:
                     self.assertFalse(self.agents.exists())
