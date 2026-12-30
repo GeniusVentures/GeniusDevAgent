@@ -325,6 +325,7 @@ Each is routine under the decision order of `AUTO-002` and is listed so the owne
 - **Thirteen more findings from the second pass of that review,** each confirmed by a second reader: seven where the documentation misstated a command or the gate, and five fidelity gaps in the standards documents. All are corrected in `a03e10f`, `8773466` and `782bd53`. The table is in the design record, part 12. The package check rejected one of the corrections in its first form, a rule's source list, before it could be committed.
 - **The mypy exception silenced the type hints too.** `PY-014` held two Required sentences of the handbook page, and an exceptions entry covers a whole rule. This repository's mypy exception therefore also excused missing type hints, which the owner wanted kept. The mypy pass is now `PY-033` and the exception names it. Type hints stay required under `PY-014`. Fixed in `64dcc35`, from a point the third review's calling reviewer raised on its own account.
 - **An approved exception could accept a finding about any rule.** The gate checked only that an exception was in the project's file at the base revision. It now requires the exception to name the finding's rule, and an entry that names no rule approves nothing. Fixed in `a213645`.
+- **CI on Windows failed two tests on line endings.** Both compared bytes that differed only by CRLF. The cause was a second copy of the fixture writer, in `tests/test_standards.py`, which wrote in text mode: Windows turns every LF into CRLF there, so the fixture package no longer matched the LF that the installer and the tool write. The product was right. One writer remains, with the newline pinned, and `tests/test_check.py` imports it. Fixed in `d75c3b2`. The account is under "CI on the pull request".
 
 ### The cleanup of this change's Python files: commits and verification
 
@@ -389,6 +390,8 @@ The commits that follow, through 2026-12-30:
 | `64dcc35` | standards: separate the mypy pass from the type hints so the exception covers only what was excepted |
 | `a213645` | gsd evidence: an exception excuses a finding only on the rule it names |
 | `160592d` | the blocked third review attempt |
+| `2fb925d` | the records of the blocked gate, the two exception corrections and the final verification |
+| `d75c3b2` | tests: keep one fixture writer, and pin its line endings |
 
 Plan 09 changed no assertion, fixture value or test name. After its last task the executor ran the suite on both interpreters: `Ran 212 tests`, `OK` each, and `gda.py check` exited 0. Its own record is `261223-fyc-09-SUMMARY.md`. It renamed twenty-one helpers to verb-noun names and recorded the rules the test modules still do not meet, each with its reason: `TemporaryDirectory` with `addCleanup` in place of a `with` block, which is `unittest`'s own idiom and does not rely on `__del__`; three lambdas, which cannot carry a docstring or hints; class constants in upper case; and 137 lines between 101 and 120 columns that the plan did not write.
 
@@ -489,21 +492,21 @@ It judged every open item in the list above acceptable as recorded. It stated wh
 
 ## Final verification
 
-At `160592d`, the head of the branch and its last change to code, every exit code captured directly by the orchestrator:
+At `d75c3b2`, the last commit that changes code, every exit code captured directly by the orchestrator:
 
 | Check | Result |
 | --- | --- |
-| `python3 -m unittest discover -s tests`, Python 3.14.7 | `Ran 212 tests in 117.909s`, `OK`, exit 0 |
-| The same on `/usr/bin/python3`, 3.9.6 | `Ran 212 tests in 98.032s`, `OK`, exit 0 |
-| The same on `python3.11`, 3.11.6 | `Ran 212 tests in 111.281s`, `OK`, exit 0 |
-| The same on Python 3.14.7, with a signer that always fails | `Ran 212 tests in 65.580s`, `FAILED (failures=25)`, exit 1. The 25 are every test of `tests/test_fleet_update.py` and no others. |
+| `python3 -m unittest discover -s tests`, Python 3.14.7 | `Ran 212 tests in 129.107s`, `OK`, exit 0 |
+| The same on `/usr/bin/python3`, 3.9.6 | `Ran 212 tests in 105.771s`, `OK`, exit 0 |
+| The same on `python3.11`, 3.11.6 | `Ran 212 tests in 112.759s`, `OK`, exit 0 |
+| The same on Python 3.14.7, with a signer that always fails | `Ran 212 tests in 66.240s`, `FAILED (failures=25)`, exit 1. The 25 are every test of `tests/test_fleet_update.py` and no others. |
 | `python3 gda.py check` | exit 0, no output |
 | `python3 gda.py standards check` | `standards: ok`, exit 0 |
 | `standards_tool.py check --full --repo .` | `standards: ok`, exit 0 |
 | `standards_tool.py check` | exit 0, and the line naming what it did not check |
 | `standards_tool.py index` | 314 rules: CORE 26, ARCH 9, CPP 65, DART 18, PY 33, TS 60, REV 35, CLEAN 45, AUTO 23 |
 
-The same runs were made at `93fe337`, when the package held 311 rules, and at `0fd1160`, when it held 313. Each gave the same verdicts.
+The same runs were made at `93fe337`, with 311 rules; at `0fd1160`, with 313; and at `160592d`, with 314. Each gave the same verdicts. The three interpreters on this machine are macOS. The other operating systems are covered only by the pull request's CI, under "CI on the pull request", and by the simulation of Windows text writes described there.
 
 The suite held 142 tests at the base and holds 212 now.
 
@@ -519,6 +522,30 @@ The inventory after the cleanup, taken with `ast`:
 | Nine test modules | 220 | 0 | 0 | 0 | 0 | 0 |
 
 No formatter or linter was run. None is configured or installed, and the repository takes no new dependency. That is the first open item above.
+
+## CI on the pull request
+
+The repository's workflow runs the suite and `gda.py check` on Linux with Python 3.9 and 3.13, on Windows and on macOS with Python 3.9, and a secret scan. The Windows job sets `core.autocrlf` to match a Windows developer's git configuration.
+
+**The first run, on `2fb925d`.** The run completed with the conclusion `failure`.
+
+| Job | Result |
+| --- | --- |
+| Linux, Python 3.9 | pass |
+| Linux, Python 3.13 | pass |
+| macOS, Python 3.9 | pass |
+| Secret scan | pass |
+| Windows, Python 3.9 | `Ran 212 tests`, `FAILED (failures=2)` |
+
+**The diagnosis, from the failed job's log and not from a rerun.** `test_install_copies_the_tool_and_standards_into_both_skill_folders` and `test_snapshot_rewrites_snapshots_and_hashes` failed on byte comparisons that differed only by CRLF. `tests/test_standards.py` held a second copy of the fixture writer, and it wrote in text mode. On Windows that turns every LF into CRLF. `make_tree` builds the fixture clone through that module's `build_package`, so the fixture package was written with CRLF, while the installer and the tool correctly wrote LF. No product code was at fault.
+
+**The reproduction, without Windows.** The orchestrator ran the suite with `Path.write_text` patched to translate LF to CRLF as Windows text mode does. Before the fix, the two tests failed with the same assertion messages as the CI log. After it, they pass, and the whole suite passes on Python 3.9 and 3.14 under that simulation.
+
+**Why a CRLF checkout is not a second case.** The repository's `.gitattributes` holds `* text=auto eol=lf`, so a working tree has LF on every platform whatever `core.autocrlf` says. The orchestrator confirmed that a checkout made with `core.autocrlf=true` still has LF. A text-mode write in a test is the only Windows mechanism that can act here.
+
+**The push.** The fix is commit `d75c3b2`. The push starts a fresh run on that head. Nothing was rerun.
+
+**The result of the run on `d75c3b2` is on the pull request, #37.** This record does not predict it. It was written before the push, so that one push carries the fix and the records together and CI runs once more for this change and not twice.
 
 ## Independent review
 

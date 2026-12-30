@@ -477,4 +477,14 @@ Both commits change code after the revision the attempt reviewed. Their tests pa
 
 The calling reviewer recorded a lesson for any future attempt: a prompt of 56.8 KiB that carried 23 findings to re-verify did not finish in the launcher's 300 seconds. A future prompt points to the disposition table by path and carries fewer findings verbatim.
 
+### 16. CI on Windows
+
+The first CI run on the pull request, at `2fb925d`, failed two tests on Windows and passed its other jobs. Both tests compared bytes that differed only by CRLF. The cause was a second copy of the fixture writer, in `tests/test_standards.py`, which wrote in text mode: Windows turns every LF into CRLF there, and the fixture package is built through that module. The product was right. The installer and the tool pin LF on every platform.
+
+The diagnosis came from the failed job's log, and nothing was rerun. The orchestrator reproduced the mechanism on this machine by patching `Path.write_text` to translate LF to CRLF as Windows text mode does. The two tests failed with the CI's own messages before the fix and passed after it, and the whole suite passed under that simulation on Python 3.9 and 3.14. Commit `d75c3b2` keeps one writer, with the newline pinned, and makes `tests/test_check.py` import it. This change had introduced the duplicate, and its tests had never run on Windows before the pull request did.
+
+A second Windows condition was ruled out and not assumed away. The repository's `.gitattributes` holds `* text=auto eol=lf`, so a working tree has LF on every platform whatever `core.autocrlf` says. The orchestrator confirmed it on a checkout made with `core.autocrlf=true`.
+
+The records and the fix went to the remote in one push, so that CI ran once more for this change and not twice. The result of that run is on the pull request.
+
 </design>
