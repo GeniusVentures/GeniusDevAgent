@@ -10,6 +10,7 @@ Standard library only, Python 3.9+. Nothing here imports ``gda.py``.
 import argparse
 import datetime
 import difflib
+import enum
 import hashlib
 import json
 import os
@@ -38,10 +39,28 @@ LANGUAGES = (
 LANGUAGE_ALIASES = {"c++": "cpp"}
 USER_AGENT = "gda-standards-tool/" + TOOL_VERSION
 FETCH_TIMEOUT_SECONDS = 30
-EXIT_OK = 0
-EXIT_ERROR = 1
-EXIT_FETCH_FAILED = 2
-COMMANDS = ("resolve", "check", "index", "upstream", "snapshot", "freeze")
+
+
+class ExitCode(enum.IntEnum):
+    """The exit status a command ends with."""
+
+    OK = 0
+    ERROR = 1
+    FETCH_FAILED = 2
+
+
+class Command(enum.Enum):
+    """A command the tool runs."""
+
+    RESOLVE = "resolve"
+    CHECK = "check"
+    INDEX = "index"
+    UPSTREAM = "upstream"
+    SNAPSHOT = "snapshot"
+    FREEZE = "freeze"
+
+
+COMMANDS = tuple(command.value for command in Command)
 
 RULE_ID = r"[A-Z][A-Z0-9]*-[0-9]{3}"
 RULE_ID_RE = re.compile(RULE_ID)
@@ -61,12 +80,48 @@ RULE_KEYS = (
     "exceptions",
 )
 LIST_KEYS = ("applies", "source", "exceptions")
+
+
+class RuleOrigin(enum.Enum):
+    """Where a rule comes from: the handbook or the project's policy."""
+
+    HANDBOOK = "handbook"
+    POLICY = "policy"
+
+
+class RuleClassification(enum.Enum):
+    """How a rule is classified: Required, Recommended or both."""
+
+    REQUIRED = "Required"
+    RECOMMENDED = "Recommended"
+    REQUIRED_AND_RECOMMENDED = "Required+Recommended"
+
+
+class RuleSeverity(enum.Enum):
+    """The severity a rule carries."""
+
+    WARNING = "Warning"
+    CRITICAL = "Critical"
+
+
 RULE_VALUES = {
-    "origin": ("handbook", "policy"),
-    "classification": ("Required", "Recommended", "Required+Recommended"),
-    "severity": ("Warning", "Critical"),
+    "origin": tuple(value.value for value in RuleOrigin),
+    "classification": tuple(value.value for value in RuleClassification),
+    "severity": tuple(value.value for value in RuleSeverity),
 }
-EXCEPTION_KINDS = ("team-lead", "compelling-reason", "owner-approval", "project-exception", "none")
+
+
+class ExceptionKind(enum.Enum):
+    """A kind of exception a rule admits, as its exceptions line names it."""
+
+    TEAM_LEAD = "team-lead"
+    COMPELLING_REASON = "compelling-reason"
+    OWNER_APPROVAL = "owner-approval"
+    PROJECT_EXCEPTION = "project-exception"
+    NONE = "none"
+
+
+EXCEPTION_KINDS = tuple(kind.value for kind in ExceptionKind)
 MANIFEST_KEYS = ("version", "sources", "documents", "namespaces", "superseded", "retired")
 SOURCE_KEYS = ("id", "title", "url", "revision", "retrieved", "sha256", "snapshot")
 DOCUMENT_KEYS = ("path", "sha256", "namespaces", "sources")
@@ -1003,7 +1058,7 @@ def check(standards: Path, repo: Optional[Path], full: bool) -> int:
         print(
             "standards: --full needs --repo, the repository that owns the package", file=sys.stderr
         )
-        return EXIT_ERROR
+        return ExitCode.ERROR
     problems = []  # type: List[str]
     manifest = None  # type: Optional[Dict[str, object]]
     try:
@@ -1060,7 +1115,7 @@ def check(standards: Path, repo: Optional[Path], full: bool) -> int:
                 "standards: not checked here: source coverage and ARCH ownership, "
                 "which gda.py check runs in the GeniusDevAgent repository"
             )
-    return EXIT_ERROR if len(problems) > 0 else EXIT_OK
+    return ExitCode.ERROR if len(problems) > 0 else ExitCode.OK
 
 
 def resolve(
@@ -1115,7 +1170,7 @@ def resolve(
         if exceptions.is_file():
             result["exceptions"] = {"path": str(exceptions), "sha256": digest_file(exceptions)}
     print(json.dumps(result, indent=2, ensure_ascii=False))
-    return EXIT_OK
+    return ExitCode.OK
 
 
 def index(standards: Path, namespace: Optional[str], languages: Optional[List[str]]) -> int:
@@ -1165,7 +1220,7 @@ def index(standards: Path, namespace: Optional[str], languages: Optional[List[st
             {"version": manifest.get("version"), "rules": rules}, indent=2, ensure_ascii=False
         )
     )
-    return EXIT_OK
+    return ExitCode.OK
 
 
 def check_upstream(standards: Path, fetch: Callable[[str], str]) -> int:
@@ -1179,7 +1234,7 @@ def check_upstream(standards: Path, fetch: Callable[[str], str]) -> int:
         0 when every source is unchanged, 1 when any differs, 2 when any could not be fetched.
     """
     manifest = read_manifest(standards)
-    worst = EXIT_OK
+    worst = ExitCode.OK
     for source in cast(List[Dict[str, object]], manifest.get("sources", [])):
         if not isinstance(source.get("id"), str):
             continue
@@ -1189,7 +1244,7 @@ def check_upstream(standards: Path, fetch: Callable[[str], str]) -> int:
             text = extract_text(fetch(str(source.get("url", ""))))
         except (OSError, ValueError) as exc:
             print(f"{source_id}: fetch failed: {exc}")
-            worst = max(worst, EXIT_FETCH_FAILED)
+            worst = max(worst, ExitCode.FETCH_FAILED)
             continue
         digest = digest_bytes(text.encode("utf-8"))
         if digest == source.get("sha256"):
@@ -1208,7 +1263,7 @@ def check_upstream(standards: Path, fetch: Callable[[str], str]) -> int:
             lineterm="",
         ):
             print(line)
-        worst = max(worst, EXIT_ERROR)
+        worst = max(worst, ExitCode.ERROR)
     return worst
 
 
@@ -1234,7 +1289,7 @@ def snapshot(standards: Path, fetch: Callable[[str], str]) -> int:
             print(f"{source['id']}: fetch failed: {exc}")
             failed = True
     if failed:
-        return EXIT_FETCH_FAILED
+        return ExitCode.FETCH_FAILED
     today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
     for source in cast(List[Dict[str, object]], manifest.get("sources", [])):
         text = fetched[str(source["id"])]
@@ -1243,7 +1298,7 @@ def snapshot(standards: Path, fetch: Callable[[str], str]) -> int:
         source["retrieved"] = today
         print(f"{source['id']}: snapshot written, {source['sha256'][:12]}")
     write_manifest(standards, manifest)
-    return EXIT_OK
+    return ExitCode.OK
 
 
 def freeze(standards: Path) -> int:
@@ -1266,13 +1321,13 @@ def freeze(standards: Path) -> int:
     if len(missing) > 0:
         for problem in missing:
             print(problem, file=sys.stderr)
-        return EXIT_ERROR
+        return ExitCode.ERROR
     write_manifest(standards, manifest)
     print(
         f"freeze: wrote {len(cast(List[object], manifest.get('documents', [])))} document hashes "
         f"to {label_path(standards, standards / MANIFEST_NAME)}"
     )
-    return EXIT_OK
+    return ExitCode.OK
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1339,7 +1394,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return freeze(standards)
     except (OSError, ValueError) as exc:
         print(exc, file=sys.stderr)
-        return EXIT_ERROR
+        return ExitCode.ERROR
 
 
 if __name__ == "__main__":

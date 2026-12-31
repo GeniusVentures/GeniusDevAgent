@@ -208,13 +208,13 @@ class StandardsToolTests(unittest.TestCase):
     def check(self, *args: object) -> List[str]:
         """Run the full check on the owning repository and require it to fail; return its lines."""
         code, out = self.run_tool("check", "--repo", self.root, "--full", *args)
-        self.assertEqual(code, tool.EXIT_ERROR, out)
+        self.assertEqual(code, tool.ExitCode.ERROR, out)
         return [line for line in out.splitlines() if line != ""]
 
     def assert_clean(self) -> None:
         """Require the full check to exit 0 and print only the pass line."""
         code, out = self.run_tool("check", "--repo", self.root, "--full")
-        self.assertEqual((code, out), (tool.EXIT_OK, "standards: ok\n"))
+        self.assertEqual((code, out), (tool.ExitCode.OK, "standards: ok\n"))
 
     def assert_reported(self, expected: str) -> None:
         """Require the full check to fail and one of its lines to contain the expected text."""
@@ -286,7 +286,7 @@ class StandardsToolTests(unittest.TestCase):
         """
         with mock.patch.object(tool, "fetch_url", side_effect=AssertionError("network used")):
             code, out = self.run_tool("resolve")
-        self.assertEqual(code, tool.EXIT_OK)
+        self.assertEqual(code, tool.ExitCode.OK)
         result = json.loads(out)
         self.assertEqual(result["version"], "1.0.0")
         self.assertEqual(
@@ -300,7 +300,7 @@ class StandardsToolTests(unittest.TestCase):
         code, out = self.run_tool(
             "resolve", "--languages", "Python, c++", "--review", "--repo", self.root
         )
-        self.assertEqual(code, tool.EXIT_OK)
+        self.assertEqual(code, tool.ExitCode.OK)
         result = json.loads(out)
         self.assertEqual(
             [Path(entry["path"]).name for entry in result["files"]],
@@ -315,14 +315,14 @@ class StandardsToolTests(unittest.TestCase):
         """resolve exits 1 on a missing document, an unknown language and a hash that differs."""
         (self.standards / "python.md").unlink()
         code, out = self.run_tool("resolve", "--languages", "python")
-        self.assertEqual(code, tool.EXIT_ERROR)
+        self.assertEqual(code, tool.ExitCode.ERROR)
         self.assertIn("python.md: missing", out)
         code, out = self.run_tool("resolve", "--languages", "nonsense")
-        self.assertEqual(code, tool.EXIT_ERROR)
+        self.assertEqual(code, tool.ExitCode.ERROR)
         self.assertIn("unknown language", out)
         write(self.standards / "cpp.md", CPP_DOC + "edited\n")
         code, out = self.run_tool("resolve", "--languages", "cpp")
-        self.assertEqual(code, tool.EXIT_ERROR)
+        self.assertEqual(code, tool.ExitCode.ERROR)
         self.assertIn("cpp.md: hash differs from the manifest", out)
 
     def test_check_passes_on_a_good_package(self) -> None:
@@ -404,13 +404,13 @@ class StandardsToolTests(unittest.TestCase):
                 )
                 write(self.standards / document, text)
                 if frozen:
-                    self.assertEqual(self.run_tool("freeze")[0], tool.EXIT_OK)
+                    self.assertEqual(self.run_tool("freeze")[0], tool.ExitCode.OK)
                 self.assert_reported(expected)
                 if original is None:
                     (self.standards / document).unlink()
                 else:
                     write(self.standards / document, original)
-                self.assertEqual(self.run_tool("freeze")[0], tool.EXIT_OK)
+                self.assertEqual(self.run_tool("freeze")[0], tool.ExitCode.OK)
         self.assert_clean()
 
     def test_check_reports_coverage_problems(self) -> None:
@@ -474,13 +474,13 @@ class StandardsToolTests(unittest.TestCase):
             with self.subTest(case=name):
                 if document is not None:
                     write(self.standards / "cpp.md", document)
-                    self.assertEqual(self.run_tool("freeze")[0], tool.EXIT_OK)
+                    self.assertEqual(self.run_tool("freeze")[0], tool.ExitCode.OK)
                 else:
                     write(self.snapshot, tool.extract_text(PAGE_HTML) + "Required: extra.\n")
                 self.assert_reported(expected)
                 write(self.standards / "cpp.md", CPP_DOC)
                 write(self.snapshot, tool.extract_text(PAGE_HTML))
-                self.assertEqual(self.run_tool("freeze")[0], tool.EXIT_OK)
+                self.assertEqual(self.run_tool("freeze")[0], tool.ExitCode.OK)
         self.assert_clean()
 
     def test_check_reports_exceptions_problems(self) -> None:
@@ -509,8 +509,8 @@ class StandardsToolTests(unittest.TestCase):
             DOCS["coding-standards.md"]
             + build_rule("ARCH-001", "One owner", applies="all", **POLICY),
         )
-        self.assertEqual(self.run_tool("freeze")[0], tool.EXIT_OK)
-        self.assertEqual(self.run_tool("check")[0], tool.EXIT_OK)
+        self.assertEqual(self.run_tool("freeze")[0], tool.ExitCode.OK)
+        self.assertEqual(self.run_tool("check")[0], tool.ExitCode.OK)
         self.assert_reported("rules/cpp.md: missing, so ARCH-001 cannot be confirmed")
         write(self.root / "rules" / "cpp.md", "# C++ rules\n\n## Invariants\n")
         self.assert_reported(
@@ -533,7 +533,7 @@ class StandardsToolTests(unittest.TestCase):
         for args in ((), ("--repo", self.root)):
             with self.subTest(args=args):
                 code, out = run("check", "--standards", installed, *args)
-                self.assertEqual((code, out), (tool.EXIT_OK, PLAIN_PASS))
+                self.assertEqual((code, out), (tool.ExitCode.OK, PLAIN_PASS))
 
     def test_check_without_full_needs_no_rules_file_for_arch(self) -> None:
         """A plain check says nothing about ARCH when the repository has no rules/cpp.md.
@@ -545,9 +545,9 @@ class StandardsToolTests(unittest.TestCase):
             DOCS["coding-standards.md"]
             + build_rule("ARCH-001", "One owner", applies="all", **POLICY),
         )
-        self.assertEqual(self.run_tool("freeze")[0], tool.EXIT_OK)
+        self.assertEqual(self.run_tool("freeze")[0], tool.ExitCode.OK)
         code, out = self.run_tool("check", "--repo", self.root)
-        self.assertEqual((code, out), (tool.EXIT_OK, PLAIN_PASS))
+        self.assertEqual((code, out), (tool.ExitCode.OK, PLAIN_PASS))
         self.assert_reported("rules/cpp.md: missing, so ARCH-001 cannot be confirmed")
 
     def test_check_without_full_still_requires_a_coverage_table(self) -> None:
@@ -556,9 +556,9 @@ class StandardsToolTests(unittest.TestCase):
         The plain check reports it too.
         """
         write(self.standards / "cpp.md", CPP_DOC.split("\n## Source coverage")[0] + "\n")
-        self.assertEqual(self.run_tool("freeze")[0], tool.EXIT_OK)
+        self.assertEqual(self.run_tool("freeze")[0], tool.ExitCode.OK)
         code, out = self.run_tool("check", "--repo", self.root)
-        self.assertEqual(code, tool.EXIT_ERROR, out)
+        self.assertEqual(code, tool.ExitCode.ERROR, out)
         self.assertIn("standards/cpp.md: no '## Source coverage' section for its source pages", out)
 
     def test_check_full_needs_a_repo(self) -> None:
@@ -567,7 +567,7 @@ class StandardsToolTests(unittest.TestCase):
         self.assertEqual(
             (code, out),
             (
-                tool.EXIT_ERROR,
+                tool.ExitCode.ERROR,
                 "standards: --full needs --repo, the repository that owns the package\n",
             ),
         )
@@ -577,19 +577,19 @@ class StandardsToolTests(unittest.TestCase):
         self.snapshot.unlink()
         self.assert_reported("standards/sources/cpp.txt: missing")
         code, out = self.run_tool("check", "--repo", self.root)
-        self.assertEqual((code, out), (tool.EXIT_OK, PLAIN_PASS))
+        self.assertEqual((code, out), (tool.ExitCode.OK, PLAIN_PASS))
 
     def test_check_full_reports_a_tampered_snapshot(self) -> None:
         """A tampered snapshot is reported by the full check and by nothing else."""
         write(self.snapshot, tool.extract_text(PAGE_HTML) + "Required: extra.\n")
         self.assert_reported("standards/sources/cpp.txt: hash differs from the manifest")
         code, out = self.run_tool("check", "--repo", self.root)
-        self.assertEqual((code, out), (tool.EXIT_OK, PLAIN_PASS))
+        self.assertEqual((code, out), (tool.ExitCode.OK, PLAIN_PASS))
 
     def test_index_output_shape_and_filters(self) -> None:
         """index prints the version and each rule's fields, filtered by namespace or languages."""
         code, out = self.run_tool("index")
-        self.assertEqual(code, tool.EXIT_OK)
+        self.assertEqual(code, tool.ExitCode.OK)
         result = json.loads(out)
         self.assertEqual(result["version"], "1.0.0")
         self.assertEqual(
@@ -630,18 +630,18 @@ class StandardsToolTests(unittest.TestCase):
         before = (self.standards / "manifest.json").read_bytes(), self.snapshot.read_bytes()
         with mock.patch.object(tool, "fetch_url", return_value=PAGE_HTML) as fetch:
             code, out = self.run_tool("upstream")
-        self.assertEqual(code, tool.EXIT_OK)
+        self.assertEqual(code, tool.ExitCode.OK)
         self.assertIn("cpp: unchanged", out)
         fetch.assert_called_once_with("https://example.invalid/cpp/")
         with mock.patch.object(tool, "fetch_url", return_value=CHANGED_HTML):
             code, out = self.run_tool("upstream")
-        self.assertEqual(code, tool.EXIT_ERROR)
+        self.assertEqual(code, tool.ExitCode.ERROR)
         self.assertIn("cpp: changed", out)
         self.assertIn("-Intro.", out)
         self.assertIn("+Intro, revised.", out)
         with mock.patch.object(tool, "fetch_url", side_effect=OSError("unreachable")):
             code, out = self.run_tool("upstream")
-        self.assertEqual(code, tool.EXIT_FETCH_FAILED)
+        self.assertEqual(code, tool.ExitCode.FETCH_FAILED)
         self.assertIn("cpp: fetch failed: unreachable", out)
         self.assertEqual((self.standards / "manifest.json").read_bytes(), before[0])
         self.assertEqual(self.snapshot.read_bytes(), before[1])
@@ -656,17 +656,17 @@ class StandardsToolTests(unittest.TestCase):
             code, out = self.run_tool("snapshot")
         self.assertEqual(
             (code, self.snapshot.read_bytes(), (self.standards / "manifest.json").read_bytes()),
-            (tool.EXIT_FETCH_FAILED, tool.extract_text(PAGE_HTML).encode("utf-8"), before),
+            (tool.ExitCode.FETCH_FAILED, tool.extract_text(PAGE_HTML).encode("utf-8"), before),
         )
         with mock.patch.object(tool, "fetch_url", return_value=CHANGED_HTML):
             code, out = self.run_tool("snapshot")
-        self.assertEqual(code, tool.EXIT_OK)
+        self.assertEqual(code, tool.ExitCode.OK)
         self.assertEqual(self.snapshot.read_text(encoding="utf-8"), tool.extract_text(CHANGED_HTML))
         source = self.read_manifest()["sources"][0]
         self.assertEqual(source["sha256"], tool.digest_file(self.snapshot))
         self.assertNotEqual(source["retrieved"], "2026-12-01")
         with mock.patch.object(tool, "fetch_url", return_value=CHANGED_HTML):
-            self.assertEqual(self.run_tool("upstream")[0], tool.EXIT_OK)
+            self.assertEqual(self.run_tool("upstream")[0], tool.ExitCode.OK)
         self.assert_clean()
 
     def test_freeze_rewrites_document_hashes(self) -> None:
@@ -677,7 +677,7 @@ class StandardsToolTests(unittest.TestCase):
         write(self.standards / "python.md", DOCS["python.md"] + "More text.\n")
         self.assert_reported("python.md: hash differs from the manifest")
         code, out = self.run_tool("freeze")
-        self.assertEqual(code, tool.EXIT_OK)
+        self.assertEqual(code, tool.ExitCode.OK)
         self.assertIn("freeze: wrote 6 document hashes", out)
         manifest = self.read_manifest()
         self.assertEqual(
@@ -691,7 +691,7 @@ class StandardsToolTests(unittest.TestCase):
         self.assert_clean()
         (self.standards / "python.md").unlink()
         code, out = self.run_tool("freeze")
-        self.assertEqual(code, tool.EXIT_ERROR)
+        self.assertEqual(code, tool.ExitCode.ERROR)
         self.assertIn("python.md: missing", out)
         self.assertEqual(
             json.loads(json.dumps(manifest["documents"])), self.read_manifest()["documents"]
@@ -703,7 +703,7 @@ class StandardsToolTests(unittest.TestCase):
         self.assertEqual(self.check(), ["standards/manifest.json: package missing"])
         code, out = self.run_tool("resolve")
         self.assertEqual(
-            (code, out), (tool.EXIT_ERROR, "standards/manifest.json: package missing\n")
+            (code, out), (tool.ExitCode.ERROR, "standards/manifest.json: package missing\n")
         )
 
 
