@@ -416,7 +416,7 @@ The conditions were rewritten by hand, so a read-only pass compared each one wit
 Revised in the completion pass. Items the pass completed are gone from this list: the formatter and linter, the enums, and the fleet updater tests' dependence on the machine's signing configuration.
 
 1. **An independent review of everything after `c245be5`.** The last verdict an engine gave is round 2's. The routine budget was exhausted, and the one attempt authorized on 2026-12-23 ended without a verdict. On 2026-12-31 the owner authorized one more attempt, provided the trusted base policy permits it and without resetting counters, bypassing the launcher or weakening the policy. That condition is open: the base policy permits an owner-authorized extension, but the launcher on this branch, the only approved path, is capped at one extension per gate and that one is spent. Disposition: the owner approves amending rule 5 and the launcher so that one further attempt is admitted per recorded owner authorization, or reviews the change in the pull request. The decision record holds the detail.
-2. **Whether this repository adopts its own evidence gate.** `.planning/config.json` does not exist at the base revision, so `gda.py gsd evidence` has no reviewer configuration to check against for this repository's own pull requests. That is a separate decision.
+2. **Whether this repository adopts its own GSD configuration and evidence gate.** Investigated on 2026-12-31 as the owner directed; nothing was changed. It cannot work yet. `main` has no `.planning/config.json`, so `gda.py gsd configure .` exits 1, and the gate reads the reviewer configuration from the base revision and refuses every record, this pull request's included. Adopting it is a policy change with a cost on every later pull request, a GSD task folder and an independent review, and it takes three steps after this pull request and PRs #32 and #34 merge: a pull request that adds the configuration and is itself exempt from the gate, a check that runs the gate from the approved revision of `main` and not from the candidate's own files, and the owner making that check required. PRs #34, #32, #26 and #25 carry no GSD records and would all be refused the day the check becomes required. Disposition: the owner decides. The record of the separate pull request that fixes how this repository reads its own rules holds the detail.
 3. **A repository-wide reformat of the five untouched Python files.** They are the debt baseline the ruff configuration excludes; the table under "Existing untouched-file debt" lists what each lacks. `CLEAN-035` reserves a reformat of files a change did not touch for the owner's approval. Until then a change that touches one of them brings the whole file into compliance, and `tests/test_tooling.py` fails until it does.
 4. **The mypy pass stays excepted** (`GDA-PY-MYPY`, `PY-033`), by the owner's decision of 2026-12-23. ruff formats and lints and does not type-check.
 5. **The TypeScript page contradicts itself** on camelCase for variables and parameters: its summary table says Required, its body says Recommended. Both are reproduced as printed. The correction belongs on the page.
@@ -432,7 +432,7 @@ Revised in the completion pass. Items the pass completed are gone from this list
 - The Markdown parser reads headings, fences and comments only. It does not parse blockquotes, setext headings, inline code spans or list structure beyond a fence opened on a list-item line.
 - The `ARCH` invariants are stated in full only in the managed block for repositories that adopt the `core` and `cpp` sections. A repository that adopts Dart, Python or TypeScript alone does not receive them.
 - `standards_tool.py` is one module of about thirteen hundred lines. It stays one file so that a skill folder is complete on its own.
-- No production repository is changed from this branch. Adoption is exercised with temporary fixture repositories only.
+- No production repository is changed from this branch. Adoption is exercised with temporary fixture repositories and one temporary clone of a real repository, from which nothing was pushed.
 - Five Python files that no change had touched are outside the formatter and the linter until a change touches them. They are pinned by content, listed under "Existing untouched-file debt".
 - The ruff configuration, the lint job and the debt baseline were added in a change whose independent review is blocked. They have had the same-model architecture review recorded below and no engine's review.
 
@@ -583,8 +583,9 @@ What the preparation covers, and what it does not replace:
 | The same-model passes | Enforcement, the owner's requirements, documentation against the tool, handbook fidelity | Independence |
 | The equivalence check | The cleanup's 269 rewritten conditions, strings and names | A review of the logic that was not rewritten |
 | The suite and the repository checks | The behavior the tests state | A review |
+| The consumer pilot | The adoption on a real consumer, the rules loaded and applied, the gate's refusals and its one acceptance | Independence; a review of this change's own code |
 
-When this was written, two commits changed code after the revision that attempt reviewed, `64dcc35` and `a213645`. The completion pass below adds thirteen more. Each has its tests and the same-model checks that section names, and none has an engine's review.
+When this was written, two commits changed code after the revision that attempt reviewed, `64dcc35` and `a213645`. The completion pass below adds thirteen more, and the pilot's fix and what followed it four more, `cb2ae84`, `afa1651`, `24cc65e` and `2cc1d12`. Each has its tests and the same-model checks that section names, and none has an engine's review.
 
 On its own account, and not as engine findings, the calling reviewer judged that the items recorded for the owner are the owner's to decide in the pull request and not defects in this change, with one exception it called a real tension: the closed vocabularies are tuples of strings while the change's own `PY-010` is Required. It raised the exception gap that `64dcc35` and `a213645` close. It recorded a lesson for any future attempt: a prompt of 56.8 KiB carrying 23 findings to re-verify did not finish in 300 seconds.
 
@@ -597,6 +598,8 @@ On its own account, and not as engine findings, the calling reviewer judged that
 - **The external review budget for gate `pr` was exhausted** after two attempts on 2026-12-23. The owner authorized one further attempt. It ran on 2026-12-30 and timed out at the launcher's limit without a result, so the gate is blocked.
 - **The first CI run on the completion pass failed one test on Windows.** A fixture wrote a path into a git configuration the way `str()` writes it on Windows, and git refuses a backslash it cannot read as an escape. Diagnosed from the job's log, reproduced without Windows, fixed in `7a61b53`.
 - **One second reader of the completion pass's audit stalled** inside one tool call for more than forty minutes and was stopped. The four others had finished, and the stalled one's auditor had. Its findings were checked by the orchestrator against the code; one of them was refuted by an experiment, which the completion pass records.
+- **The consumer pilot found a defect in this change's own tool.** The index, filtered by a language, listed no C++ rule. Fixed at its source in `cb2ae84`.
+- **The pilot's second review did not reach the gate's acceptance after a fix.** The engine raised three new true findings, a correct outcome, and the fixture's budget was spent. The consumer pilot section states what ran and what did not.
 
 ## Completion pass (owner directive of 2026-12-30)
 
@@ -636,6 +639,42 @@ The same review proposed that a finding cite a file of the record and that the s
 
 **The owner's decisions of 2026-12-31.** The ruff adoption, the git signing isolation and the enum conversion are approved. The fix of this repository's own rule consumption goes into a separate pull request, a live consumer pilot precedes the fleet rollout, and PR #37 is to be coordinated with PR #34 before merging and not expanded further. One additional independent review attempt is authorized under a condition that is still open. The decision record holds all of it, under "Owner decisions after the completion pass".
 
+### Consumer pilot (2026-12-31)
+
+**The directive.** Before the fleet rollout, a live consumer pilot: one task with a known standards violation and one with no covered-language source. It is to confirm that the agents load the correct rules, apply them and produce valid review evidence.
+
+**The fixture.** A temporary shallow clone of the local checkout of the Super Contract Store (C++ and Dart, at `071c5aa`), with its remote removed so that nothing could be pushed. The change at `bc303f3` was installed into a temporary home folder, and the clone adopted it with the README's commands, `gda.py rules add --sections core,cpp` and `gda.py gsd configure`. The README's three verification commands exited 0 on the clone. Its managed block is pinned at `bc303f3`, and its own configuration names `codex` as its reviewer. Nothing was installed into the real home folder: no file under the folders its installer writes to there is newer than the install's log, and it holds no copy of the new skill.
+
+**How it ran.** A fresh agent acted as the calling reviewer from the two skills in the temporary home. It wrote a prompt of about 3 KB that held paths and commands, launched the engine through the launcher installed in the temporary home, checked the result against the source, wrote the review record and ran the real gate. A second agent, independent of the first, then ran the gate commands again, read the artifacts and tried to refute each claim. Three engine runs in all, each under a minute, each through the launcher with its row in the clone's own attempts database. The database was read afterwards: one row per run and no other.
+
+| Pilot | What the engine returned | What proves it read the rules | The gate |
+| --- | --- | --- | --- |
+| A. A new C++ file with a planted violation: unnamed constants, an `if` without braces, a misnamed parameter and no documentation | `CHANGES_REQUESTED` for the exact head. Ten findings, each checked true and none Info: `CPP-020` (critical, and it also gives the wrong result the file returns), `CPP-007`, `CPP-018`, `CPP-003`, `CPP-004`, `CPP-006`, `CPP-008`, `CPP-021`, `CPP-028`, `CPP-029` | Those IDs are defined only in `cpp.md`, which `resolve` lists. The prompt's own index output held no C++ rule, so they could not come from it. In both rounds the engine also cited `CLEAN-039`, and in the second `CLEAN-011`. Both are defined only in `cleanup.md`, which `resolve` does not list and no prompt named | Refused the honest record, exit 1: the review gate is not approved. Refused a copy with `gate_verdict` changed to `APPROVED`, exit 1, naming the block's disposition. Called directly on that copy's block with its disposition changed to `pass`, the gate's check refuses by finding ID, `F1` |
+| A, after a fix | `CHANGES_REQUESTED` again: three new true findings, `CLEAN-011`, `CORE-021` and `CPP-065`, and the ten corrections confirmed | Same | Refused, exit 1. The gate's acceptance after a fix was not reached, because the fixture's budget of two attempts was spent |
+| B. A change to documentation only: one sentence in a README and the task's own two records | `APPROVED` | Outcome `not_applicable`, with a reason that is true of the diff; no standard reviewed | **Accepted, exit 0**, on the record as committed |
+
+Each record holds one evidence block in the contract's shape, and the gate's message names the reason each time.
+
+**What the pilot does not show.**
+- That the gate accepts a record after a fix on a C++ change. The second review raised three new true findings and the fixture's budget was spent. On pilot A's second block the acceptance path ran in memory only: with the findings recorded as fixed and the disposition `pass`, the gate's check of the block returns no problem. Whether the whole gate then accepts such a record on a C++ change was not run.
+- Whether the engine executed the `resolve` and `index` commands. The launcher keeps no transcript. What it read is proven by what it cited.
+- The judgement behind pilot B's outcome. Its prompt named the outcome word for a change with no covered language. What holds that outcome to the diff is the gate: given the same block with a source file added to the change, it refuses, because the file was changed and is not among the reviewed files.
+- A session that loads the skill through this machine's own GSD configuration. The pilot's reviewer was told to apply the skills from the temporary home by their path. Registering the skill in the real configuration would have adopted unapproved policy there.
+
+**A defect the pilot found, fixed in `cb2ae84`.** `standards_tool.py index --languages cpp`, the command that lists the rule IDs of one language, exited 0 and listed 99 rules with no C++ rule: none of the 65 `CPP` and none of the 9 `ARCH`. The C++ rules name their language as the handbook page does, `C++`. The filter lowercased that to `c++` and compared it with `cpp`, and the alias that maps one to the other was applied to the command line alone. No other language was affected, and the gate was not either, because it reads the index without the filter. The index now lists 186 rules for `cpp`. Both sides of the comparison go through one function, `canonical_language`. Two tests cover it: the fixture package filtered by `cpp` and by `C++`, and the real package filtered by each of its four languages. Checked by mutation: with the old filter both fail. The pilot's result did not depend on the fix, because its reviewer read `cpp.md` directly.
+
+**Two corrections the re-review of that fix named, made in `afa1651` and `24cc65e`.** A fresh read-only agent applied the installed `architecture-review` skill to the two code commits after `4e241df` and approved the complete diff at `cb2ae84`, with no blocker and no warning. It left three infos. Two were corrections to code this change adds, so they are made here and not left for a later pull request:
+- `--languages ""` printed no rule and exited 0, where `resolve` with the same value loads every language. The parser returned an empty list where its own contract says `None`. Both commands now see no filter, and one test pins the empty value for both.
+- The languages the gate accepts and the languages the tool knows are two vocabularies, and nothing tied them. One test now fails when they differ.
+
+Their own re-review left one more info, closed in `2cc1d12`, a commit that changes tests only: every language the gate accepts has a file suffix in its map, and one hand-written copy of the four names, in the test of the skill's example, is gone.
+
+The design record holds the reasoning, in parts 21 and 22.
+
+**Two observations, neither a defect of this change.**
+- The Codex CLI wrote its own session records under the real `.codex` folder during the three runs, as it does for any review. The launcher passes the environment through and does not isolate that folder.
+- `gda.py rules check --latest` on the clone exits 1, because the checkout it was installed from has moved past the block's commit by one commit that changes no rule. The block names a commit, and a commit is always behind the source. This is the design. It was known and is recorded because the pilot is the first time it was watched live, and because it bears on how this repository should read its own rules.
+
 ### Existing untouched-file debt
 
 Five Python files were touched by no change when the standard was adopted. They are excluded from ruff and pinned by content in `tests/test_tooling.py`. This is the record `CLEAN-041` asks for, measured with `ast` on these files. The recommended action is the same for each: the change that touches the file brings the whole file into compliance and removes its exclusion.
@@ -650,7 +689,7 @@ Five Python files were touched by no change when the standard was adopted. They 
 
 ### Final verification of the completion pass
 
-At `4e241df`, the last commit that changes product code, every exit code captured directly by the orchestrator on macOS. One commit follows it, `7a61b53`, which changes one test fixture; its three runs are the last rows.
+At `4e241df`, at the time the last commit that changes product code, every exit code captured directly by the orchestrator on macOS. The commits after it that change code, `7a61b53`, `cb2ae84`, `afa1651`, `24cc65e` and `2cc1d12`, have their own rows at the end of the table.
 
 | Check | Result |
 | --- | --- |
@@ -670,8 +709,22 @@ At `4e241df`, the last commit that changes product code, every exit code capture
 | At `7a61b53`: Python 3.14.7 | `Ran 228 tests in 143.747s`, `OK`, exit 0 |
 | At `7a61b53`: Python 3.9.6 | `Ran 228 tests in 121.257s`, `OK`, exit 0 |
 | At `7a61b53`: Python 3.9.6, with every text-mode write turned LF into CRLF as Windows does | `Ran 228 tests in 120.460s`, `OK`, exit 0 |
+| At `cb2ae84`, the index fix, its two files as committed: Python 3.14.7 | `Ran 229 tests in 139.240s`, `OK`, exit 0 |
+| At `cb2ae84`: Python 3.9.6 | `Ran 229 tests in 117.520s`, `OK`, exit 0 |
+| At `cb2ae84`: `ruff format --check` and `ruff check` | exit 0 each |
+| At `cb2ae84`: `python3 gda.py check` and `python3 gda.py rules check .` | exit 0 each; `rules check: ok` |
+| At `cb2ae84`: `python3 gda.py standards check` | `standards: ok`, exit 0 |
+| `standards_tool.py index --languages cpp` | Before the fix, 99 rules and no C++ rule. At `cb2ae84`, 186 rules: CORE 18, ARCH 9, CPP 61, REV 34, CLEAN 42, AUTO 22 |
+| At `24cc65e`, the two corrections, the three files as committed: Python 3.14.7 | `Ran 230 tests in 209.705s`, `OK`, exit 0 |
+| At `24cc65e`: Python 3.9.6 | `Ran 230 tests in 118.507s`, `OK`, exit 0 |
+| At `24cc65e`: `ruff format --check` and `ruff check` | exit 0 each |
+| At `24cc65e`: `python3 gda.py check` and `python3 gda.py standards check` | exit 0 each; `standards: ok` |
+| `standards_tool.py index --languages ""` | Before the fix, no rule, exit 0. At `afa1651`, 314 rules, the same as with no filter |
+| At `2cc1d12`, a commit that changes tests only: Python 3.14.7 | `Ran 230 tests in 142.981s`, `OK`, exit 0 |
+| At `2cc1d12`: Python 3.9.6 | `Ran 230 tests in 120.460s`, `OK`, exit 0 |
+| At `2cc1d12`: `ruff format --check`, `ruff check`, `python3 gda.py check` and `python3 gda.py standards check` | exit 0 each; `standards: ok` |
 
-The suite held 212 tests before the pass and holds 228 now: three for the git isolation, one for the debt baseline, ten for the evidence contract, one for the policy rules, and one for the install state.
+The suite held 212 tests before the pass and holds 230 now: three for the git isolation, one for the debt baseline, ten for the evidence contract, one for the policy rules, one for the install state, one for the index filter and one for the languages of the gate. The signing home and the Windows text simulation were not run again after `7a61b53`; the fixes since run no git and write no file. The Windows job of CI runs on the pushed head, and this record does not predict its result.
 
 **The behavior-preserving commits.** `07d5923` (the formatter), `275d31e` (the fleet updater tests) and the three enum commits were each verified against what they replaced. The formatted files parse to the same syntax trees, with no string constant changed. The fleet updater tests keep their 25 names and their assertion calls. The enum commits kept every string constant, and their command-line output is byte-identical. Each commit that changes behavior was checked by a test that fails without it; the install-state test and the class cleanup of the isolation tests were checked by mutation.
 
@@ -691,6 +744,8 @@ The suite held 212 tests before the pass and holds 228 now: three for the git is
 
 **The architecture gate ran again.** A fresh read-only agent applied the installed `architecture-review` skill, after confirming that it is byte-identical to the base, to the complete diff at `9f69142` and then at `4e241df`. Its verdict is `APPROVED` at both heads: no blocker, four warnings at the first and none open at the second. Each warning is closed in `117fc8a` and `4e241df`. It judged the ruff adoption authorized under the owner's section 14 and the exclusion of the five untouched files the correct reading of `CLEAN-035`, and it found no assertion weakened. Its record is the re-review section of `261223-fyc-ARCHITECTURE-REVIEW.md`. It is the same-model gate the repository's instructions require before a phase. It is not the independent engine review.
 
+**The gate ran on the pilot's fix and on what followed it.** A fresh read-only agent applied the installed skill, which the orchestrator had compared with the base file by file, to the two code commits after `4e241df`, `7a61b53` and `cb2ae84`. Its verdict for the complete diff at `cb2ae84` is `APPROVED`: no blocker, no warning, three infos. Two became the corrections in `afa1651` and `24cc65e`. The same skill, in a fresh agent each time, reviewed those two and approved the complete diff at `24cc65e` with one info, and then reviewed the test-only commit that closes it and approved at `2cc1d12`. One info is left standing there: a third hand copy of the four language names in a fixture of the evidence tests, which fails loudly if it drifts. It is left as it is. The records are the last three sections of `261223-fyc-ARCHITECTURE-REVIEW.md`. Same-model gate. Not the independent review.
+
 
 ## User Setup Required
 
@@ -700,15 +755,15 @@ Consumers adopt through the existing workflow after the pull request merges. Sec
 
 ## Next Phase Readiness
 
-- The implementation and the local verification are complete through the completion pass, and no known defect is left open. One requirement is not satisfied: the independent review of the code after `c245be5`. Its budget is exhausted and its one authorized attempt ended without a verdict. The owner's instruction for that outcome is to keep the draft pull request and report the blocked gate accurately. That is the state. No merge and no self-approval.
+- The implementation and the local verification are complete through the completion pass and the consumer pilot, and no known defect is left open. One requirement is not satisfied: the independent review of the code after `c245be5`. Its budget is exhausted, its one authorized attempt ended without a verdict, and the further attempt the owner authorized on 2026-12-31 waits on the condition recorded under "What stays open for the owner". The owner's instruction for that state is to keep the draft pull request and report the blocked gate accurately. That is the state. No merge and no self-approval.
 - Open PR #34, the module split, overlaps this branch on `gda.py`, `README.md` and every test module. Whichever lands second re-applies its changes on top of the other.
 
 ## Self-Check
 
-The orchestrator's own checks pass. Every deliverable the owner's sections 3 to 18 name is on the branch, and each gap the audit confirmed is closed in a commit the table names. `gda.py check` exits 0, the package validates with 314 rules, ruff's two checks pass, and the suite passes on Python 3.9.6, 3.11.6 and 3.14.7, under a signing home, with signing through the environment, and with Windows text writes simulated. Every test result in this record comes from a run whose exit code was captured directly. The same-model checks that prepared the independent review are named as such wherever they are cited.
+The orchestrator's own checks pass. Every deliverable the owner's sections 3 to 18 name is on the branch, and each gap the audit confirmed is closed in a commit the table names. `gda.py check` exits 0, the package validates with 314 rules, ruff's two checks pass, and the suite passes on Python 3.9.6, 3.11.6 and 3.14.7, under a signing home, with signing through the environment, and with Windows text writes simulated. At `cb2ae84` and at the commits after it the suite passes on Python 3.9.6 and 3.14.7. The consumer pilot ran live on a consumer and confirmed the adoption. It found one defect, which is fixed, with two corrections that the re-review of that fix named. Every test result in this record comes from a run whose exit code was captured directly. The same-model checks that prepared the independent review are named as such wherever they are cited.
 
-One requirement is not met. The independent review is blocked, because the one authorized attempt ended without a verdict. The pull request stays a draft and says so. Nothing after `c245be5` has been reviewed by an independent engine.
+One requirement is not met. The independent review is blocked, because the one authorized attempt ended without a verdict and the condition on the further attempt is open. The pull request stays a draft and says so. Nothing after `c245be5` has been reviewed by an independent engine.
 
 ---
 *Phase: 261223-fyc*
-*Status: incomplete at `7a61b53`: the independent review gate is blocked.*
+*Status: incomplete at `2cc1d12`: the independent review gate is blocked.*

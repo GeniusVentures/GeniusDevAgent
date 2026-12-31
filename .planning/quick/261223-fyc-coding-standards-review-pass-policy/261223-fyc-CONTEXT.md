@@ -233,6 +233,7 @@ Inventory as planned. Review rounds 1 and 2 changed more; the counts below descr
 - Keep PR #37 in draft until the independent review requirement is satisfied. Coordinate with PR #34 before merging; material changes caused by conflict resolution require review. Do not expand the scope of PR #37 further.
 - In the separate pull request: verify rule loading in fresh Claude Code and Codex sessions and after context compaction; preserve the trusted-base review requirements for policy changes; investigate self-adoption of the existing GSD configuration and evidence checks; prefer existing mechanisms over new scripts, tools, gates or duplicated documentation; add the minimum regression tests.
 - Before the fleet rollout, run a live consumer pilot with a known standards violation and a task with no covered-language source, and confirm that the agents load the correct rules, apply them and produce valid review evidence.
+  - Done on 2026-12-31, on a temporary clone of a real repository from which nothing was pushed. Both pilots confirmed the adoption: the engine loaded the installed package, reported every planted violation under a C++ rule of the package and recorded a block the gate could check, and a documentation-only change recorded `not_applicable`, which the gate accepted. The gate refused a record that was not approved and a copy with its approval forged. The pilot's second review raised three new true findings, so the gate's acceptance after a fix on a C++ change was not reached. The pilot found one defect in the index's language filter, fixed in `cb2ae84` (part 21). The summary holds the detail.
 - Use native editing tools. No generated scripts to edit source files. No unfinished implementations, placeholder logic or unauthorized TODOs.
 
 ### Directed (2026-12-23)
@@ -601,5 +602,27 @@ Verified: the suite on Python 3.9 and 3.14, twenty-nine command-line texts and s
 One commit message of that conversion overstates. `1900cc8` says behavior is unchanged, and for a state file holding `null` it was not: the condition it wrote, `len(state) == 0`, raised where the truthiness test had said that nothing is installed. Two commits later `9f69142` replaced it with a test that the state is a record, which refuses every malformed file. The suite had no case for a malformed state file, which is why the commit's checks were green. It has one now.
 
 Two conditions in `gda.update` relied on truthiness (`PY-011`). The first now tests that the state read from disk is a record and not only that it is empty (`9f69142`): a hand-edited state file holding `null`, a number or a list made the command fail on its first access to the record, and it now refuses with the message of a missing one. One new test covers a missing file and four malformed ones; with the earlier condition, the list case fails it.
+
+### 21. The language filter of the index (consumer pilot, 2026-12-31)
+
+The pilot ran `standards_tool.py index --languages cpp` and received 99 rules with no C++ rule. The C++ page names its language in each rule's `applies` as the handbook page does, `C++`. The filter lowercased each value and compared it with the language's own name, `cpp`. The alias that maps one to the other, `LANGUAGE_ALIASES`, existed, and it was applied to the name given on the command line alone. No test filtered the index by `cpp`.
+
+The fix, `cb2ae84`, applies that alias to both sides. One function, `canonical_language`, holds the step: strip, lowercase and map through the alias. The command line's lookup calls it and the filter calls it, so a language name is normalized in one place. No page, manifest or snapshot changes. The gate is not affected either way: it reads the index without the filter.
+
+Rewriting the pages so that each C++ rule says `cpp` was the alternative. It is rejected. The pages reproduce the handbook as printed, and a filter should know the language's own name for it.
+
+Two tests cover it. The fixture package filtered by `cpp` and by `C++` proves the alias in both directions. The real package filtered by each of its four languages proves that no other language has the same defect. For C++ the expected set leaves out the four rules of the page that apply to build files and to generated files only, `CPP-058` to `CPP-061`, and includes the architecture invariants, which apply to C++ although they live in the entry point. With the old filter both tests fail.
+
+### 22. Two corrections the re-review of that fix named (2026-12-31)
+
+A fresh read-only agent applied the installed `architecture-review` skill to the two code commits after `4e241df` and approved the complete diff at `cb2ae84`, with no blocker and no warning. It left three infos. Two were corrections to code this change adds, so they are made here.
+
+**An empty language list.** `split_languages` returned an empty list for a value that names no language, although its contract says `None` when none was given. The two commands then disagreed. `resolve` treats an empty list as no filter and loads every language. `index` filtered by an empty set, printed no rule and exited 0. A caller that builds the list from a diff could read "no rule applies" from an empty change, which is the same misleading answer the pilot met. The parser now returns `None` when no name remains, so both commands see no filter. A command line that names a language nobody knows is still refused by name. One test pins the empty value for both commands. With the old parser it fails.
+
+**The languages of the gate and of the package.** The gate accepts the language of an evidence block by membership in `EVIDENCE_LANGUAGES`, its own vocabulary. The tool holds the same four names in `LANGUAGES`, and nothing tied the two. A language added to the package and not to the gate would be refused in every record that names it, and the refusal names the language, so the gap is loud when it is met. One test now fails when the two differ. The two stay separate vocabularies: the gate runs the tool as a command and reads the package through what it prints, and does not import it. Making them one is a change to that boundary and not a correction.
+
+The re-review of the two corrections found the same names in two more places. The gate maps each file suffix to a language, and a language the gate accepts and no suffix maps to would never be required in a record, with nothing to say so. The same test now holds the suffix map to the vocabulary (`2cc1d12`). The test of the skill's example read the example's languages against a hand-written tuple of the four names. It reads them against the gate's vocabulary now, as an earlier finding had the gate's key list read against its own.
+
+The third info was that the summary still named `4e241df` as the last commit that changes product code. The summary names the current head.
 
 </design>
