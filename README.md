@@ -239,9 +239,13 @@ Then run:
 ```
 python3 gda.py check
 python3 -m unittest discover -s tests -v
+ruff format --check
+ruff check
 ```
 
 `check` validates the frontmatter of every skill and agent and that each rule section exists. Never hand-edit installed files under your home folder; change the source and run `python3 gda.py update`.
+
+`ruff` is the repository's formatter and linter, a development tool that `gda.py` does not depend on. Use the version `.github/workflows/ci.yml` installs; `pyproject.toml` holds its configuration. The Python files it lists under `extend-exclude` had not been touched when the coding standards were adopted and are excluded until a change touches one: that change brings the whole file into compliance and removes its exclusion. `tests/test_tooling.py` fails when an excluded file no longer matches the baseline it records.
 
 ## Required GSD PR evidence check
 
