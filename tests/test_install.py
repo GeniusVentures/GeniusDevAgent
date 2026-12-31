@@ -341,6 +341,25 @@ class InstallTests(unittest.TestCase):
         self.assertIn(str(self.root), out)
         self.assertIn(str(other), out)
 
+    def test_update_refuses_on_a_state_that_is_no_install_record(self) -> None:
+        """update says nothing is installed when the state file is missing or holds no record.
+
+        A hand-edited file that holds null, a number or a list is no record either: the command
+        refuses instead of failing on its first access to the record.
+        """
+        for content in (None, "null\n", "0\n", "false\n", '["x"]\n'):
+            with self.subTest(state=content):
+                folder = self.home / gda.STATE.parent
+                shutil.rmtree(str(folder), ignore_errors=True)
+                if content is not None:
+                    folder.mkdir()
+                    (folder / gda.STATE.name).write_text(content, encoding="utf-8")
+                with mock.patch.object(gda, "install") as inst:
+                    code, out = run(gda.update, self.root, self.home, self.env)
+                self.assertEqual(code, 1)
+                self.assertIn("not installed", out)
+                inst.assert_not_called()
+
     def test_install_copies_the_tool_and_standards_into_both_skill_folders(self) -> None:
         """install puts the tool and the standards documents into both skill folders, identical.
 

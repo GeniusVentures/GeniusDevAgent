@@ -763,7 +763,7 @@ def update(root: Path, home: Path, env: Mapping[str, str]) -> int:
         1 when nothing is installed or the pull fails; otherwise install's exit code.
     """
     state = _load_state(home)
-    if len(state) == 0:
+    if not isinstance(state, dict) or len(state) == 0:
         print("not installed: run install first", file=sys.stderr)
         return 1
     clone = state.get("clone")
