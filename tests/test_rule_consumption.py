@@ -28,7 +28,9 @@ class RuleConsumptionTests(unittest.TestCase):
         rules reached none of its agents.
 
         Codex does not expand an import in AGENTS.md, so the instruction has to stand there
-        itself and rely on none.
+        itself and rely on none. It asks for the read in Claude Code too, where CLAUDE.md loads
+        the file: in the sessions this was measured in, a session that had read the file followed
+        a rule of it more often than one that had only been given it.
         """
         agents = self.read("AGENTS.md")
         self.assertNotIn("gda:rules:", agents)
