@@ -1,393 +1,508 @@
+"""Tests of gda_fleet_update: updating the managed rules block of a fleet and publishing it.
+
+Each test builds its fixture offline in a temporary folder: the rules source with its bare
+origin, a bare fleet origin and one managed project cloned from it. The updater runs against
+these file paths, so nothing reaches the network. isolate_git keeps the configuration of the
+machine out of every repository: the updater runs in the test process and hands the environment
+of that process to each git it starts.
+"""
+
 import contextlib
 import io
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
-import shutil
 from pathlib import Path
+from typing import Optional, Set, Tuple
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import gda  # noqa: E402
 import gda_fleet_update  # noqa: E402
-from test_check import make_tree, write  # noqa: E402
+from test_check import isolate_git, make_tree, write  # noqa: E402
+
+# How git ends when it fails outright, and how argparse ends when it refuses a command line.
+GIT_FATAL = 128
+USAGE = 2
+# The mode of a hook file that git runs.
+HOOK_MODE = 0o755
 
 
 class FleetUpdateTests(unittest.TestCase):
-    """Offline end-to-end runs of gda_fleet_update against bare file-path origins."""
+    """One run of the updater over the fixture, branch by branch."""
 
     def setUp(self) -> None:
+        """Build the rules source, its origin, the fleet origin and one managed project."""
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
+        isolate_git(self)
         base = Path(self.tmp.name)
-        # GeniusDevAgent fixture root: real gda.py, valid tree, HEAD == origin/main.
+        # The rules source: the real gda.py over a tree that checks clean, on main at origin/main.
         self.gda_root = base / "gda"
         self.gda_root.mkdir()
         shutil.copyfile(str(gda.ROOT / "gda.py"), str(self.gda_root / "gda.py"))
         make_tree(self.gda_root)
-        self.git(self.gda_root, "init")
-        self.git(self.gda_root, "config", "user.name", "Test")
-        self.git(self.gda_root, "config", "user.email", "test@example.invalid")
-        self.git(self.gda_root, "add", ".")
-        self.git(self.gda_root, "commit", "-m", "root base")
-        self.git(self.gda_root, "branch", "-M", "main")
+        self.run_git(self.gda_root, "init")
+        self.give_identity(self.gda_root)
+        self.run_git(self.gda_root, "add", ".")
+        self.run_git(self.gda_root, "commit", "-m", "root base")
+        self.run_git(self.gda_root, "branch", "-M", "main")
         self.gda_origin = base / "gda-origin.git"
-        self.git(base, "init", "--bare", str(self.gda_origin))
-        self.git(self.gda_origin, "symbolic-ref", "HEAD", "refs/heads/main")
-        self.git(self.gda_root, "remote", "add", "origin", str(self.gda_origin))
-        self.git(self.gda_root, "push", "-u", "origin", "main")
-        # Fleet bare origin plus the managed project clone under the scan folder.
+        self.run_git(base, "init", "--bare", str(self.gda_origin))
+        self.run_git(self.gda_origin, "symbolic-ref", "HEAD", "refs/heads/main")
+        self.run_git(self.gda_root, "remote", "add", "origin", str(self.gda_origin))
+        self.run_git(self.gda_root, "push", "-u", "origin", "main")
+        # The fleet: a bare origin and the managed project cloned from it.
         self.origin = base / "origin.git"
-        self.git(base, "init", "--bare", str(self.origin))
-        self.git(self.origin, "symbolic-ref", "HEAD", "refs/heads/main")
+        self.run_git(base, "init", "--bare", str(self.origin))
+        self.run_git(self.origin, "symbolic-ref", "HEAD", "refs/heads/main")
         self.fleet = base / "fleet"
         self.fleet.mkdir()
         self.repo = self.fleet / "project"
-        self.git(base, "clone", str(self.origin), str(self.repo))
-        self.git(self.repo, "config", "user.name", "Test")
-        self.git(self.repo, "config", "user.email", "test@example.invalid")
+        self.run_git(base, "clone", str(self.origin), str(self.repo))
+        self.give_identity(self.repo)
         write(self.repo / "README.md", "project\n")
-        self.git(self.repo, "add", ".")
-        self.git(self.repo, "commit", "-m", "initial commit")
-        self.git(self.repo, "branch", "-M", "main")
-        self.gda_rules("add", "--sections", "core")
-        self.git(self.repo, "add", "AGENTS.md", "CLAUDE.md")
-        self.git(self.repo, "commit", "-m", "adopt shared rules")
-        self.git(self.repo, "push", "-u", "origin", "main")
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-m", "initial commit")
+        self.run_git(self.repo, "branch", "-M", "main")
+        self.run_gda_rules("add", "--sections", "core")
+        self.run_git(self.repo, "add", "AGENTS.md", "CLAUDE.md")
+        self.run_git(self.repo, "commit", "-m", "adopt shared rules")
+        self.run_git(self.repo, "push", "-u", "origin", "main")
 
-    def git(self, cwd, *args, check=True):
+    def run_git(self, cwd: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+        """Run Git in a folder of the fixture and return the completed process.
+
+        Args:
+            cwd: The folder Git runs in.
+            *args: The arguments that follow git.
+            check: Whether a failed command stops the test.
+
+        Returns:
+            The completed process.
+
+        Raises:
+            AssertionError: The command failed and check is set.
+        """
         result = subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True)
         if check and result.returncode:
-            raise AssertionError("git {} failed: {}".format(" ".join(args), result.stderr))
+            raise AssertionError(f"git {' '.join(args)} failed: {result.stderr}")
         return result
 
-    def gda_rules(self, action, *args):
+    def run_gda_rules(self, action: str, *args: str) -> subprocess.CompletedProcess:
+        """Run gda.py rules of the fixture source against the project; return the completed process.
+
+        Args:
+            action: The rules action, such as add or update.
+            *args: The arguments that follow the path of the project.
+
+        Returns:
+            The completed process.
+
+        Raises:
+            AssertionError: The command failed.
+        """
+        command = [sys.executable, str(self.gda_root / "gda.py"), "rules", action, str(self.repo)]
         result = subprocess.run(
-            [sys.executable, str(self.gda_root / "gda.py"), "rules", action, str(self.repo)]
-            + list(args), cwd=str(self.gda_root), capture_output=True, text=True)
+            command + list(args), cwd=str(self.gda_root), capture_output=True, text=True
+        )
         if result.returncode:
-            raise AssertionError("gda rules {} failed: {}".format(action, result.stderr))
+            raise AssertionError(f"gda rules {action} failed: {result.stderr}")
         return result
 
-    def run_fleet(self):
-        out, err = io.StringIO(), io.StringIO()
+    def run_fleet(self) -> Tuple[int, str]:
+        """Run the updater over the fixture fleet; return its exit code and what it printed."""
+        out = io.StringIO()
+        err = io.StringIO()
         argv = ["gda_fleet_update.py", str(self.fleet), "--gda", str(self.gda_root)]
-        with mock.patch.object(sys, "argv", argv), \
-                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        with (
+            mock.patch.object(sys, "argv", argv),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
             code = gda_fleet_update.main()
         return code, out.getvalue() + err.getvalue()
 
-    def rev(self, ref):
-        return self.git(self.repo, "rev-parse", ref).stdout.strip()
+    def read_rev(self, ref: str) -> str:
+        """Return the commit that a ref of the project points to."""
+        return self.run_git(self.repo, "rev-parse", ref).stdout.strip()
 
-    def remote_refs(self):
-        out = self.git(self.repo, "ls-remote", "--heads", "origin").stdout
+    def read_remote_refs(self) -> Set[str]:
+        """Return the refs that the fleet origin holds."""
+        out = self.run_git(self.repo, "ls-remote", "--heads", "origin").stdout
         return {line.split("\t")[1] for line in out.splitlines() if line}
 
-    def remote_sha(self, branch):
-        out = self.git(self.repo, "ls-remote", "--heads", "origin",
-                       "refs/heads/" + branch).stdout
+    def read_remote_sha(self, branch: str) -> Optional[str]:
+        """Return the commit the fleet origin holds on a branch, or None when it holds none."""
+        out = self.run_git(
+            self.repo, "ls-remote", "--heads", "origin", "refs/heads/" + branch
+        ).stdout
         return out.split("\t")[0].strip() if out.strip() else None
 
-    def advance_root(self):
-        """Move the rules source forward and publish it (blocks become stale)."""
+    def give_identity(self, repo: Path) -> None:
+        """Give a repository of the fixture the identity that its test commits carry."""
+        self.run_git(repo, "config", "user.name", "Test")
+        self.run_git(repo, "config", "user.email", "test@example.invalid")
+
+    def refuse_every_push(self) -> None:
+        """Install on the fleet origin a hook that turns every push away."""
+        hook = self.origin / "hooks" / "pre-receive"
+        hook.write_bytes(b"#!/bin/sh\nexit 1\n")
+        hook.chmod(HOOK_MODE)
+
+    def advance_root(self) -> None:
+        """Move the rules source forward and publish it, which makes every block stale."""
         write(self.gda_root / "rules" / "core.md", "core text v2\n")
-        self.git(self.gda_root, "add", ".")
-        self.git(self.gda_root, "commit", "-m", "rules v2")
-        self.git(self.gda_root, "push", "origin", "main")
+        self.run_git(self.gda_root, "add", ".")
+        self.run_git(self.gda_root, "commit", "-m", "rules v2")
+        self.run_git(self.gda_root, "push", "origin", "main")
 
-    def add_develop(self):
-        self.git(self.repo, "branch", "develop")
-        self.git(self.repo, "push", "-u", "origin", "develop")
+    def add_develop(self) -> None:
+        """Give the project a develop branch, on the project and on its origin."""
+        self.run_git(self.repo, "branch", "develop")
+        self.run_git(self.repo, "push", "-u", "origin", "develop")
 
-    def advance_bare(self, bare, branch, name):
-        """Advance <branch> on a bare origin from an explicit-branch clone."""
+    def advance_bare(self, bare: Path, branch: str, name: str) -> Path:
+        """Advance a branch of a bare origin from a clone made for that purpose.
+
+        Args:
+            bare: The bare repository whose branch moves.
+            branch: The branch that moves.
+            name: The folder the clone is made in.
+
+        Returns:
+            The clone the branch moved from.
+        """
         remote = Path(self.tmp.name) / name
-        self.git(Path(self.tmp.name), "clone", str(bare), str(remote))
-        self.git(remote, "config", "user.name", "Test")
-        self.git(remote, "config", "user.email", "test@example.invalid")
-        self.git(remote, "checkout", "--quiet", "-B", branch, "origin/" + branch)
+        self.run_git(Path(self.tmp.name), "clone", str(bare), str(remote))
+        self.give_identity(remote)
+        self.run_git(remote, "checkout", "--quiet", "-B", branch, "origin/" + branch)
         write(remote / "remote-note.txt", "remote work\n")
-        self.git(remote, "add", ".")
-        self.git(remote, "commit", "-m", "remote work on " + branch)
-        self.git(remote, "push", "origin", branch)
+        self.run_git(remote, "add", ".")
+        self.run_git(remote, "commit", "-m", "remote work on " + branch)
+        self.run_git(remote, "push", "origin", branch)
         return remote
 
-    def test_stale_rules_updates_and_pushes(self):
+    def add_sibling_branch(self, name: str = "remote-sibling") -> str:
+        """Push feature/main, a branch at another revision, to the fleet origin.
+
+        Returns:
+            The commit the branch was pushed at.
+        """
+        remote = Path(self.tmp.name) / name
+        self.run_git(Path(self.tmp.name), "clone", str(self.origin), str(remote))
+        self.give_identity(remote)
+        self.run_git(remote, "checkout", "--quiet", "-b", "feature/main")
+        write(remote / "sibling.txt", "feature work\n")
+        self.run_git(remote, "add", ".")
+        self.run_git(remote, "commit", "-m", "advance feature/main")
+        self.run_git(remote, "push", "origin", "feature/main")
+        return self.read_remote_sha("feature/main")
+
+    def test_stale_rules_updates_and_pushes(self) -> None:
+        """Blocks that are stale on main and on develop are updated, committed and pushed."""
         self.add_develop()
         self.advance_root()
-        before = self.rev("main")
+        before = self.read_rev("main")
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
         self.assertIn("main: pushed", out)
         self.assertIn("develop: pushed", out)
-        self.assertNotEqual(self.rev("main"), before)
-        self.assertEqual(self.remote_sha("main"), self.rev("main"))
-        self.assertEqual(self.remote_sha("develop"), self.rev("develop"))
+        self.assertNotEqual(self.read_rev("main"), before)
+        self.assertEqual(self.read_remote_sha("main"), self.read_rev("main"))
+        self.assertEqual(self.read_remote_sha("develop"), self.read_rev("develop"))
 
-    def test_unpushed_prior_update_pushed_when_current(self):
+    def test_unpushed_prior_update_pushed_when_current(self) -> None:
+        """A branch updated earlier but not pushed is pushed; a branch already pushed is not."""
         self.add_develop()
         self.advance_root()
-        self.git(self.repo, "checkout", "--quiet", "develop")
-        self.gda_rules("update")
-        self.git(self.repo, "add", "AGENTS.md")
-        self.git(self.repo, "commit", "-m", "rules v2 on develop")
-        self.git(self.repo, "push", "origin", "develop")
-        self.git(self.repo, "checkout", "--quiet", "main")
-        self.gda_rules("update")
-        self.git(self.repo, "add", "AGENTS.md")
-        self.git(self.repo, "commit", "-m", "rules v2 on main")
-        before = self.rev("main")
+        self.run_git(self.repo, "checkout", "--quiet", "develop")
+        self.run_gda_rules("update")
+        self.run_git(self.repo, "add", "AGENTS.md")
+        self.run_git(self.repo, "commit", "-m", "rules v2 on develop")
+        self.run_git(self.repo, "push", "origin", "develop")
+        self.run_git(self.repo, "checkout", "--quiet", "main")
+        self.run_gda_rules("update")
+        self.run_git(self.repo, "add", "AGENTS.md")
+        self.run_git(self.repo, "commit", "-m", "rules v2 on main")
+        before = self.read_rev("main")
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
         self.assertIn("main: pushed", out)
         self.assertIn("develop: current (nothing to push)", out)
-        self.assertEqual(self.rev("main"), before)
-        self.assertEqual(self.remote_sha("main"), self.rev("main"))
-        self.assertEqual(self.remote_sha("develop"), self.rev("develop"))
+        self.assertEqual(self.read_rev("main"), before)
+        self.assertEqual(self.read_remote_sha("main"), self.read_rev("main"))
+        self.assertEqual(self.read_remote_sha("develop"), self.read_rev("develop"))
 
-    def test_working_branch_never_pushed(self):
+    def test_working_branch_never_pushed(self) -> None:
+        """The branch that is checked out is updated but never pushed; main and develop are."""
         self.add_develop()
-        self.git(self.repo, "checkout", "-b", "feature")
+        self.run_git(self.repo, "checkout", "-b", "feature")
         self.advance_root()
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
         self.assertIn("main: pushed", out)
         self.assertIn("develop: pushed", out)
-        self.assertEqual(self.remote_refs(), {"refs/heads/main", "refs/heads/develop"})
-        self.assertEqual(self.remote_sha("main"), self.rev("main"))
-        self.assertEqual(self.remote_sha("develop"), self.rev("develop"))
-        subject = self.git(self.repo, "log", "-1", "--format=%s", "feature").stdout.strip()
+        self.assertEqual(self.read_remote_refs(), {"refs/heads/main", "refs/heads/develop"})
+        self.assertEqual(self.read_remote_sha("main"), self.read_rev("main"))
+        self.assertEqual(self.read_remote_sha("develop"), self.read_rev("develop"))
+        subject = self.run_git(self.repo, "log", "-1", "--format=%s", "feature").stdout.strip()
         self.assertEqual(subject, gda_fleet_update.MESSAGE)
 
-    def test_divergent_branch_not_pushed_no_force(self):
+    def test_divergent_branch_not_pushed_no_force(self) -> None:
+        """A main that diverged from its origin is neither pushed nor forced."""
         self.add_develop()
         self.advance_bare(self.origin, "main", "remote2")
-        advanced = self.remote_sha("main")
+        advanced = self.read_remote_sha("main")
         write(self.repo / "notes.txt", "local work\n")
-        self.git(self.repo, "add", ".")
-        self.git(self.repo, "commit", "-m", "local work")
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-m", "local work")
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
         self.assertIn("main: divergent", out)
-        self.assertEqual(self.remote_sha("main"), advanced)
+        self.assertEqual(self.read_remote_sha("main"), advanced)
 
-    def test_push_rejection_reported_as_failure(self):
+    def test_push_rejection_reported_as_failure(self) -> None:
+        """A push that the origin refuses is reported as a failed branch; nothing reaches it."""
         self.add_develop()
-        hook = self.origin / "hooks" / "pre-receive"
-        hook.write_bytes(b"#!/bin/sh\nexit 1\n")
-        hook.chmod(0o755)
-        before_main = self.remote_sha("main")
-        before_develop = self.remote_sha("develop")
+        self.refuse_every_push()
+        before_main = self.read_remote_sha("main")
+        before_develop = self.read_remote_sha("develop")
         self.advance_root()
         code, out = self.run_fleet()
         self.assertEqual(code, 1)
         self.assertIn("main: failed", out)
         self.assertIn("develop: failed", out)
-        self.assertEqual(self.remote_sha("main"), before_main)
-        self.assertEqual(self.remote_sha("develop"), before_develop)
+        self.assertEqual(self.read_remote_sha("main"), before_main)
+        self.assertEqual(self.read_remote_sha("develop"), before_develop)
 
-    def test_reverted_change_blocks_push(self):
+    def test_reverted_change_blocks_push(self) -> None:
+        """Commits that add a project file and then remove it still block the push."""
         agents = self.repo / "AGENTS.md"
-        with open(str(agents), "ab") as handle:
+        with agents.open("ab") as handle:
             handle.write(b"\nlocal note outside the block\n")
-        self.git(self.repo, "add", "AGENTS.md")
-        self.git(self.repo, "commit", "-m", "note")
+        self.run_git(self.repo, "add", "AGENTS.md")
+        self.run_git(self.repo, "commit", "-m", "note")
         write(self.repo / "app.py", "print('app')\n")
-        self.git(self.repo, "add", ".")
-        self.git(self.repo, "commit", "-m", "touch app")
-        self.git(self.repo, "rm", "--quiet", "app.py")
-        self.git(self.repo, "commit", "-m", "revert app")
-        before = self.remote_sha("main")
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-m", "touch app")
+        self.run_git(self.repo, "rm", "--quiet", "app.py")
+        self.run_git(self.repo, "commit", "-m", "revert app")
+        before = self.read_remote_sha("main")
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
         self.assertIn("main: divergent", out)
         self.assertIn("app.py", out)
-        self.assertEqual(self.remote_sha("main"), before)
+        self.assertEqual(self.read_remote_sha("main"), before)
 
-    def test_remote_absent_branch_not_published(self):
-        self.git(self.repo, "branch", "develop")
+    def test_remote_absent_branch_not_published(self) -> None:
+        """A branch that its origin does not hold is not published."""
+        self.run_git(self.repo, "branch", "develop")
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
         self.assertIn("develop: divergent", out)
-        self.assertEqual(self.remote_refs(), {"refs/heads/main"})
+        self.assertEqual(self.read_remote_refs(), {"refs/heads/main"})
 
-    def test_root_not_at_origin_main_refuses(self):
+    def test_root_not_at_origin_main_refuses(self) -> None:
+        """A rules source that is not at origin/main stops the run before anything changes."""
         write(self.gda_root / "rules" / "cpp.md", "cpp text v2\n")
-        self.git(self.gda_root, "add", ".")
-        self.git(self.gda_root, "commit", "-m", "unapproved root change")
-        before = self.rev("main")
-        before_refs = self.remote_refs()
-        out, err = io.StringIO(), io.StringIO()
+        self.run_git(self.gda_root, "add", ".")
+        self.run_git(self.gda_root, "commit", "-m", "unapproved root change")
+        before = self.read_rev("main")
+        before_refs = self.read_remote_refs()
+        out = io.StringIO()
+        err = io.StringIO()
         argv = ["gda_fleet_update.py", str(self.fleet), "--gda", str(self.gda_root)]
-        with mock.patch.object(sys, "argv", argv), \
-                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        with (
+            mock.patch.object(sys, "argv", argv),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
             with self.assertRaises(SystemExit) as raised:
                 gda_fleet_update.main()
-        self.assertEqual(raised.exception.code, 2)
-        self.assertEqual(self.rev("main"), before)
-        self.assertEqual(self.remote_refs(), before_refs)
+        self.assertEqual(raised.exception.code, USAGE)
+        self.assertEqual(self.read_rev("main"), before)
+        self.assertEqual(self.read_remote_refs(), before_refs)
 
-    def test_merge_resolution_smuggle_blocks_push(self):
+    def test_merge_resolution_smuggle_blocks_push(self) -> None:
+        """A project file added while a merge was resolved blocks the push."""
         agents = self.repo / "AGENTS.md"
         base = agents.read_bytes()
-        with open(str(agents), "wb") as handle:
+        with agents.open("wb") as handle:
             handle.write(base + b"\nnote A\n")
-        self.git(self.repo, "add", "AGENTS.md")
-        self.git(self.repo, "commit", "-m", "note A")
-        self.git(self.repo, "branch", "side", "origin/main")
-        self.git(self.repo, "checkout", "--quiet", "side")
-        with open(str(agents), "wb") as handle:
+        self.run_git(self.repo, "add", "AGENTS.md")
+        self.run_git(self.repo, "commit", "-m", "note A")
+        self.run_git(self.repo, "branch", "side", "origin/main")
+        self.run_git(self.repo, "checkout", "--quiet", "side")
+        with agents.open("wb") as handle:
             handle.write(base + b"\nnote B\n")
-        self.git(self.repo, "add", "AGENTS.md")
-        self.git(self.repo, "commit", "-m", "note B")
-        self.git(self.repo, "checkout", "--quiet", "main")
-        self.git(self.repo, "merge", "--no-commit", "--no-ff", "side", check=False)
-        with open(str(agents), "wb") as handle:
+        self.run_git(self.repo, "add", "AGENTS.md")
+        self.run_git(self.repo, "commit", "-m", "note B")
+        self.run_git(self.repo, "checkout", "--quiet", "main")
+        self.run_git(self.repo, "merge", "--no-commit", "--no-ff", "side", check=False)
+        with agents.open("wb") as handle:
             handle.write(base + b"\nnote A\nnote B\n")
         write(self.repo / "smuggled.txt", "smuggled\n")
-        self.git(self.repo, "add", "AGENTS.md", "smuggled.txt")
-        self.git(self.repo, "commit", "-m", "merge side")
-        before = self.remote_sha("main")
-        # Per-commit enumeration misses the merge-resolution content...
-        log_files = self.git(self.repo, "log", "--format=", "--name-only",
-                             "origin/main..main").stdout.split()
+        self.run_git(self.repo, "add", "AGENTS.md", "smuggled.txt")
+        self.run_git(self.repo, "commit", "-m", "merge side")
+        before = self.read_remote_sha("main")
+        # Per-commit enumeration misses the content of the merge resolution...
+        log_files = self.run_git(
+            self.repo, "log", "--format=", "--name-only", "origin/main..main"
+        ).stdout.split()
         self.assertNotIn("smuggled.txt", log_files)
-        # ...so only the union predicate catches it.
+        # ...so only the union of the files catches it.
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
         self.assertIn("main: divergent", out)
         self.assertIn("smuggled.txt", out)
-        self.assertEqual(self.remote_sha("main"), before)
+        self.assertEqual(self.read_remote_sha("main"), before)
 
-    def test_main_in_other_worktree_not_pushed_repo_fails(self):
+    def test_main_in_other_worktree_not_pushed_repo_fails(self) -> None:
+        """A main checked out in another worktree fails the repository; develop is still pushed."""
         self.add_develop()
-        self.git(self.repo, "checkout", "-b", "feature")
+        self.run_git(self.repo, "checkout", "-b", "feature")
         self.advance_root()
-        wt = Path(self.tmp.name) / "wt-main"
-        self.git(self.repo, "worktree", "add", str(wt), "main")
-        self.addCleanup(self.git, self.repo, "worktree", "remove", "--force", str(wt))
-        before_main = self.remote_sha("main")
+        worktree = Path(self.tmp.name) / "wt-main"
+        self.run_git(self.repo, "worktree", "add", str(worktree), "main")
+        self.addCleanup(self.run_git, self.repo, "worktree", "remove", "--force", str(worktree))
+        before_main = self.read_remote_sha("main")
         code, out = self.run_fleet()
         self.assertEqual(code, 1)
         self.assertIn("SKIPPED/FAILED", out)
         self.assertIn("1 repo(s) skipped/failed", out)
         self.assertIn("develop: pushed", out)
-        self.assertEqual(self.remote_sha("main"), before_main)
-        self.assertEqual(self.remote_sha("develop"), self.rev("develop"))
-        self.assertNotIn("refs/heads/feature", self.remote_refs())
+        self.assertEqual(self.read_remote_sha("main"), before_main)
+        self.assertEqual(self.read_remote_sha("develop"), self.read_rev("develop"))
+        self.assertNotIn("refs/heads/feature", self.read_remote_refs())
 
-    def test_rename_evasion_blocks_push(self):
-        # origin/main carries a valid block under another name and no
-        # AGENTS.md; a single git mv renames it into AGENTS.md.
-        self.git(self.repo, "rm", "--quiet", "AGENTS.md", "CLAUDE.md")
-        root_head = self.git(self.gda_root, "rev-parse", "HEAD").stdout.strip()
-        write(self.repo / "block.md",
-              gda.render_block(self.gda_root, ["core"], root_head, "\n"))
-        self.git(self.repo, "add", ".")
-        self.git(self.repo, "commit", "-m", "carry the block under another name")
-        self.git(self.repo, "push", "origin", "main")
-        self.git(self.repo, "mv", "block.md", "AGENTS.md")
-        self.git(self.repo, "commit", "-m", "rename into AGENTS.md")
-        before = self.remote_sha("main")
+    def test_rename_evasion_blocks_push(self) -> None:
+        """A block carried under another name and then renamed into AGENTS.md blocks the push."""
+        # origin/main carries a valid block under another name and no AGENTS.md;
+        # a single git mv renames it into AGENTS.md.
+        self.run_git(self.repo, "rm", "--quiet", "AGENTS.md", "CLAUDE.md")
+        root_head = self.run_git(self.gda_root, "rev-parse", "HEAD").stdout.strip()
+        write(self.repo / "block.md", gda.render_block(self.gda_root, ["core"], root_head, "\n"))
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-m", "carry the block under another name")
+        self.run_git(self.repo, "push", "origin", "main")
+        self.run_git(self.repo, "mv", "block.md", "AGENTS.md")
+        self.run_git(self.repo, "commit", "-m", "rename into AGENTS.md")
+        before = self.read_remote_sha("main")
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
         self.assertIn("main: divergent", out)
         self.assertIn("block.md", out)
-        self.assertEqual(self.remote_sha("main"), before)
+        self.assertEqual(self.read_remote_sha("main"), before)
 
-    def test_enumeration_failure_fails_closed(self):
+    def test_enumeration_failure_fails_closed(self) -> None:
+        """A failed enumeration of the unpushed files fails the branch; nothing is published."""
         self.advance_root()
-        before = self.remote_sha("main")
+        before = self.read_remote_sha("main")
         real_git = gda_fleet_update.git
 
-        def failing_git(repo, *args, check=True):
+        def failing_git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+            """Answer like git, except that an enumeration of files fails."""
             if args[0] in ("log", "diff") and "--name-only" in args:
-                return subprocess.CompletedProcess(("git",) + args, 128, "", "fatal: bad object")
+                return subprocess.CompletedProcess(
+                    ("git",) + args, GIT_FATAL, "", "fatal: bad object"
+                )
             return real_git(repo, *args, check=check)
 
-        out, err = io.StringIO(), io.StringIO()
+        out = io.StringIO()
+        err = io.StringIO()
         argv = ["gda_fleet_update.py", str(self.fleet), "--gda", str(self.gda_root)]
-        with mock.patch.object(sys, "argv", argv), \
-                mock.patch.object(gda_fleet_update, "git", failing_git), \
-                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        with (
+            mock.patch.object(sys, "argv", argv),
+            mock.patch.object(gda_fleet_update, "git", failing_git),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
             code = gda_fleet_update.main()
         self.assertEqual(code, 1)
         self.assertIn("main: failed", out.getvalue() + err.getvalue())
-        self.assertEqual(self.remote_sha("main"), before)
+        self.assertEqual(self.read_remote_sha("main"), before)
         report = {"committed": [], "pushed": [], "current": [], "divergent": [], "failed": []}
-        out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(gda_fleet_update, "git", failing_git), \
-                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        out = io.StringIO()
+        err = io.StringIO()
+        with (
+            mock.patch.object(gda_fleet_update, "git", failing_git),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
             gda_fleet_update.publish(self.repo, "main", report)
         self.assertEqual(len(report["failed"]), 1)
         self.assertEqual(report["pushed"], [])
 
-    def test_paired_merge_netting_blocks_push(self):
+    def test_paired_merge_netting_blocks_push(self) -> None:
+        """Two merges that add and then remove the same file still block the push."""
         agents = self.repo / "AGENTS.md"
         base = agents.read_bytes()
-        self.git(self.repo, "branch", "side", "origin/main")
-        self.git(self.repo, "checkout", "--quiet", "side")
-        self.git(self.repo, "commit", "--allow-empty", "-m", "side empty 1")
-        self.git(self.repo, "checkout", "--quiet", "main")
-        with open(str(agents), "wb") as handle:
+        self.run_git(self.repo, "branch", "side", "origin/main")
+        self.run_git(self.repo, "checkout", "--quiet", "side")
+        self.run_git(self.repo, "commit", "--allow-empty", "-m", "side empty 1")
+        self.run_git(self.repo, "checkout", "--quiet", "main")
+        with agents.open("wb") as handle:
             handle.write(base + b"\nnote A\n")
-        self.git(self.repo, "add", "AGENTS.md")
-        self.git(self.repo, "commit", "-m", "note A")
-        self.git(self.repo, "merge", "--no-commit", "--no-ff", "side", check=False)
+        self.run_git(self.repo, "add", "AGENTS.md")
+        self.run_git(self.repo, "commit", "-m", "note A")
+        self.run_git(self.repo, "merge", "--no-commit", "--no-ff", "side", check=False)
         write(self.repo / "smuggled.txt", "smuggled\n")
-        self.git(self.repo, "add", "smuggled.txt")
-        self.git(self.repo, "commit", "-m", "M1 adds smuggled")
-        self.git(self.repo, "checkout", "--quiet", "side")
-        self.git(self.repo, "commit", "--allow-empty", "-m", "side empty 2")
-        self.git(self.repo, "checkout", "--quiet", "main")
-        self.git(self.repo, "merge", "--no-commit", "--no-ff", "side", check=False)
-        self.git(self.repo, "rm", "--quiet", "smuggled.txt")
-        self.git(self.repo, "commit", "-m", "M2 removes smuggled")
-        before = self.remote_sha("main")
+        self.run_git(self.repo, "add", "smuggled.txt")
+        self.run_git(self.repo, "commit", "-m", "M1 adds smuggled")
+        self.run_git(self.repo, "checkout", "--quiet", "side")
+        self.run_git(self.repo, "commit", "--allow-empty", "-m", "side empty 2")
+        self.run_git(self.repo, "checkout", "--quiet", "main")
+        self.run_git(self.repo, "merge", "--no-commit", "--no-ff", "side", check=False)
+        self.run_git(self.repo, "rm", "--quiet", "smuggled.txt")
+        self.run_git(self.repo, "commit", "-m", "M2 removes smuggled")
+        before = self.read_remote_sha("main")
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
         self.assertIn("main: divergent", out)
         self.assertIn("smuggled.txt", out)
-        self.assertEqual(self.remote_sha("main"), before)
+        self.assertEqual(self.read_remote_sha("main"), before)
 
-    def test_lease_refuses_after_remote_rewind(self):
+    def test_lease_refuses_after_remote_rewind(self) -> None:
+        """A remote that moved back after the analysis refuses the push."""
         self.advance_root()
-        rewind_to = self.rev("main~1")
+        rewind_to = self.read_rev("main~1")
         real_git = gda_fleet_update.git
-        rewound = []
+        rewound = False
 
-        def rewinding_git(repo, *args, check=True):
-            # Rewind the bare origin between classify's analysis and the
-            # push. main() resolves the scan folder, so compare resolved
-            # paths.
-            if args[0] == "push" and \
-                    Path(repo).resolve() == self.repo.resolve() and not rewound:
-                rewound.append(True)
-                self.git(self.origin, "update-ref", "refs/heads/main", rewind_to)
+        def rewound_git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+            """Answer like git, after the origin was rewound ahead of the first push."""
+            # The rewind falls between the analysis of classify() and the push.
+            # main() resolves the scan folder, so the resolved paths are what can be compared.
+            nonlocal rewound
+            pushing_to_project = args[0] == "push" and Path(repo).resolve() == self.repo.resolve()
+            if pushing_to_project and not rewound:
+                rewound = True
+                self.run_git(self.origin, "update-ref", "refs/heads/main", rewind_to)
             return real_git(repo, *args, check=check)
 
-        with mock.patch.object(gda_fleet_update, "git", rewinding_git):
+        with mock.patch.object(gda_fleet_update, "git", rewound_git):
             code, out = self.run_fleet()
         self.assertEqual(code, 1)
         self.assertIn("main: failed", out)
-        self.assertEqual(self.remote_sha("main"), rewind_to)
-        self.assertNotEqual(self.remote_sha("main"), self.rev("main"))
+        self.assertEqual(self.read_remote_sha("main"), rewind_to)
+        self.assertNotEqual(self.read_remote_sha("main"), self.read_rev("main"))
 
-    def test_push_publishes_validated_sha_not_moved_ref(self):
+    def test_push_publishes_validated_sha_not_moved_ref(self) -> None:
+        """The push publishes the commit that was validated, not a branch moved afterwards."""
         self.advance_root()
         real_git = gda_fleet_update.git
-        validated = {"sha": None}
+        validated = None
 
-        def moving_git(repo, *args, check=True):
-            # Move the local branch between validation and the push; only
-            # the validated sha may be published.
-            if args[0] == "push" and \
-                    Path(repo).resolve() == self.repo.resolve() and \
-                    validated["sha"] is None:
-                validated["sha"] = real_git(self.repo, "rev-parse",
-                                            "refs/heads/main").stdout.strip()
+        def moving_git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+            """Answer like git, after moving the local branch ahead of the first push."""
+            # Only the validated commit may be published.
+            nonlocal validated
+            pushing_to_project = args[0] == "push" and Path(repo).resolve() == self.repo.resolve()
+            if pushing_to_project and validated is None:
+                validated = real_git(self.repo, "rev-parse", "refs/heads/main").stdout.strip()
                 write(self.repo / "evil2.py", "evil2\n")
                 real_git(self.repo, "add", "evil2.py")
                 real_git(self.repo, "commit", "-m", "move main after validation")
@@ -397,141 +512,167 @@ class FleetUpdateTests(unittest.TestCase):
             code, out = self.run_fleet()
         self.assertEqual(code, 0)
         self.assertIn("main: pushed", out)
-        self.assertEqual(self.remote_sha("main"), validated["sha"])
-        self.assertNotEqual(self.remote_sha("main"), self.rev("main"))
-        self.assertNotEqual(self.git(self.repo, "cat-file", "-e",
-                                     validated["sha"] + ":evil2.py",
-                                     check=False).returncode, 0)
-        self.assertEqual(self.git(self.repo, "cat-file", "-e",
-                                  self.rev("main") + ":evil2.py",
-                                  check=False).returncode, 0)
+        self.assertIsInstance(validated, str)
+        self.assertEqual(self.read_remote_sha("main"), validated)
+        self.assertNotEqual(self.read_remote_sha("main"), self.read_rev("main"))
+        self.assertNotEqual(
+            self.run_git(
+                self.repo, "cat-file", "-e", validated + ":evil2.py", check=False
+            ).returncode,
+            0,
+        )
+        self.assertEqual(
+            self.run_git(
+                self.repo, "cat-file", "-e", self.read_rev("main") + ":evil2.py", check=False
+            ).returncode,
+            0,
+        )
 
-    def test_restricted_refspec_stale_tracking_ref(self):
+    def test_restricted_refspec_stale_tracking_ref(self) -> None:
+        """A tracking ref left stale by a restricted fetch refspec does not vouch for a branch.
+
+        Local develop looks publishable against that ref; the answer of its origin does not.
+        """
         self.add_develop()
-        self.git(self.repo, "config", "remote.origin.fetch",
-                 "+refs/heads/main:refs/remotes/origin/main")
+        self.run_git(
+            self.repo, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main"
+        )
         self.advance_bare(self.origin, "develop", "remote-dev")
-        advanced = self.remote_sha("develop")
-        # Local develop would look publishable against the stale tracking
-        # ref; classification must use the ls-remote truth instead.
-        self.git(self.repo, "checkout", "--quiet", "develop")
-        with open(str(self.repo / "AGENTS.md"), "ab") as handle:
+        advanced = self.read_remote_sha("develop")
+        # Against its stale tracking ref, local develop would look publishable;
+        # the classification has to take the ls-remote answer instead.
+        self.run_git(self.repo, "checkout", "--quiet", "develop")
+        with (self.repo / "AGENTS.md").open("ab") as handle:
             handle.write(b"\nlocal note outside the block\n")
-        self.git(self.repo, "add", "AGENTS.md")
-        self.git(self.repo, "commit", "-m", "note on develop")
-        self.git(self.repo, "checkout", "--quiet", "main")
+        self.run_git(self.repo, "add", "AGENTS.md")
+        self.run_git(self.repo, "commit", "-m", "note on develop")
+        self.run_git(self.repo, "checkout", "--quiet", "main")
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
         self.assertIn("develop: divergent", out)
         self.assertNotIn("develop: current (nothing to push)", out)
-        self.assertEqual(self.remote_sha("develop"), advanced)
+        self.assertEqual(self.read_remote_sha("develop"), advanced)
 
-    def test_root_gate_ignores_stale_tracking_ref(self):
-        # The root's tracking ref is stale at the base commit while the
+    def test_root_gate_ignores_stale_tracking_ref(self) -> None:
+        """A rules source behind its origin does not pass, whatever its stale tracking ref says."""
+        # The tracking ref of the source is stale at the base commit while the
         # real origin/main moved; a stale ref must not approve the run.
-        self.git(self.gda_root, "config", "remote.origin.fetch",
-                 "+refs/heads/other:refs/remotes/origin/other")
+        self.run_git(
+            self.gda_root,
+            "config",
+            "remote.origin.fetch",
+            "+refs/heads/other:refs/remotes/origin/other",
+        )
         self.advance_bare(self.gda_origin, "main", "remote-root")
-        before = self.remote_sha("main")
-        out, err = io.StringIO(), io.StringIO()
+        before = self.read_remote_sha("main")
+        out = io.StringIO()
+        err = io.StringIO()
         argv = ["gda_fleet_update.py", str(self.fleet), "--gda", str(self.gda_root)]
-        with mock.patch.object(sys, "argv", argv), \
-                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        with (
+            mock.patch.object(sys, "argv", argv),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
             with self.assertRaises(SystemExit) as raised:
                 gda_fleet_update.main()
-        self.assertEqual(raised.exception.code, 2)
-        self.assertEqual(self.remote_sha("main"), before)
+        self.assertEqual(raised.exception.code, USAGE)
+        self.assertEqual(self.read_remote_sha("main"), before)
 
-    def test_behind_origin_ff_then_pushed(self):
+    def test_behind_origin_ff_then_pushed(self) -> None:
+        """A main behind its origin is fast-forwarded first.
+
+        The rule commit then lands on the remote base and is pushed.
+        """
         self.advance_bare(self.origin, "main", "remote-adv")
-        advanced = self.remote_sha("main")
+        advanced = self.read_remote_sha("main")
         self.advance_root()
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
         self.assertIn("main: pushed", out)
-        # The rule commit landed on the advanced remote base and shipped.
-        self.assertEqual(self.remote_sha("main"), self.rev("main"))
-        self.assertEqual(self.git(self.repo, "merge-base", "--is-ancestor",
-                                  advanced, "main", check=False).returncode, 0)
-        self.assertNotEqual(self.rev("main"), advanced)
+        self.assertEqual(self.read_remote_sha("main"), self.read_rev("main"))
+        self.assertEqual(
+            self.run_git(
+                self.repo, "merge-base", "--is-ancestor", advanced, "main", check=False
+            ).returncode,
+            0,
+        )
+        self.assertNotEqual(self.read_rev("main"), advanced)
 
-    def add_sibling_branch(self, name="remote-sibling"):
-        """Push feature/main (a different revision) onto the bare origin."""
-        remote = Path(self.tmp.name) / name
-        self.git(Path(self.tmp.name), "clone", str(self.origin), str(remote))
-        self.git(remote, "config", "user.name", "Test")
-        self.git(remote, "config", "user.email", "test@example.invalid")
-        self.git(remote, "checkout", "--quiet", "-b", "feature/main")
-        write(remote / "sibling.txt", "feature work\n")
-        self.git(remote, "add", ".")
-        self.git(remote, "commit", "-m", "advance feature/main")
-        self.git(remote, "push", "origin", "feature/main")
-        return self.remote_sha("feature/main")
-
-    def test_exact_ref_lookup_classifies_true_main(self):
+    def test_exact_ref_lookup_classifies_true_main(self) -> None:
+        """A sibling branch named feature/main does not change how main is classified."""
         sibling = self.add_sibling_branch()
         self.advance_root()
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
         self.assertIn("main: pushed", out)
-        self.assertEqual(self.remote_sha("main"), self.rev("main"))
-        self.assertEqual(self.remote_sha("feature/main"), sibling)
+        self.assertEqual(self.read_remote_sha("main"), self.read_rev("main"))
+        self.assertEqual(self.read_remote_sha("feature/main"), sibling)
 
-    def test_root_gate_exact_ref_with_sibling_branch(self):
-        # feature/main lives on the root's origin at a different revision;
-        # an exact-match gate on refs/heads/main must still pass.
+    def test_root_gate_exact_ref_with_sibling_branch(self) -> None:
+        """A sibling branch on the source's origin does not stop the run."""
+        # feature/main lives on the source's origin at another revision;
+        # a gate that looks for refs/heads/main exactly has to pass.
         remote = Path(self.tmp.name) / "root-sibling"
-        self.git(Path(self.tmp.name), "clone", str(self.gda_origin), str(remote))
-        self.git(remote, "config", "user.name", "Test")
-        self.git(remote, "config", "user.email", "test@example.invalid")
-        self.git(remote, "checkout", "--quiet", "-b", "feature/main")
+        self.run_git(Path(self.tmp.name), "clone", str(self.gda_origin), str(remote))
+        self.give_identity(remote)
+        self.run_git(remote, "checkout", "--quiet", "-b", "feature/main")
         write(remote / "sibling.txt", "root sibling work\n")
-        self.git(remote, "add", ".")
-        self.git(remote, "commit", "-m", "root feature/main")
-        self.git(remote, "push", "origin", "feature/main")
+        self.run_git(remote, "add", ".")
+        self.run_git(remote, "commit", "-m", "root feature/main")
+        self.run_git(remote, "push", "origin", "feature/main")
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
 
-    def test_catch_up_exact_ref_with_sibling_branch(self):
+    def test_catch_up_exact_ref_with_sibling_branch(self) -> None:
+        """A main behind its origin is fast-forwarded to its own commit, not to a sibling's."""
         self.add_sibling_branch()
         self.advance_bare(self.origin, "main", "remote-adv")
-        advanced = self.remote_sha("main")
+        advanced = self.read_remote_sha("main")
         self.advance_root()
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
         self.assertIn("main: pushed", out)
-        self.assertEqual(self.remote_sha("main"), self.rev("main"))
-        self.assertEqual(self.git(self.repo, "merge-base", "--is-ancestor",
-                                  advanced, "main", check=False).returncode, 0)
-        self.assertNotEqual(self.git(self.repo, "cat-file", "-e",
-                                     self.rev("main") + ":sibling.txt",
-                                     check=False).returncode, 0)
+        self.assertEqual(self.read_remote_sha("main"), self.read_rev("main"))
+        self.assertEqual(
+            self.run_git(
+                self.repo, "merge-base", "--is-ancestor", advanced, "main", check=False
+            ).returncode,
+            0,
+        )
+        self.assertNotEqual(
+            self.run_git(
+                self.repo, "cat-file", "-e", self.read_rev("main") + ":sibling.txt", check=False
+            ).returncode,
+            0,
+        )
 
-    def test_claude_md_only_commit_blocks_push(self):
+    def test_claude_md_only_commit_blocks_push(self) -> None:
+        """A commit that touches only CLAUDE.md counts as unpushed project work."""
         write(self.repo / "CLAUDE.md", "@AGENTS.md\n\nproject claude notes\n")
-        self.git(self.repo, "add", "CLAUDE.md")
-        self.git(self.repo, "commit", "-m", "claude note")
-        before = self.remote_sha("main")
+        self.run_git(self.repo, "add", "CLAUDE.md")
+        self.run_git(self.repo, "commit", "-m", "claude note")
+        before = self.read_remote_sha("main")
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
         self.assertIn("main: divergent", out)
         self.assertIn("CLAUDE.md", out)
-        self.assertEqual(self.remote_sha("main"), before)
+        self.assertEqual(self.read_remote_sha("main"), before)
 
-    def test_unreachable_origin_reports_failure(self):
-        self.git(self.repo, "remote", "set-url", "origin",
-                 str(Path(self.tmp.name) / "missing.git"))
+    def test_unreachable_origin_reports_failure(self) -> None:
+        """An origin that cannot be reached is a failed branch, not a divergent one."""
+        self.run_git(
+            self.repo, "remote", "set-url", "origin", str(Path(self.tmp.name) / "missing.git")
+        )
         self.advance_root()
         code, out = self.run_fleet()
         self.assertEqual(code, 1)
         self.assertIn("main: failed", out)
         self.assertNotIn("main: divergent", out)
 
-    def test_summary_separates_repo_and_branch_failures(self):
+    def test_summary_separates_repo_and_branch_failures(self) -> None:
+        """The summary counts the repositories that failed apart from the branches that failed."""
         self.add_develop()
-        hook = self.origin / "hooks" / "pre-receive"
-        hook.write_bytes(b"#!/bin/sh\nexit 1\n")
-        hook.chmod(0o755)
+        self.refuse_every_push()
         self.advance_root()
         code, out = self.run_fleet()
         self.assertEqual(code, 1)
@@ -541,31 +682,32 @@ class FleetUpdateTests(unittest.TestCase):
         self.assertIn("main: failed", out)
         self.assertIn("develop: failed", out)
 
-    def test_replace_refs_never_defeat_predicate(self):
+    def test_replace_refs_never_defeat_predicate(self) -> None:
+        """A refs/replace entry cannot hide a commit that adds a project file."""
         # main really ends at A (adds evil.py); refs/replace/A->B makes the
         # sanitized view show an AGENTS.md-only sibling instead. The updater
-        # must judge the real objects, so the push stays blocked.
-        base = self.rev("main")
+        # has to judge the real objects, so the push stays blocked.
+        base = self.read_rev("main")
         write(self.repo / "evil.py", "evil\n")
-        self.git(self.repo, "add", ".")
-        self.git(self.repo, "commit", "-m", "A adds evil")
-        a_sha = self.rev("main")
-        self.git(self.repo, "checkout", "--quiet", "-b", "sibling", base)
-        with open(str(self.repo / "AGENTS.md"), "ab") as handle:
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-m", "A adds evil")
+        a_sha = self.read_rev("main")
+        self.run_git(self.repo, "checkout", "--quiet", "-b", "sibling", base)
+        with (self.repo / "AGENTS.md").open("ab") as handle:
             handle.write(b"\nsibling note outside the block\n")
-        self.git(self.repo, "add", "AGENTS.md")
-        self.git(self.repo, "commit", "-m", "B touches AGENTS.md only")
-        b_sha = self.rev("sibling")
-        self.git(self.repo, "replace", a_sha, b_sha)
-        self.git(self.repo, "checkout", "--quiet", "-b", "feature", base)
-        before = self.remote_sha("main")
+        self.run_git(self.repo, "add", "AGENTS.md")
+        self.run_git(self.repo, "commit", "-m", "B touches AGENTS.md only")
+        b_sha = self.read_rev("sibling")
+        self.run_git(self.repo, "replace", a_sha, b_sha)
+        self.run_git(self.repo, "checkout", "--quiet", "-b", "feature", base)
+        before = self.read_remote_sha("main")
         code, out = self.run_fleet()
         self.assertEqual(code, 0)
         self.assertIn("main: divergent", out)
         self.assertIn("evil.py", out)
-        # Nothing was published, so no rewind of origin/main either.
-        self.assertEqual(self.remote_sha("main"), before)
-        self.assertNotIn("refs/heads/feature", self.remote_refs())
+        # Nothing was published, so origin/main did not move back either.
+        self.assertEqual(self.read_remote_sha("main"), before)
+        self.assertNotIn("refs/heads/feature", self.read_remote_refs())
 
 
 if __name__ == "__main__":

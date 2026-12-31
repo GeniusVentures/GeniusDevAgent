@@ -5,6 +5,7 @@ Source repo for shared GNUS skills, agents and rules. `gda.py` (Python 3.9+, sta
 - Layout: `skills/`, `gsm/skills/` (opt-in), `agents/`, `rules/`, `tests/`.
 - Test: `python -m unittest discover -s tests -v`. Tests use a temp home and project, never your real ones.
 - Validate the repo: `python gda.py check`.
+- Before every commit: `ruff format` and `ruff check`, at the version `.github/workflows/ci.yml` installs and configured in `pyproject.toml`. A development tool only; `gda.py` does not depend on it.
 - Never hand-edit installed files under your home folder; change the source and run `python gda.py update`.
 - Agents use `name`, `description`, and optionally `model` and `tools` in Claude format.
 - Treat this repository as the canonical source of shared review policy. Submit policy changes separately from the implementation they govern. Use the trusted base policy to review changes, require independent owner approval, and never weaken review enforcement within an implementation PR. See README.md for branch protection and consumer adoption requirements.

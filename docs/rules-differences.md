@@ -2,7 +2,7 @@
 
 Source of the shared rules: `rules/core.md` (lazy-senior-developer ladder, from GeniusWallet `AGENTS.md`) and `rules/cpp.md` (its "C++ Engineering Constraints" section). Fetched 2026-11-26 from each repo's default branch (GeniusNetwork: `develop`). Nothing here is merged; each team decides what to adopt.
 
-The C++ standards document itself is `Coding Standards.md` in GeniusNetwork (https://github.com/GeniusVentures/GeniusNetwork/blob/main/Coding%20Standards.md), linked from `cpp.md`.
+The C++ standards authority linked from `cpp.md` is the handbook C++ page (https://docs.gnus.ai/technical-information/software-engineering-handbook/c%2B%2B-coding-standards/), which supersedes the 2020 `Coding Standards.md` in GeniusNetwork.
 
 ## GeniusNetwork (`CLAUDE.md`)
 

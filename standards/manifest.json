@@ -1,0 +1,156 @@
+{
+  "version": "1.0.0",
+  "sources": [
+    {
+      "id": "cpp",
+      "title": "SuperGenius C++ Coding Standards",
+      "url": "https://docs.gnus.ai/technical-information/software-engineering-handbook/c%2B%2B-coding-standards/",
+      "revision": "2.0 (June 2026)",
+      "retrieved": "2026-12-24",
+      "sha256": "14eaaa862a892e3e03f0a17dc10e4adf57d9ee6972603ab01c141cbdade9e791",
+      "snapshot": "sources/cpp.txt"
+    },
+    {
+      "id": "dart",
+      "title": "Dart / Flutter Coding Standards",
+      "url": "https://docs.gnus.ai/technical-information/software-engineering-handbook/dart-coding-standards/",
+      "revision": "1.0 (July 2026)",
+      "retrieved": "2026-12-24",
+      "sha256": "8b91395b2b6b1b2d05695630ccdbbcec038700d14678cad10c131e2dff88e268",
+      "snapshot": "sources/dart.txt"
+    },
+    {
+      "id": "python",
+      "title": "Python Coding Standards",
+      "url": "https://docs.gnus.ai/technical-information/software-engineering-handbook/python-coding-standards/",
+      "revision": "undated (the page states no revision)",
+      "retrieved": "2026-12-24",
+      "sha256": "cfd45aafb83cf51b2c1d68ce458ca649871dfd5cd4d0cd1d05fd1f15068568f4",
+      "snapshot": "sources/python.txt"
+    },
+    {
+      "id": "typescript",
+      "title": "SuperGenius TypeScript Coding Standards",
+      "url": "https://docs.gnus.ai/technical-information/software-engineering-handbook/typescript-coding-standards/",
+      "revision": "1.0 (July 2026)",
+      "retrieved": "2026-12-24",
+      "sha256": "36bee09bccce6ff5d24f3c39755e9790e6eaf5084ef26ade86a21af066b95a34",
+      "snapshot": "sources/typescript.txt"
+    },
+    {
+      "id": "handbook",
+      "title": "Software Engineering Handbook",
+      "url": "https://docs.gnus.ai/technical-information/software-engineering-handbook/",
+      "revision": "undated (the page states no revision)",
+      "retrieved": "2026-12-24",
+      "sha256": "b0e56a66edf22089589ed3fdc42683718859be22b346697742da88654304cf2a",
+      "snapshot": "sources/handbook.txt"
+    }
+  ],
+  "documents": [
+    {
+      "path": "coding-standards.md",
+      "sha256": "5ff550d06fbb3d3d6c01bba2a7a239e1ad581265c0cc20d4e856bd49e90f7883",
+      "namespaces": [
+        "CORE",
+        "ARCH"
+      ],
+      "sources": [
+        "handbook"
+      ]
+    },
+    {
+      "path": "cpp.md",
+      "sha256": "afc9cb685963e6c162ce1706965c9dacd8241e9ec10210e4ee517d518fe57e1e",
+      "namespaces": [
+        "CPP"
+      ],
+      "sources": [
+        "cpp"
+      ]
+    },
+    {
+      "path": "dart.md",
+      "sha256": "50fdac7ff10765c17c948144b072da191e7f1c3178fd7efd7b45e3347b5584ad",
+      "namespaces": [
+        "DART"
+      ],
+      "sources": [
+        "dart"
+      ]
+    },
+    {
+      "path": "python.md",
+      "sha256": "8e09e8fe02b6d7c56253799cffd247a1e3677792d741e89e52f5ec0dd65918ab",
+      "namespaces": [
+        "PY"
+      ],
+      "sources": [
+        "python"
+      ]
+    },
+    {
+      "path": "typescript.md",
+      "sha256": "c5b960bdbc553a9e6f66f10b94b10e48e68669bbc6a2e85910035351d5ee45ce",
+      "namespaces": [
+        "TS"
+      ],
+      "sources": [
+        "typescript"
+      ]
+    },
+    {
+      "path": "review-checklist.md",
+      "sha256": "7787503782ffc0e6c6e59574ca25e63938118078cd415634a4d49489dfc2c0b7",
+      "namespaces": [
+        "REV"
+      ],
+      "sources": []
+    },
+    {
+      "path": "cleanup.md",
+      "sha256": "4e639ba79ae26cced9fddab56f7649840760ec246dbb48d06425fa06320e7cf2",
+      "namespaces": [
+        "CLEAN"
+      ],
+      "sources": []
+    },
+    {
+      "path": "autonomy.md",
+      "sha256": "9cf0805f23013b1e59f83bcceec3fbf50b20ee48f09845797b2e18b57b07e28c",
+      "namespaces": [
+        "AUTO"
+      ],
+      "sources": []
+    }
+  ],
+  "namespaces": {
+    "CORE": "Shared engineering standards, from the handbook's landing page",
+    "CPP": "C++ standards, from the C++ Coding Standards",
+    "DART": "Dart and Flutter standards, from the Dart / Flutter Coding Standards",
+    "PY": "Python standards, from the Python Coding Standards",
+    "TS": "TypeScript and JavaScript standards, from the TypeScript Coding Standards",
+    "REV": "Review requirements",
+    "TEST": "Testing requirements. Reserved: holds no rule in this version, because each cross-cutting testing requirement has one home in REV, CLEAN or the language rules",
+    "DOC": "Documentation requirements. Reserved: holds no rule in this version, because each cross-cutting documentation requirement has one home in REV, CLEAN, AUTO or the language rules",
+    "ARCH": "Architecture requirements: the hard invariants of the managed C++ rules block",
+    "CLEAN": "Existing-file cleanup requirements",
+    "AUTO": "Autonomous decision requirements"
+  },
+  "policy_sources": [
+    {
+      "id": "owner-extension-2026-12-23",
+      "title": "Owner instructions for the scope extension of task 261223-fyc",
+      "date": "2026-12-23",
+      "record": ".planning/quick/261223-fyc-coding-standards-review-pass-policy/261223-fyc-OWNER-EXTENSION.md"
+    }
+  ],
+  "superseded": [
+    {
+      "id": "C++ Coding Standards, Revision 1.0",
+      "replaced_by": "Revision 2.0, the cpp source of the CPP rules",
+      "note": "Revision 1.0 (GeniusNetwork 'Coding Standards.md', last revised March 2020) is superseded by Revision 2.0, as the cpp page states. Its 'Standard N' and 'Guideline N' numbering is not carried: each requirement is a CPP rule whose source is the section of Revision 2.0 that states it."
+    }
+  ],
+  "retired": []
+}

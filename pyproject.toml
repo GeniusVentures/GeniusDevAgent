@@ -1,0 +1,25 @@
+# Ruff is this repository's formatter and linter (standards/python.md: PY-003, PY-008, PY-024,
+# PY-032). It is a development tool only: gda.py and standards_tool.py stay standard-library-only.
+# The pinned version is the one .github/workflows/ci.yml installs.
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+# Python files only: the Markdown records hold quoted code that is history, not source.
+include = ["*.py"]
+# Where import sorting looks for the repository's own modules: gda.py at the root, and the test
+# modules, which import each other.
+src = [".", "tests"]
+# Files that were not touched when the standard was adopted and so were not brought up to it.
+# This is the debt baseline, not an allowance: a change that touches one of these files removes
+# it here and brings the whole file into compliance (standards/cleanup.md, CLEAN-040), and
+# tests/test_tooling.py fails while an excluded file differs from the baseline it records.
+extend-exclude = [
+    "gda_fleet_update.py",
+    "skills/pending-reviews/pending.py",
+    "tests/test_agents.py",
+    "tests/test_pending_reviews.py",
+    "tests/test_standup_examples.py",
+]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "E501", "F", "I", "N"]
