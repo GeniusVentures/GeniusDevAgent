@@ -14,7 +14,7 @@
       "id": "GDA-PY-MYPY",
       "rule": "PY-033",
       "scope": ["**/*.py"],
-      "reason": "No type checker is installed and the repository takes no new dependency, so the clean mypy pass is excepted. Type hints stay required under PY-014.",
+      "reason": "No type checker is installed. The tools take no runtime dependency, and ruff, the one development tool the repository adopted, formats and lints but does not type-check, so the clean mypy pass is excepted. Type hints stay required under PY-014.",
       "alternative": "Type hints on every public signature, and a test run on Python 3.9, which evaluates annotations at import",
       "approval": "Owner decision of 2026-12-23, task 261223-fyc scope extension",
       "review": "When the repository considers a type checker"

@@ -443,8 +443,6 @@ class InstallTests(unittest.TestCase):
 
         Exactly one warning names the missing package.
         """
-        import shutil
-
         shutil.rmtree(str(self.root / "standards"))
         code, out = self.install()
         self.assertEqual(code, 0)
