@@ -419,3 +419,22 @@ HEAD before and after both runs: `5d68b49fe52c252faf5c54976e08e87135530626` (rou
 _Reviewed: 2026-12-30T23:00:58Z (round 3); 2026-12-23T21:26:36Z (round 2); 2026-12-23T21:06:53Z (round 1)_
 _Reviewer: Codex gpt-6.3-astra via gsd-code-reviewer_
 _Depth: standard_
+
+---
+
+## Completion pass (2026-12-30): the gate stays blocked, and no attempt was made
+
+The owner directed that the change be completed against the original requirements before any further review. The pass changed code in thirteen commits after `1167ede`: the isolation of the fixture repositories from the machine's git configuration, ruff as the repository's formatter and linter with a CI job and a debt baseline, the evidence contract bound to what it claims, enums for the closed vocabularies, and a state check in `gda.py update`. The head is `4e241df`.
+
+No engine was invoked. The gate `pr` holds three attempts of three at this task, the third being the one the owner authorized, so the launcher refuses a fourth; no counter was reset, no raw engine call was made, and no `@codex review` comment was posted. `reviewed_revision`, `gate_verdict` and the attempt table above are unchanged.
+
+What covers the new code, and what does not:
+
+| Check | Covers | Does not replace |
+| --- | --- | --- |
+| A read-only audit in five parts, each finding read by a second reader | The owner's sections 1 and 14 to 19 against the code at `1167ede`; twenty confirmed gaps, each closed in a commit | Independence |
+| The architecture gate, a fresh read-only agent applying the installed skill, at `9f69142` and `4e241df` | The design and the complete diff against the base; four warnings, all closed; `APPROVED` | An engine's review of the code |
+| The suite on Python 3.9.6, 3.11.6 and 3.14.7, under a signing home, with signing through the environment, and with Windows text writes | The behavior the tests state | A review |
+| ruff 0.17.8, `gda.py check` and the package checks | The formatter, the linter and the package | A review |
+
+The record is `261223-fyc-ARCHITECTURE-REVIEW.md`, re-review section, and the summary's "Completion pass". A future authorized attempt reviews everything after `c245be5`; its prompt should point to the disposition tables by path and carry few findings verbatim, which is the lesson of the attempt that timed out.

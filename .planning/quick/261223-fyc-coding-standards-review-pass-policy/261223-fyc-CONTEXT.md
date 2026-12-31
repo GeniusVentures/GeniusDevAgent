@@ -487,4 +487,94 @@ A second Windows condition was ruled out and not assumed away. The repository's 
 
 The records and the fix went to the remote in one push, so that CI ran once more for this change and not twice. The result of that run is on the pull request.
 
+### 17. Git fixture isolation (completion pass of 2026-12-30)
+
+**The defect.** Every fixture repository of the tests inherited the global and the system git configuration of the machine. Under a configuration that signs commits, all 25 tests of `tests/test_fleet_update.py` failed. Three modules had each carried `-c commit.gpgsign=false` on their own commits since `bc4414c`, which covers one setting on one path. The updater under test commits in the fixture itself (`commit_rules` in `gda_fleet_update.py`), and it runs inside the test process, building each git environment from `os.environ`. Three tests call `gda_fleet_update.main()` or `publish()` directly, so isolating only the module's own helper left one test failing: `test_enumeration_failure_fails_closed`, which calls `publish()` in-process.
+
+**The decision.** One helper, `isolate_git(test)` in `tests/test_check.py`, called once in the `setUp` of each module that runs git. It replaces the global and the system configuration with an empty file (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_NOSYSTEM`), drops every `GIT_CONFIG_*` variable of the environment, because configuration passed that way overrides the files, and replaces the environment of the test process until the test ends, so every git a test starts and every tool that runs in the process inherits it. The test's cleanup restores the environment and removes the file. When git would still read the machine's configuration, which a Git older than 2.32 does because it does not know `GIT_CONFIG_GLOBAL`, the helper stops the test with a message that says so.
+
+**Why that and not the option on every command.** An option on each command leaves hooks, identity, every other setting and the in-process updater exposed, and each new call site has to remember it.
+
+**The verification.** With a home folder that signs commits through a program that always fails: 25 failures of 212 tests before the change, at `1167ede`, and 226 of 226 passing after it. The same with the signing passed through `GIT_CONFIG_COUNT` environment pairs. Three tests pin the helper: a changed file does not inherit what the environment passes, a home folder that asks for a signature does not reach a fixture commit, and a git that reads the machine's configuration is refused.
+
+**The file it touched.** `tests/test_fleet_update.py` became a modified file, so the whole file was brought into the standard in a commit of its own (`275d31e`): a docstring and type hints on every function and test, names that say what they do, no backslash continuation, the exit statuses and the hook mode as named constants, and two helpers for what several tests repeated. The comparison of the two versions found the same 25 tests and the same assertion calls in each, and one assertion added.
+
+**A defect in the new tests, found by the architecture re-review.** Two of the three tests of the helper changed the environment inside a `with` block and then called the helper, whose cleanup restores the environment it found. The cleanup ran after the block had ended, so it put the changed environment back into the process for every test that followed: a stale `HOME` and the control's `GIT_CONFIG_*` variables. No later test read them, so nothing failed. The tests now hold the environment through a cleanup that is registered before the isolation and is released last, and a cleanup of the class compares the environment with the one it found and names what changed (`4e241df`). Checked by mutation: a hold that is never released makes the class report the eight variables the leak left behind. The digest the tooling test uses moved in the same commit to `tests/test_check.py`, the module that holds the helpers the test modules share.
+
+### 18. Ruff: the formatter and linter, the debt baseline and CI (completion pass of 2026-12-30)
+
+**The requirement.** `PY-003` (ruff format), `PY-024` (ruff check: isort), `PY-032` (format, lint, type-check and test before committing) and the ruff half of `PY-008` are Required. The owner excepted pytest and mypy for this repository and nothing else. `REV-003` asks for the project's approved configuration and toolchain, and the repository had none.
+
+**The decision, through the order `AUTO-002` fixes.**
+
+1. The owner's section 14 lists formatting configuration, mandatory standards enforcement, CI check placement, tool version pinning and incremental enforcement of existing technical debt as routine decisions to make without asking, and forbids asking the owner to confirm ordinary choices. The directive of 2026-12-30 forbids substituting a known-limitations entry for implementation.
+2. The approved decisions keep the tools standard-library-only. Ruff is a development tool: neither `gda.py` nor `standards_tool.py` imports it, and both run without it.
+3. The standards make the format and lint duties Required, and the owner wrote exceptions for two other duties only.
+4. The repository's convention is no new dependency that can be avoided. The standard library has no formatter and no linter, so the duty cannot be met without the tool unless the owner excepts it, and a change cannot write its own exception (`AUTO-022`). CI already pins its one tool by tag, so ruff is pinned by version.
+5. The smallest implementation is one tool for formatting, linting and import order.
+
+Section 10 forbids a silent install. This one is recorded: the version is written in `.github/workflows/ci.yml`, and `pyproject.toml`, `README.md` and `AGENTS.md` point at it.
+
+**The configuration** (`pyproject.toml`). A line length of 100, which is the value `PY-004` recommends; its allowance of 120 is for a team that prefers consistency with C++, and this repository has no C++. Target Python 3.9. The lint rules `E4`, `E7`, `E9`, `E501`, `F`, `I` and `N`: the default set, line length, imports and naming, which are what the Python page checks with a tool. Only Python files are included, because ruff also formats Python code inside Markdown, and the planning records are history. `src = [".", "tests"]`, so that the repository's own modules sort as first-party.
+
+**The scope.** `CLEAN-035`: a modified file does not authorize a repository-wide reformat. The formatter ran on the thirteen Python files this change had modified (`07d5923`). Each parses to the same syntax tree as before: no string constant and no other constant changed, and no docstring lost a word. What ruff reported was then fixed (`95dcf7b`): two imports nothing used, one variable nothing read, one import block out of order, one assigned lambda that had silenced `E731` by hand, and thirty-five lines over 100 columns, which are docstrings split into a summary and its detail and strings split into pieces that concatenate to exactly the text they held.
+
+**The debt baseline.** Five Python files had been touched by no change when the standard was adopted: `gda_fleet_update.py`, `skills/pending-reviews/pending.py`, `tests/test_agents.py`, `tests/test_pending_reviews.py` and `tests/test_standup_examples.py`. They are excluded in `pyproject.toml` and pinned by content in `tests/test_tooling.py`, with the digest the installer itself uses. A change to one of them fails that test until the file is brought into compliance and its exclusion and its baseline entry are removed. This is incremental enforcement (`CLEAN-041`, `CLEAN-045`), not an allowance: the gate, not a promise, ends each exclusion. Formatting those five files here would be the repository-wide reformat `CLEAN-035` reserves for the owner's approval.
+
+**CI.** A `lint` job on `ubuntu-latest` installs `ruff==0.17.8` and runs `ruff format --check` and `ruff check` on every push and pull request. It is a check and not a review gate: it adds no approval and no review round, and it changes no review budget.
+
+**mypy.** The mypy pass stays excepted by the owner's decision (`GDA-PY-MYPY`, rule `PY-033`). The entry's reason said the repository takes no new dependency, which ruff made inaccurate, so the reason now says what is excepted and why it still holds (`bb6849f`). The rule, the scope and the approval are unchanged.
+
+### 19. The evidence contract, bound to what it claims (completion pass of 2026-12-30)
+
+The gate checked the shape of the evidence block and little of what it says. A read-only audit probed `describe_evidence_problem` at `1167ede` with blocks a record should never have carried, and each passed. The gate now refuses them (`bd16c8f`). The contract is written once, in the skill, and the table says why each binding has the form it has.
+
+| The gate accepted | It now requires | Why |
+| --- | --- | --- |
+| Any text as `disposition`, empty text included | `pass` | The record states one overall result (`REV-028`), and only a pass passes the gate. |
+| A check that ran with no version, no command and no exit status | `version`, `command` and `exit_status` on every check that ran | The nine items `REV-005` names for a tool run, in fields a program can read (`REV-032`). |
+| A failed check with an empty result | A non-empty `result` on every check | A passed check carries what it printed, a failed one its diagnostics, one that did not run the reason. |
+| A failed check with no finding | `outcome` `findings` | A tool-reported violation is at least a finding (`REV-006`). |
+| A check that did not run and no missing verification | A `missing_verification` entry whose `check` is the tool | A missing check is recorded with its impact (`REV-008`, `REV-028`). |
+| A finding marked accepted with neither exception nor approval | One of the two | Acceptance is an approved exception or a recorded approval (`REV-035`). |
+| A finding marked accepted on a rule whose exceptions entry is `none` | A fix for such a rule | `REV-035`: such a rule is accepted by a fix alone. `read_package_rules` reads the entry from the tool's rule index. |
+| Two findings with one id | Distinct ids | `cleanup.remaining` refers to findings by id. |
+| A negative `corrected`, or one below the violations fixed | Not negative, and at least the findings recorded `existing` and `fixed` | The count may include corrections that are no finding of their own, so it is bound from below only. |
+| Any text in `cleanup.remaining` | Exactly the ids of the accepted findings | What remains is what the findings record as accepted, and nothing else (`CLEAN-029`). |
+| An excluded file with any reason | `generated`, `vendored` or `third_party`, or an approved exception that covers the file's `rule` | `CLEAN-036` names the categories; anything else needs an approval (`AUTO-022`). |
+| A reviewed or cited file whose language is not in `languages` | Each one's language in `languages` | Section 5: the languages of the diff are the ones loaded and reviewed. |
+| `not_applicable` or `generated_only` with a file reviewed in full | None reviewed | Both outcomes mean there is no reviewed source. |
+| An exception on an excluded file or a missing check that covers another rule | The entry's `rule` | The rule a213645 applied to findings, on the two places it skipped. |
+| A value that is only an angle-bracketed token | Text that says something | The form of the skill's example is a placeholder, and a placeholder is no evidence (`REV-031`). |
+| A CMake file outside the cross-check | `CMakeLists.txt` and `*.cmake` demanded like source | The package lists CMake as a C++ file type (`CPP-058` to `CPP-060`). |
+
+**The architecture re-review of the pass** approved it with four warnings, each reproduced against the real package, and closed in `117fc8a`:
+
+| The gate still accepted | It now requires | Why |
+| --- | --- | --- |
+| A check recorded as passed with an exit status other than 0 | `passed` exits 0 | A run that did not exit 0 did not pass. A failed check may exit 0, because clang-tidy and other tools report violations and still exit 0; it is bound to its findings instead. |
+| An approval that was any non-empty text | An object with `kind` and `reference`; the kind is one the finding's rule names, and a project exception stands in `exception` | `REV-035` names the approval a rule's `exceptions` entry allows. `read_package_rules` returns each rule's entry, read from the tool's index. |
+| A record with neither an automated check nor a missing verification | One of the two, unless the outcome is `not_applicable` | Silence is no evidence. |
+| A finding that cited a file outside the reviewed files | A path in `files`; for an `existing` finding, one in `cleanup.reviewed_in_full` | A finding is about a file the record reviewed; the cleanup found an existing violation in a file it reviewed in full. |
+
+The skill also says now that a tool which could not finish is `not_run` or `unavailable`, with what happened as its result.
+
+**The skill's example.** It gains the new fields. A test proves that with the approved version the example passes the gate's own check for a change that touches `gda.py` alone, and that as written it is refused. So the one place the shape is written stays the shape the gate validates.
+
+**One sentence of the skill.** It sent the reviewer to the topic index for every manual rule; the index covers nine checks and the manual rules are seventeen. It now says that each manual rule names its own language sections.
+
+**Section 17, the bullets that had no executable check.** `test_cleanup_and_autonomy_rules_reach_the_agent` pins the rules the owner named for implementation and for autonomy, and the sentences of the managed rules block that carry them.
+
+### 20. Enums for the closed vocabularies, and two explicit conditions (completion pass of 2026-12-30)
+
+Part 10 recorded `PY-010` as needing an owner decision, because the conversion "changes how values cross the JSON, Git and command-line boundaries". A second reader refuted that reason: a member's value is the same string, so every boundary sees the same bytes. The decision is made under `AUTO-003`.
+
+Each closed vocabulary is now defined once as an `enum.Enum`, and the module constant is the tuple derived from it, in the same order with the same strings (`1900cc8`, `fffcab0`, `b9df655`). The constants stay tuples: a membership test in a tuple is safe for a value that cannot be hashed, such as a list arriving in JSON, and argparse receives plain strings, so its help text is the same. The three exit codes of the standards tool are an `enum.IntEnum`. The vocabulary tuples this change added in part 19 are converted too.
+
+Verified: the suite on Python 3.9 and 3.14, twenty-nine command-line texts and standard outputs byte-identical to the tree before the conversion, and no string constant dropped or reworded.
+
+One commit message of that conversion overstates. `1900cc8` says behavior is unchanged, and for a state file holding `null` it was not: the condition it wrote, `len(state) == 0`, raised where the truthiness test had said that nothing is installed. Two commits later `9f69142` replaced it with a test that the state is a record, which refuses every malformed file. The suite had no case for a malformed state file, which is why the commit's checks were green. It has one now.
+
+Two conditions in `gda.update` relied on truthiness (`PY-011`). The first now tests that the state read from disk is a record and not only that it is empty (`9f69142`): a hand-edited state file holding `null`, a number or a list made the command fail on its first access to the record, and it now refuses with the message of a missing one. One new test covers a missing file and four malformed ones; with the earlier condition, the list case fails it.
+
 </design>

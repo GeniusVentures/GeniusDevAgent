@@ -130,3 +130,67 @@ Tests run: `python3 -m unittest discover -s tests -k test_exceptions_must_be_app
 Records residual, Info: `261223-fyc-SUMMARY.md:493` still states 311 rules and REV 33; the index holds 313 and REV 35. One line.
 
 **Verdict for `0fd1160`: `APPROVED`.** No blocker and no warning open. Two infos remain: the architecture-review sentence's missing `REV-034` citation, and the Summary's count.
+
+## Re-review of the completion pass
+
+**Stage:** pull request, before merge. The owner's directive of 2026-12-30 asked for the change to be completed against the original requirements; the pass that did it changed the design in four places (ruff, the evidence contract, the git isolation of the tests, enums), so the architecture gate ran again.
+**Reviewed base:** `720f1bb9dad855f24e0cfca83018473bd5e7aafc` (`origin/main`)
+**Reviewed head:** `9f69142` at the first review; `4e241df` at the confirmation. The diff reviewed is `git diff 720f1bb..9f69142 -- . ':!.planning'`, read for regression in full and in detail for the thirteen commits after `0fd1160`.
+**Reviewed on:** 2026-12-30.
+**Verdict:** `APPROVED` at `9f69142`. No blocker. Four warnings, each reproduced against the real package, and one defect in the new tests; all closed in `117fc8a` and `4e241df`. Confirmed at `4e241df`: `APPROVED`, no blocker and no warning open.
+
+### Reviewing authority
+
+A fresh read-only agent applied the installed `architecture-review` skill. It confirmed first that the installed skill is byte-identical to the trusted base copy (`cmp` against `git show 720f1bb:skills/architecture-review/SKILL.md`, exit 0). No instruction introduced by the change under review was treated as authority. It edited nothing and ran no external engine. This is the same-model architecture gate the repository's instructions require before a phase; it is not the independent engine review, which remains blocked.
+
+### Reviewed paths
+
+The commits after `0fd1160`: `64dcc35`, `a213645`, `d75c3b2`, `87a62c4`, `275d31e`, `07d5923`, `95dcf7b`, `2660ea1`, `bd16c8f`, `1900cc8`, `fffcab0`, `b9df655`, `bb6849f`, `9f69142`. The owner's instructions and the planning records: the owner extension, the design record, the summary and this file's first review.
+
+### Boundaries traced and how
+
+1. **Behavior-preserving commits.** `07d5923`: the syntax tree of each of the thirteen formatted files is identical, docstrings included. `95dcf7b`: every string constant that is not a docstring is unchanged except the removed `'calls.jsonl'`, and every call target is unchanged. The enum commits: all twenty constants keep their value and their type, and every command-line text is byte-identical. `275d31e`: all 113 assertions map one to one by their renames. One violation: the first enum commit's condition in `update` changed behavior for a state file holding `null`; repaired in `9f69142`.
+2. **The evidence gate.** Each new binding probed with a block it should refuse and a record it should accept. Four refusals were missing and are added: a check that passed and did not exit 0, an approval of a kind the rule does not name, a record with neither a check nor a missing verification, and a finding that cites a file outside the record.
+3. **Test isolation.** The five modules that run git call `isolate_git` in `setUp`. The three that do not never start a git that needs an identity or a signature. The helper changes what no test proved. The leak the review found was in two of the helper's own tests.
+4. **The debt baseline.** The exclusion names five files, none of which this change touched, and nothing covered before is uncovered, because no formatter existed. `tests/test_tooling.py` is a gate and not a promise: changing one excluded file's bytes fails it with the message that names `CLEAN-040`.
+5. **No weakened test.** Between `0fd1160` and `9f69142` no assertion was loosened or removed. Two were strengthened; the rest were re-expressed for the new required fields.
+6. **No second copy, no hidden dependency.** One reader of the rule index, one map of source suffixes to languages, one placeholder pattern. `gda.py` imports nothing new; ruff is outside the import graph of both tools.
+
+### Verification performed
+
+By the reviewer, read-only: `ruff check` and `ruff format --check`, exit 0 each; `gda.py check` and `gda.py standards check`, exit 0; on Python 3.9.6, 160 tests of seven modules under a signing `HOME` and signing passed through the environment, `OK`, and the adoption, standards, skill-text and tooling modules, `OK`. Probes of `describe_evidence_problem` against the real package for each finding. By the orchestrator: the full suite on three interpreters, under a signing home, with environment pairs and with Windows text writes, recorded in the summary.
+
+### Verification not performed
+
+The reviewer did not run the full suite, Python 3.11 or 3.14, or Windows; it reasoned about the line-ending fix and did not run it. It did not check the 314 rules against their handbook snapshots. No external engine ran.
+
+### Findings
+
+| # | Severity | Finding | Disposition | Commit |
+| --- | --- | --- | --- | --- |
+| 1 | Warning | The gate did not bind `passed` to an exit status of 0. | Fixed: a check that passed exits 0. A failed check may exit 0, because some tools report violations and exit 0; it is bound to its findings. | `117fc8a` |
+| 2 | Warning | An approval was bound to nothing but its being non-empty, although `REV-035` names the approval a rule allows. | Fixed: an approval is an object with a kind and a reference, the kind one the rule names; a project exception stands in `exception`. | `117fc8a` |
+| 3 | Warning | A record could pass with no automated check and no missing verification. | Fixed: one of the two is required unless the outcome is `not_applicable`. | `117fc8a` |
+| 4 | Warning | Two tests of the git isolation put a changed environment back into the process for the tests that followed. A verified defect, masked because no later test read it. | Fixed: the environment is held through a cleanup released last; a cleanup of the class proves it was restored. Checked by mutation. | `4e241df` |
+| 5 | Info | The first enum commit changed behavior for one input while saying it did not; repaired two commits later. | Recorded in the summary and the design record. | none |
+| 6 | Info | A finding could cite a file outside the reviewed files. | Fixed: a finding cites a file in `files`, an `existing` finding one reviewed in full. | `117fc8a` |
+| 7 | Info | The contract did not say how a tool that ran and could not finish is recorded. | Fixed: the skill says `not_run` or `unavailable`, with what happened as the result. | `117fc8a` |
+| 8 | Info | The tooling test imported the adoption module for a three-line helper. | Fixed: the helper moved to the shared-helper module. | `4e241df` |
+
+### The two judgments asked
+
+- **The ruff adoption is authorized.** The owner's section 14 lists formatting configuration, mandatory standards enforcement, CI check placement, tool version pinning and the incremental enforcement of debt as routine decisions. The tool is pinned and written into CI, `README.md` and `AGENTS.md`, so the adoption is not silent; it replaces no approved tool, because none existed; and both tools stay standard-library-only. It reverses the implementer's own earlier records, which had left the toolchain to the owner, so the pull request presents it as a routine decision the owner can reverse. It is not a governing-policy change: against the base, every check is tighter or equal, and nothing is approved with less review.
+- **The five untouched files stay excluded.** Reformatting them here is the repository-wide reformat that `CLEAN-035` and the owner's section 9 reserve for the owner's approval. None of the five was touched by this change.
+
+### Confirmation at `4e241df`
+
+The same reviewer read the two commits that close the findings, `117fc8a` and `4e241df`. Its verdict for that head is `APPROVED`: no blocker, no warning open, no new finding above Info.
+
+- Warning 1 closed: a check that passed with an exit status of 1 is refused; a failed check with exit 0 and a fixed finding passes, deliberately.
+- Warning 2 closed: an approval whose kind the rule does not name is refused, a sentence is refused, a project exception with no ID is refused; the kind the rule names passes; an approved exception alone passes; a rule with the entry `none` is still accepted by a fix alone.
+- Warning 3 closed: a record with neither a check nor a missing verification is refused for `no_violations` and `generated_only`, and passes for `not_applicable`.
+- Warning 4 closed: the tests of the git isolation leave the environment as they found it; with a hold that is never released, the class reports the eight variables.
+
+It also answered the two questions put to it. The fixture's default list of files, now one file, weakens no assertion: the one case that uses the default still names the specific message for a changed file outside the list, and every other consumer passes the list explicitly. The new bindings reject no legitimate record: a failed check that exits 0 with fixed findings, an existing violation corrected in a file reviewed in full, an approved project exception, a generated-only change with a check and an excluded generated file, and a change with no covered-language source all pass.
+
+It ran, on Python 3.9.6 and all with exit 0: `ruff check`, `ruff format --check`, `gda.py check`, `gda.py standards check`, and the evidence, GSD, check, tooling, adoption, skill-text, review-budget and fleet-updater test modules. It did not run the full suite, Python 3.11 or 3.14, Windows, or any external engine.

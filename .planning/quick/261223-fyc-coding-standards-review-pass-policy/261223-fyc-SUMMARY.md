@@ -23,7 +23,7 @@ affects: [gsd-code-reviewer, gsd-planner, gsd-plan-checker, gsd-executor, gsd-ve
 
 # Tech tracking
 tech-stack:
-  added: none (standard library only; Python 3.9-compatible)
+  added: "ruff 0.17.8, the repository's formatter and linter: a development tool only, pinned in CI; gda.py and standards_tool.py stay standard library only, Python 3.9-compatible"
   patterns: "A required evidence field is pinned three ways: gsd_evidence rejects its absence, the fixture carries it by default, and one test asserts the exit-1 message"
 
 key-files:
@@ -43,7 +43,12 @@ key-files:
     - standards-exceptions.json
     - tests/test_standards.py
     - tests/test_adoption.py
+    - pyproject.toml
+    - tests/test_tooling.py
   modified:
+    - .github/workflows/ci.yml
+    - AGENTS.md
+    - tests/test_fleet_update.py
     - skills/codex-review/SKILL.md
     - skills/codex-review/review_budget.py
     - skills/architecture-review/SKILL.md
@@ -76,6 +81,11 @@ key-decisions:
   - "Orchestrator: the standards tool lives at the repository root and is installed beside the standards, so one default path serves the checkout and both installed layouts"
   - "Orchestrator: an exception counts only when the project's exceptions file held it at the base revision"
   - "Orchestrator: the first-round limits (added and modified lines only; generated and vendored files skipped; the unused-parameter exception) are replaced by the owner's full-file cleanup policy"
+  - "Owner, 2026-12-30: review the complete change against the original requirements, the approved architecture and the standards; complete every incomplete requirement and fix defects at their root; make routine decisions autonomously; do not weaken tests, standards, review requirements or evidence checks, add review gates or reset review budgets; keep the pull request in draft and do not claim completion"
+  - "Orchestrator, completion pass: ruff 0.17.8 is the repository's formatter and linter at 100 columns, a development tool pinned in CI; the five Python files no change had touched are a debt baseline, excluded until a change touches them (AUTO-003, AUTO-004, AUTO-006)"
+  - "Orchestrator, completion pass: the evidence block is bound to what it claims, and a finding left standing is accepted only by an approved exception or an approval of a kind its rule names (AUTO-003)"
+  - "Orchestrator, completion pass: fixture repositories are kept out of the machine's git configuration by one helper that replaces the environment of the test process"
+  - "Orchestrator, completion pass: the closed vocabularies are enums, as PY-010 requires; their constants are the tuples derived from them"
 
 patterns-established:
   - "Evidence field trio: gda.py gsd_evidence requires it, the write_record fixture carries it by default, one test proves the exit-1 path"
@@ -93,12 +103,14 @@ requirements-completed:
 
 # Metrics
 duration: 9min
-completed: 2026-12-30
+status: incomplete
 ---
 
 # Quick Task 261223-fyc: Coding-standards review pass (policy) Summary
 
 **A shared `coding-standards-review` checklist (nine checks: eight from the four handbook language pages, plus dead code) now runs inside every code review, is registered for `gsd-code-reviewer`, is required in the codex-review engine contract, and is enforced by a `coding_standards` field and a `## Coding standards pass` section that `gda.py gsd evidence` rejects without, with exit 1 — plus one rule bullet in `rules/core.md` and the C++ authority link repointed to the handbook page.**
+
+**Status: incomplete.** The implementation and the local verification are done through the completion pass of 2026-12-30, which the section with that name records. One requirement is not satisfied: an independent review of the code after `c245be5`. Its budget is exhausted and its one authorized attempt ended without a verdict, so the pull request stays a draft.
 
 ## Performance
 
@@ -401,26 +413,28 @@ The conditions were rewritten by hand, so a read-only pass compared each one wit
 
 ### What stays open for the owner
 
-Each of these needs a decision or a toolchain the owner controls, so it is recorded rather than done.
+Revised in the completion pass. Items the pass completed are gone from this list: the formatter and linter, the enums, and the fleet updater tests' dependence on the machine's signing configuration.
 
-1. **Formatter and linter for this repository (`PY-003`, `PY-008`, `PY-024`, `PY-032`).** The repository has no formatter or linter configuration, and `ruff` and `mypy` are not installed. `black 25.1.0` is on this machine: in check mode only, at 120 columns, it would reformat all 15 Python files. No formatter was adopted here. Until the owner approves an exception or a toolchain, a review of this repository records the formatter and the linter as missing verification.
-2. **Enums for closed sets of values (`PY-010`, Required).** The closed vocabularies in `gda.py` and `standards_tool.py` are tuples of strings checked by membership. Converting them to `enum.Enum` changes how values cross the JSON, Git and command-line boundaries. The owner can approve a project exception or ask for the conversion in a change of its own.
-3. **The TypeScript page contradicts itself** on camelCase for variables and parameters: its summary table says Required, its body says Recommended. Both are reproduced as printed.
-4. **The handbook's Smart Contract Projects page has no document in the package.** It was not in the four pages the owner named.
-5. **Four cleanup safety rules are Critical:** `CLEAN-019` (a serialization or storage format change), `CLEAN-020` (a database schema change), `CLEAN-022` (a change to financial calculations) and `CLEAN-023` (a change to security or authorization semantics), each when introduced silently.
-6. **This repository's own pull requests cannot pass `gda.py gsd evidence` structurally.** `.planning/config.json` does not exist at the base revision, so the gate has no reviewer configuration to check against. Opting GeniusDevAgent into its own evidence gate is a separate owner decision.
-7. **PR #34, the module split, overlaps this branch** on `gda.py`, `README.md` and every test module. Whichever lands second re-applies its changes on top of the other.
-8. **The reviewer agent's own rules live in the GSD toolkit,** which this repository does not control: style under Info, test files skipped, an early exit when no covered-language source remains.
-9. **`tests/test_fleet_update.py` still depends on the machine's signing configuration.** On a machine that signs commits through an agent, its 25 tests fail or wait unless signing is off for the test process. This change does not touch that file. Its helper is one line, but the updater under test commits in the fixture repository itself, so a correct fix also isolates that subprocess from the global configuration.
-10. **Factory functions named `build_` or `make_` rather than `create_`.** `PY-008` prefers `create_` for factory functions. This change names its constructors of values with verbs that say what they build: `build_desired_files` in `gda.py`, `build_parser` in the tool, and test helpers such as `build_evidence_with` and `make_fresh_repo`. Each meets the verb-noun rule that is Required. The preference is read as applying to object factories. If the owner wants `create_` on every constructor-like function, it is one mechanical rename.
+1. **An independent review of everything after `c245be5`.** The last verdict an engine gave is round 2's. The routine budget was exhausted, the one attempt the owner authorized ended without a verdict, and nothing after `c245be5` has been reviewed by an engine. Two items of the owner's own escalation list meet here, an explicit authorization gate and an exhausted budget, so no further attempt was made. Disposition: the owner authorizes one more attempt, with a prompt that points to the disposition tables by path, or reviews the change in the pull request.
+2. **Whether this repository adopts its own evidence gate.** `.planning/config.json` does not exist at the base revision, so `gda.py gsd evidence` has no reviewer configuration to check against for this repository's own pull requests. That is a separate decision.
+3. **A repository-wide reformat of the five untouched Python files.** They are the debt baseline the ruff configuration excludes; the table under "Existing untouched-file debt" lists what each lacks. `CLEAN-035` reserves a reformat of files a change did not touch for the owner's approval. Until then a change that touches one of them brings the whole file into compliance, and `tests/test_tooling.py` fails until it does.
+4. **The mypy pass stays excepted** (`GDA-PY-MYPY`, `PY-033`), by the owner's decision of 2026-12-23. ruff formats and lints and does not type-check.
+5. **The TypeScript page contradicts itself** on camelCase for variables and parameters: its summary table says Required, its body says Recommended. Both are reproduced as printed. The correction belongs on the page.
+6. **The handbook's Smart Contract Projects page has no document in the package.** It was not in the four pages the owner named.
+7. **Four cleanup safety rules are Critical:** `CLEAN-019`, `CLEAN-020`, `CLEAN-022` and `CLEAN-023`, each when the change it names is introduced silently.
+8. **PR #34, the module split, overlaps this branch** on `gda.py`, `README.md` and every test module. Whichever lands second re-applies its changes on top of the other.
+9. **The reviewer agent's own rules live in the GSD toolkit,** which this repository does not control: style under Info, test files skipped, an early exit when no covered-language source remains. The deterministic gate is the enforcement this repository controls.
+10. **Factory functions named `build_` or `make_` rather than `create_`.** `PY-008` prefers `create_` for factory functions, which it marks Recommended. Each such name here meets the verb-noun rule that is Required. If the owner wants `create_` on every constructor-like function, it is one mechanical rename.
 
 ### Known limits
 
-- The gate validates the shape and the bindings of the evidence. It does not read its meaning.
+- The gate validates the shape and the bindings of the evidence. It does not read its meaning: whether a finding is truthful, an approval real or a cleanup done.
 - The Markdown parser reads headings, fences and comments only. It does not parse blockquotes, setext headings, inline code spans or list structure beyond a fence opened on a list-item line.
 - The `ARCH` invariants are stated in full only in the managed block for repositories that adopt the `core` and `cpp` sections. A repository that adopts Dart, Python or TypeScript alone does not receive them.
-- `standards_tool.py` is one module of about eleven hundred lines. It stays one file so that a skill folder is complete on its own.
+- `standards_tool.py` is one module of about thirteen hundred lines. It stays one file so that a skill folder is complete on its own.
 - No production repository is changed from this branch. Adoption is exercised with temporary fixture repositories only.
+- Five Python files that no change had touched are outside the formatter and the linter until a change touches them. They are pinned by content, listed under "Existing untouched-file debt".
+- The ruff configuration, the lint job and the debt baseline were added in a change whose independent review is blocked. They have had the same-model architecture review recorded below and no engine's review.
 
 ### Regression coverage: the owner's section 17 list against the tests
 
@@ -437,23 +451,23 @@ Each of these needs a decision or a toolchain the owner controls, so it is recor
 | Language-specific selective loading | `test_resolve_lists_ordered_files_offline`, `test_index_output_shape_and_filters`, `test_fresh_adoption_of_both_paths` |
 | Approved project exceptions | `test_check_reports_exceptions_problems`, `test_exceptions_must_be_approved_at_the_base_revision` |
 | Cleanup beyond changed lines | `test_cleanup_cross_check_against_changed_source_files`. The commits of plans 06, 07 and 09 show it applied. |
-| Correction of existing formatting drift | Policy only: `CLEAN-003`, `REV-005`, `REV-008`. The evidence statuses are tested by `test_automated_checks`. |
-| Full-file static analysis | Policy only: `CLEAN-010`, with the same evidence test |
-| Detection of remaining mandatory violations | `test_findings`, `test_every_required_key_is_checked_with_its_type` |
+| Correction of existing formatting drift | `test_cleanup_and_autonomy_rules_reach_the_agent` pins `CLEAN-003` where agents read it. The formatter is real for this repository: `ruff format` in the CI `lint` job, and `test_excluded_files_are_the_untouched_ones` ends an exclusion when its file changes. A tool run's evidence is `test_automated_checks`. |
+| Full-file static analysis | `test_cleanup_and_autonomy_rules_reach_the_agent` pins `CLEAN-010`. `ruff check` runs in the CI `lint` job over every Python file outside the debt baseline. |
+| Detection of remaining mandatory violations | `test_findings`, `test_an_accepted_finding_names_an_exception_or_an_approval`, `test_the_cleanup_is_bound_to_the_findings`, `test_every_required_key_is_checked_with_its_type` |
 | Preservation of unrelated untouched files | `test_update_twice_leaves_the_block_and_never_touches_project_files`, `test_edited_file_left_alone`, `test_foreign_skill_skipped_and_reported` |
-| Generated and vendored file handling | `test_evidence_gate_demands_generated_source_and_never_the_submodule`. Vendored trees: `CLEAN-036`, policy only. |
+| Generated and vendored file handling | `test_evidence_gate_demands_generated_source_and_never_the_submodule`, `test_an_excluded_file_names_a_category_or_an_approved_exception` |
 | Submodule ownership | `test_evidence_gate_demands_generated_source_and_never_the_submodule` |
-| Separation of mechanical and behavioral changes | Policy only: `CLEAN-032`. This pull request's commits are the example. |
+| Separation of mechanical and behavioral changes | `test_cleanup_and_autonomy_rules_reach_the_agent` pins `CLEAN-032`. This pull request's commits are the example: `07d5923` and `275d31e` are mechanical, each followed by its own commit for what it found. |
 | Standards reaching the actual engine prompt | `test_the_engine_prompt_carries_the_standards_and_the_evidence`, `test_coding_standards_pass_is_registered_routed_and_recorded` |
-| Formatter evidence reaching the reviewer | `test_automated_checks`, which also proves the gate requires the files a tool covered; `test_the_engine_prompt_carries_the_standards_and_the_evidence` |
+| Formatter evidence reaching the reviewer | `test_automated_checks`, which proves the gate requires a run's version, command, exit status, result and files; `test_coding_standards_skill_records_the_evidence_block`, which proves the skill's example passes the gate's own check; `test_the_engine_prompt_carries_the_standards_and_the_evidence` |
 | Mandatory violations surviving cosmetic suppression | `test_mandatory_standards_findings_stay_reportable` |
 | Test files being included | `REV-011`, and `test_cleanup_cross_check_against_changed_source_files` places a test module in the cross-check |
-| Empty or unsupported evidence rejected | `test_record_without_evidence_block_fails`, `test_evidence_that_is_not_json_or_not_an_object_fails`, `test_block_outside_the_pass_section_is_not_evidence`, `test_quoted_pass_heading_does_not_pass_the_gate` |
+| Empty or unsupported evidence rejected | `test_record_without_evidence_block_fails`, `test_evidence_that_is_not_json_or_not_an_object_fails`, `test_block_outside_the_pass_section_is_not_evidence`, `test_quoted_pass_heading_does_not_pass_the_gate`, `test_placeholder_evidence_is_rejected`, `test_disposition_must_be_a_pass` |
 | Stable rule IDs in findings | `test_findings`, `test_cited_rules_must_be_rules_of_the_package`, `test_rule_ids_come_from_the_package_through_its_tool`, `test_every_rule_id_outside_the_package_names_a_rule` |
-| Missing tools reported honestly | `test_automated_checks`, `test_missing_verification_entries_need_check_impact_and_exception` |
-| Full-file cleanup evidence validated | `test_cleanup_cross_check_against_changed_source_files` |
-| Routine decisions without unnecessary clarification | Policy only: `AUTO-010`, `AUTO-012` |
-| Genuine owner decisions still escalated | Policy only: `AUTO-013` |
+| Missing tools reported honestly | `test_a_failed_check_needs_findings_and_a_missing_check_its_entry`, `test_missing_verification_entries_need_check_impact_and_exception`, `test_automated_checks` |
+| Full-file cleanup evidence validated | `test_cleanup_cross_check_against_changed_source_files`, `test_build_files_are_source_too`, `test_the_cleanup_is_bound_to_the_findings` |
+| Routine decisions without unnecessary clarification | `test_cleanup_and_autonomy_rules_reach_the_agent` pins `AUTO-002` to `AUTO-018` and the sentence of the managed rules block that sends routine decisions to them. The behavior is an agent's and not a program's. |
+| Genuine owner decisions still escalated | The same test pins `AUTO-013`. The behavior is an agent's and not a program's. |
 | Repository identity and ownership checks | `test_repo_path_with_another_spelling`, `test_evidence_gate_demands_generated_source_and_never_the_submodule` |
 | Review budget and attempt history preserved | `test_extension_keeps_earlier_rows_in_order`, `test_database_from_the_previous_version_still_works`, `test_extension_does_not_lift_the_task_cap`, `test_extension_before_exhaustion_is_refused_and_reserves_nothing`, `test_launcher_records_the_reference_and_refuses_an_empty_one` |
 | Fresh installation | `test_install_copies_the_tool_and_standards_into_both_skill_folders`, `test_fresh_adoption_of_both_paths` |
@@ -464,7 +478,7 @@ Each of these needs a decision or a toolchain the owner controls, so it is recor
 | Uninstall and installation ownership | `test_uninstall_removes_the_tool_and_standards`, `test_uninstall_removes_only_unchanged_files_and_state`, `test_edited_file_left_alone` |
 | Existing skill-text constraints kept | `test_codex_review_effort_and_failure_policy`, `test_convergence_rules_have_one_home`, `test_rules_block_carries_workflow_cost`, `test_skills_do_not_demand_hash_checks` |
 | Routine low effort and medium-effort risk categories kept | `test_high_effort_rejected_before_launch`, `test_failed_launch_consumes_attempt_and_default_is_low`, `test_third_attempt_is_blocked_even_with_new_finding` |
-| Python compatibility | `test_module_is_python_39_syntax_with_hints_and_docstrings` checks syntax only. The runtime check is the suite run on Python 3.9.6, in the final verification below. |
+| Python compatibility | `test_module_is_python_39_syntax_with_hints_and_docstrings` checks syntax only. The runtime check is the suite run on Python 3.9.6 and 3.11.6, in the final verifications below. `pyproject.toml` sets `target-version` to `py39` for the formatter and the linter. |
 
 ## Independent architecture review
 
@@ -521,7 +535,7 @@ The inventory after the cleanup, taken with `ast`:
 | `skills/codex-review/review_budget.py` | 4 | 0 | 0 | 0 | 0 | 0 |
 | Nine test modules | 220 | 0 | 0 | 0 | 0 | 0 |
 
-No formatter or linter was run. None is configured or installed, and the repository takes no new dependency. That is the first open item above.
+No formatter or linter was run at `d75c3b2`: none was configured then. The completion pass adopts ruff, and its verification is recorded in that section.
 
 ## CI on the pull request
 
@@ -570,7 +584,7 @@ What the preparation covers, and what it does not replace:
 | The equivalence check | The cleanup's 269 rewritten conditions, strings and names | A review of the logic that was not rewritten |
 | The suite and the repository checks | The behavior the tests state | A review |
 
-Two commits change code after the revision that attempt reviewed, `64dcc35` and `a213645`. Their tests pass. They have had no review beyond the orchestrator's.
+When this was written, two commits changed code after the revision that attempt reviewed, `64dcc35` and `a213645`. The completion pass below adds thirteen more. Each has its tests and the same-model checks that section names, and none has an engine's review.
 
 On its own account, and not as engine findings, the calling reviewer judged that the items recorded for the owner are the owner's to decide in the pull request and not defects in this change, with one exception it called a real tension: the closed vocabularies are tuples of strings while the change's own `PY-010` is Required. It raised the exception gap that `64dcc35` and `a213645` close. It recorded a lesson for any future attempt: a prompt of 56.8 KiB carrying 23 findings to re-verify did not finish in 300 seconds.
 
@@ -581,24 +595,106 @@ On its own account, and not as engine findings, the calling reviewer judged that
 - **Two rate limits turned away two reviewers** in the review of the complete diff. They were run again to completion.
 - **The adoption tests found a product defect.** The installed package check could never pass. Fixed at the source in plan 08.
 - **The external review budget for gate `pr` was exhausted** after two attempts on 2026-12-23. The owner authorized one further attempt. It ran on 2026-12-30 and timed out at the launcher's limit without a result, so the gate is blocked.
+- **One second reader of the completion pass's audit stalled** inside one tool call for more than forty minutes and was stopped. The four others had finished, and the stalled one's auditor had. Its findings were checked by the orchestrator against the code; one of them was refuted by an experiment, which the completion pass records.
+
+## Completion pass (owner directive of 2026-12-30)
+
+**The directive.** The owner asked that the change be reviewed against the original requirements, the approved architecture and the engineering standards; that every incomplete requirement, defect and missing verification be completed rather than documented; that routine decisions be made autonomously; and that tests, standards, review requirements and evidence checks not be weakened, no review gate be added and no review budget be reset. It forbade merging the pull request and claiming completion.
+
+**The audit.** Five read-only auditors read the owner's sections 1 and 14 to 19 against the code at `1167ede`, and a second reader tried to refute each finding with the code. Four second readers finished: twenty of their verdicts confirmed a gap, some of them the same gap found twice; four found the requirement already satisfied; six found no requirement; one classified the tooling decision as the owner's. The fifth stalled and was stopped. Its auditor's findings were checked by the orchestrator, one by one, against the code and the records. The audit is a same-model check that prepares the independent review. It is not that review.
+
+**What the pass changed.** The design record holds the reasoning, in its parts 17 to 20.
+
+| The confirmed finding | What was done | Commits |
+| --- | --- | --- |
+| The fixture repositories of the tests inherited the machine's git configuration. Under a configuration that signs commits, all 25 tests of the fleet updater failed. | `isolate_git`, one helper, replaces the environment of the test process for the rest of the test, in the four modules that run git. The three `-c commit.gpgsign=false` are gone. | `87a62c4` |
+| `tests/test_fleet_update.py` became a modified file and was not up to the standard: no module docstring, no docstring on most of its functions, no type hints. | The whole file brought into the standard: same 25 tests, same assertions, one added. | `275d31e` |
+| No formatter and no linter, against `PY-003`, `PY-008`, `PY-024` and `PY-032`, which are Required and not excepted. | ruff 0.17.8 adopted: `pyproject.toml`, the thirteen touched files formatted, a `lint` job in CI, a debt baseline for the five untouched files, pinned by content. | `07d5923`, `2660ea1` |
+| One `.format()` in new code, two imports nothing used, one variable nothing read, one import block out of order, one assigned lambda, thirty-five lines over 100 columns. | Each fixed. The strings were split into pieces that concatenate to the same text. | `95dcf7b`, `bb6849f` |
+| `PY-010`: the closed vocabularies were tuples of strings. `PY-011`: two conditions relied on truthiness. | Each vocabulary an `enum.Enum`, its constant derived from it; the two conditions explicit. Twenty-nine command-line outputs byte-identical. | `1900cc8`, `fffcab0`, `b9df655`, `9f69142` |
+| The gate accepted a record that says almost anything: any disposition, a check that ran with no version, command or exit status, a failed check with no finding, a missing check with no entry, an accepted finding with no approval, cleanup counts that disagree with the findings, an excluded file for any reason, a reviewed file in a language not listed, a placeholder value. A CMake file was not demanded. | The contract bound to what it claims: fifteen bindings, each with its reason in the design record. The skill states the contract; a test proves its example passes the gate's own check. | `bd16c8f` |
+| The skill sent the reviewer to the topic index for all seventeen manual rules; the index covers nine checks. | One sentence corrected. | `bd16c8f` |
+| Four bullets of the owner's section 17 had no executable check, and the sentence of the managed rules block that carries the autonomy policy was pinned by no test. | `test_cleanup_and_autonomy_rules_reach_the_agent`. | `bd16c8f` |
+| `test_real_repo_checks_clean` accepted a deleted standards package, a condition written for a state that had passed. | The condition is gone. | `87a62c4` |
+| The pull request's description of the routine decisions named items that are not among them. | Rewritten from `AUTO-003` to `AUTO-009`. | pull request #37 |
+
+**The architecture re-review of the pass.** A fresh read-only agent then applied the installed `architecture-review` skill to the complete diff at `9f69142`. It approved the change with no blocker and four warnings, each reproduced against the real package, and found one defect in the new tests. All are closed:
+
+| The warning | What was done | Commit |
+| --- | --- | --- |
+| A check could be recorded as passed with an exit status other than 0. | A passed check exits 0. | `117fc8a` |
+| An approval was bound to nothing but its being non-empty. | An approval is an object with a kind and a reference; the kind is one the finding's rule names. | `117fc8a` |
+| A record could pass with no automated check and no missing verification. | One of the two is required unless the outcome is `not_applicable`. | `117fc8a` |
+| Two tests of the git isolation put a changed environment back into the process for the tests that followed. | The environment is held through a cleanup released last, and a cleanup of the class proves it was restored. | `4e241df` |
+
+The same review proposed that a finding cite a file of the record and that the skill say how a tool which could not finish is recorded. Both are done in `117fc8a`. It judged the ruff adoption authorized under the owner's section 14 and the exclusion of the five untouched files the correct reading of `CLEAN-035`. It found no assertion weakened between `0fd1160` and `9f69142`.
+
+**One auditor finding refuted.** It held that the updater under test never commits in a fixture, so that one option on the fleet updater tests' own helper would be the whole fix. With only that helper isolated, `test_enumeration_failure_fails_closed` still failed under the signing home: it calls `publish()` in the test process, and the updater commits through `commit_rules`. The records' account stands, and the fix isolates the process.
+
+**Decisions made without asking (`AUTO-011`).** The ruff adoption and its configuration, the debt baseline, the form of the evidence contract's new fields and bindings, the form of the git isolation, and the enums. Each is recorded with its reasoning in the design record, parts 17 to 20. The ruff adoption rests on the owner's section 14, which lists formatting configuration, CI placement, tool version pinning and incremental enforcement as routine decisions; on the standards, which make the format and lint duties Required; and on the fact that the standard library has no formatter and no linter, so the duty could not be met without the tool or without an exception a change cannot write for itself.
+
+### Existing untouched-file debt
+
+Five Python files were touched by no change when the standard was adopted. They are excluded from ruff and pinned by content in `tests/test_tooling.py`. This is the record `CLEAN-041` asks for, measured with `ast` on these files. The recommended action is the same for each: the change that touches the file brings the whole file into compliance and removes its exclusion.
+
+| File | What it lacks |
+| --- | --- |
+| `gda_fleet_update.py` (327 lines) | `PY-001`: 9 of 13 functions without a docstring (`run`, `git`, `gda`, `repos_under`, `managed`, `commit_rules`, `update_target`, `update_repo`, `main`). `PY-014`: 13 public signatures without hints. `PY-015`: 14 `.format()` calls. `PY-006`: one backslash continuation (line 302). `PY-011`: truthiness of return codes and of `str.strip()` (lines 31, 82, 89, 119). `PY-010`: `SUCCESS_STATES` and `PUSHABLE_FILES` as string sets. `PY-008`: names that are not verb-noun. |
+| `skills/pending-reviews/pending.py` (209 lines) | `PY-001`: 8 of 11 functions without a docstring (`gh`, `search`, `_reviewer`, `_requested_at`, `line`, `render`, `ref`, `main`). `PY-014`: 9 public signatures without hints. `PY-015`: 9 `.format()` calls. `PY-004`: three lines over 120 columns (15, 20, 102). `PY-011`: truthiness of `dict.get()` and of `str.strip()`. |
+| `tests/test_agents.py` (124 lines) | `PY-001`: no module docstring, no class docstring, 13 of 13 functions without one. `PY-014`: 13 signatures without hints. |
+| `tests/test_pending_reviews.py` (89 lines) | `PY-001`: no module docstring, no class docstring, 9 of 9 functions without one. `PY-014`: 9 signatures without hints. `PY-015`: 3 `.format()` calls. `PY-008`: names that are not verbs (`at`, `pr`, `row`). One assigned lambda (line 18). |
+| `tests/test_standup_examples.py` (265 lines) | `PY-001`: no module docstring, no class docstring, 14 of 16 functions without one. `PY-014`: 16 signatures without hints. |
+
+### Final verification of the completion pass
+
+At `4e241df`, the last commit that changes code, every exit code captured directly by the orchestrator on macOS:
+
+| Check | Result |
+| --- | --- |
+| `python3 -m unittest discover -s tests`, Python 3.14.7 | `Ran 228 tests in 143.769s`, `OK`, exit 0 |
+| The same on `/usr/bin/python3`, 3.9.6 | `Ran 228 tests in 120.834s`, `OK`, exit 0 |
+| The same on `python3.11`, 3.11.6 | `Ran 228 tests in 138.428s`, `OK`, exit 0 |
+| Python 3.14.7, with a home folder that signs commits through a program that always fails | `Ran 228 tests in 143.738s`, `OK`, exit 0. Before the pass: 25 failures. |
+| Python 3.14.7, with the signing passed through `GIT_CONFIG_*` environment pairs | `Ran 228 tests in 143.878s`, `OK`, exit 0 |
+| Python 3.9.6, with every text-mode write turned LF into CRLF as Windows does | `Ran 228 tests in 121.043s`, `OK`, exit 0 |
+| `ruff format --check` and `ruff check`, ruff 0.17.8 | 14 files already formatted; all checks passed; exit 0 each |
+| `python3 gda.py check` | exit 0, no output |
+| `python3 gda.py rules check .` | `rules check: ok`, exit 0 |
+| `python3 gda.py standards check` and `standards_tool.py check --full --repo .` | `standards: ok`, exit 0 each |
+| `standards_tool.py check`, a plain check | exit 0, and the line naming what it did not check |
+| `standards_tool.py index` | 314 rules: CORE 26, ARCH 9, CPP 65, DART 18, PY 33, TS 60, REV 35, CLEAN 45, AUTO 23 |
+| Twenty-nine command-line texts and standard outputs against the tree before the enums | Byte-identical, except the one output that prints the hash of `standards-exceptions.json`, whose reason the pass corrected |
+
+The suite held 212 tests before the pass and holds 228 now: three for the git isolation, one for the debt baseline, ten for the evidence contract, one for the policy rules, and one for the install state.
+
+**The behavior-preserving commits.** `07d5923` (the formatter), `275d31e` (the fleet updater tests) and the three enum commits were each verified against what they replaced. The formatted files parse to the same syntax trees, with no string constant changed. The fleet updater tests keep their 25 names and their assertion calls. The enum commits kept every string constant, and their command-line output is byte-identical. Each commit that changes behavior was checked by a test that fails without it; the install-state test and the class cleanup of the isolation tests were checked by mutation.
+
+**One claim of the pass was wrong and is corrected.** The first enum commit, `1900cc8`, says behavior is unchanged. For a state file holding `null` it was not: its condition raised where the truthiness test had said that nothing is installed. `9f69142` replaced it two commits later with a test that the state is a record, which refuses every malformed file, and added the test the suite lacked. The architecture re-review found it. The commits were not yet pushed, so the message could have been rewritten. It was left as it is and is corrected here, so that the commits and the record of the review that examined them keep their identifiers.
+
+**CI on the completion pass.** The `lint` job is new. The result of the run on the pushed head is on the pull request, #37. This record was written before the push and does not predict it.
+
+### Architecture review of the completion pass
+
+**The architecture gate ran again.** A fresh read-only agent applied the installed `architecture-review` skill, after confirming that it is byte-identical to the base, to the complete diff at `9f69142` and then at `4e241df`. Its verdict is `APPROVED` at both heads: no blocker, four warnings at the first and none open at the second. Each warning is closed in `117fc8a` and `4e241df`. It judged the ruff adoption authorized under the owner's section 14 and the exclusion of the five untouched files the correct reading of `CLEAN-035`, and it found no assertion weakened. Its record is the re-review section of `261223-fyc-ARCHITECTURE-REVIEW.md`. It is the same-model gate the repository's instructions require before a phase. It is not the independent engine review.
+
 
 ## User Setup Required
 
-Nothing has to be installed. The owner's decisions that remain are listed above under "What stays open for the owner". The first three decide the rest: a formatter and linter for this repository, whether this repository adopts its own evidence gate, and whether `create_` is wanted on every constructor-like function.
+Nothing has to be installed for the tools, which stay standard-library-only. A contributor runs the repository's formatter and linter before a commit: ruff at the version `.github/workflows/ci.yml` installs. The owner's decisions that remain are listed above under "What stays open for the owner". The first decides the rest: an independent review of the code, by one more authorized attempt or by the owner's own review in the pull request.
 
 Consumers adopt through the existing workflow after the pull request merges. Section 11 of the pull request body and the README hold the commands.
 
 ## Next Phase Readiness
 
-- Implementation and local verification are complete, and the independent architecture review approved the diff with no blocker. The independent review gate is blocked: the one attempt the owner authorized ended without a verdict. The owner's instruction for that outcome is to open the draft pull request and report the blocked gate accurately. That is the next step. No merge and no self-approval.
+- The implementation and the local verification are complete through the completion pass, and no known defect is left open. One requirement is not satisfied: the independent review of the code after `c245be5`. Its budget is exhausted and its one authorized attempt ended without a verdict. The owner's instruction for that outcome is to keep the draft pull request and report the blocked gate accurately. That is the state. No merge and no self-approval.
 - Open PR #34, the module split, overlaps this branch on `gda.py`, `README.md` and every test module. Whichever lands second re-applies its changes on top of the other.
 
 ## Self-Check
 
-The orchestrator's own checks pass. Every deliverable in the table above is on the branch. `gda.py check` exits 0, the package validates with 314 rules, and the suite passes on Python 3.9.6, 3.11.6 and 3.14.7. Each cleanup commit was shown green on its own. Every test result in this record comes from a run whose exit code was captured directly. The same-model checks that prepared the independent review are named as such wherever they are cited.
+The orchestrator's own checks pass. Every deliverable the owner's sections 3 to 18 name is on the branch, and each gap the audit confirmed is closed in a commit the table names. `gda.py check` exits 0, the package validates with 314 rules, ruff's two checks pass, and the suite passes on Python 3.9.6, 3.11.6 and 3.14.7, under a signing home, with signing through the environment, and with Windows text writes simulated. Every test result in this record comes from a run whose exit code was captured directly. The same-model checks that prepared the independent review are named as such wherever they are cited.
 
-One gate does not pass. The independent review is blocked, because the one authorized attempt ended without a verdict. The pull request is opened as a draft and says so. Two facts belong next to any claim of completeness: nothing after `c245be5` has been reviewed by an independent engine, and two commits that change code came after the revision the authorized attempt reviewed.
+One requirement is not met. The independent review is blocked, because the one authorized attempt ended without a verdict. The pull request stays a draft and says so. Nothing after `c245be5` has been reviewed by an independent engine.
 
 ---
 *Phase: 261223-fyc*
-*Completed: 2026-12-30*
+*Status: incomplete at `4e241df`: the independent review gate is blocked.*
