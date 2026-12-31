@@ -172,12 +172,18 @@ def run_git(repo: Path, *args: str) -> str:
 
 
 def digest(data: bytes) -> str:
-    """Return the SHA-256 of a file's bytes with CRLF folded to LF, as the installed tool hashes them."""
+    """Return a file's SHA-256 as the installed tool computes it.
+
+    The bytes have CRLF folded to LF before they are hashed.
+    """
     return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
 
 
 def build_exceptions_text(rule: str) -> str:
-    """Return the standards-exceptions.json of the fixture project; its one entry cites the given rule."""
+    """Return the standards-exceptions.json of the fixture project.
+
+    Its one entry cites the given rule.
+    """
     return (
         json.dumps(
             {
@@ -201,7 +207,10 @@ def build_exceptions_text(rule: str) -> str:
 
 
 def write_review(path: Path, reviewed: str, base: str, evidence: Dict[str, object]) -> None:
-    """Write a final review record in the shape tests/test_gsd_evidence.py builds, with the given block."""
+    """Write a final review record with the given evidence block.
+
+    The record has the shape tests/test_gsd_evidence.py builds.
+    """
     meta = [
         "reviewer: codex/test",
         "implementer: claude/main",
@@ -250,7 +259,9 @@ class AdoptionTests(unittest.TestCase):
         return source
 
     def build_project(self, project: Path, scenario: Scenario) -> Tuple[bytes, bytes]:
-        """Build the fixture project: its own agent instructions, its source files and what the scenario adds.
+        """Build the fixture project.
+
+        It holds its own agent instructions, its source files and what the scenario adds.
 
         Returns the bytes of the project's own AGENTS.md and CLAUDE.md before adoption.
         """
@@ -287,7 +298,11 @@ class AdoptionTests(unittest.TestCase):
         return agents_own.encode("utf-8"), claude_own.encode("utf-8")
 
     def run_tool(self, skill: Path, *args: str) -> Tuple[int, str]:
-        """Run the installed tool from its skill folder, as a project does; return its exit code and output."""
+        """Run the installed tool from its skill folder, as a project does.
+
+        Returns:
+            The exit code and the output.
+        """
         command = [sys.executable, gda.STANDARDS_TOOL.as_posix()] + list(args)
         proc = subprocess.run(
             command,
@@ -322,7 +337,10 @@ class AdoptionTests(unittest.TestCase):
     def assert_block(
         self, project: Path, scenario: Scenario, agents_own: bytes, claude_own: bytes
     ) -> None:
-        """AGENTS.md keeps its text and gains a block that references the standards without restating them."""
+        """AGENTS.md keeps its text and gains a block that references the standards.
+
+        The block restates nothing.
+        """
         text = (project / "AGENTS.md").read_bytes().decode("utf-8")
         self.assertTrue(text.startswith(agents_own.decode("utf-8")))
         self.assertEqual(
@@ -385,7 +403,10 @@ class AdoptionTests(unittest.TestCase):
             self.assertIsNone(exceptions)
 
     def test_fresh_adoption_of_both_paths(self) -> None:
-        """Each kind of project installs, adopts, checks its block, resolves and uninstalls both paths."""
+        """Each kind of project installs, adopts, checks its block, resolves and uninstalls.
+
+        Both distribution paths take every step.
+        """
         for index, scenario in enumerate(SCENARIOS):
             with self.subTest(project=scenario.name):
                 home, project = self.build_fixture(str(index))
@@ -432,7 +453,10 @@ class AdoptionTests(unittest.TestCase):
         )
 
     def test_check_repo_accepts_an_adopting_project(self) -> None:
-        """The README's rollout verification: the installed tool's check exits 0 for a project of each kind."""
+        """The README's rollout verification.
+
+        The installed tool's check exits 0 for a project of each kind.
+        """
         home, _ = self.build_fixture("check")
         code, out = run(gda.install, gda.ROOT, home, False, {}, False)
         self.assertEqual(code, 0, out)
@@ -447,7 +471,10 @@ class AdoptionTests(unittest.TestCase):
                 self.assertEqual(code, 0, out)
 
     def collect_owned_files(self, project: Path) -> Dict[str, bytes]:
-        """Return the project's own files by path, except the two agent instruction files adoption rewrites."""
+        """Return the project's own files by path.
+
+        The two agent instruction files that adoption rewrites are left out.
+        """
         return {
             path.relative_to(project).as_posix(): path.read_bytes()
             for path in project.rglob("*")
@@ -531,7 +558,10 @@ class AdoptionTests(unittest.TestCase):
         def build_cleanup(
             reviewed_in_full: List[str], excluded: Optional[List[Dict[str, object]]] = None
         ) -> Dict[str, object]:
-            """Return the cleanup object of a record that reviewed the given files in full and excluded the rest."""
+            """Return the cleanup object of a record.
+
+            The record reviewed the given files in full and excluded the rest.
+            """
             return {
                 "reviewed_in_full": reviewed_in_full,
                 "corrected": 0,
@@ -603,7 +633,10 @@ class AdoptionTests(unittest.TestCase):
                 self.assertNotIn(SUBMODULE, json.dumps(evidence))
 
     def test_module_is_python_39_syntax_with_hints_and_docstrings(self) -> None:
-        """The module parses as Python 3.9, every signature is fully hinted and every test has a docstring."""
+        """The module parses as Python 3.9.
+
+        Every signature is fully hinted and every test has a docstring.
+        """
         source = Path(__file__).read_text(encoding="utf-8")
         tree = ast.parse(source, feature_version=(3, 9))
         functions = [

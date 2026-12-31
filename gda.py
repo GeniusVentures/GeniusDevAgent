@@ -349,7 +349,9 @@ def _build_agent_targets(home: Path, name: str, codex_rel: Optional[str]) -> Lis
 
 
 def _list_standards_files(root: Path) -> List[Tuple[Path, bytes]]:
-    """Return the standards package to install beside its skill: the tool, the documents and the manifest.
+    """Return the standards package to install beside its skill.
+
+    The package is the tool, the documents and the manifest.
 
     Args:
         root: The clone being installed from.
@@ -1624,7 +1626,10 @@ def describe_evidence_problem(
             return f"{where}: unknown language {language}"
     for rule_id in block["manual_rules"]:
         if rule_id not in rule_ids:
-            return f"{where}: manual_rules names {rule_id}, which is not a rule of the approved package"
+            return (
+                f"{where}: manual_rules names {rule_id}, "
+                "which is not a rule of the approved package"
+            )
     for index, entry in enumerate(block["automated_checks"]):
         if (
             not isinstance(entry, dict)
@@ -1633,7 +1638,10 @@ def describe_evidence_problem(
             or not isinstance(entry.get("result"), str)
             or entry.get("status") not in CHECK_STATUSES
         ):
-            return f"{where}: automated_checks[{index}] must name a tool, a status, a result and its files"
+            return (
+                f"{where}: automated_checks[{index}] must name a tool, a status, "
+                "a result and its files"
+            )
         if entry["status"] == "passed" and entry["result"].strip() == "":
             return "a check that passed must carry its result"
         if entry["status"] in ("passed", "failed") and entry["files"] == []:
@@ -2052,7 +2060,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     gsd.add_argument(
         "--migrate",
         action="store_true",
-        help="also undo forced settings from the old configure (deep depth, executor review skills)",
+        help="also undo forced settings from the old configure (deep depth, executor review "
+        "skills)",
     )
     gsd.add_argument(
         "--review-depth",

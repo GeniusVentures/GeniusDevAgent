@@ -172,7 +172,6 @@ class CheckTests(unittest.TestCase):
     def test_standards_subcommand_passes_arguments_and_exit_code_through(self) -> None:
         """The standards subcommand passes arguments and exit code through; an unknown one exits."""
         # A double for the tool records what it is given and exits with a code of its own.
-        calls = self.root / "calls.jsonl"
         write(
             self.root / "standards_tool.py",
             "import json, sys\nwith open(sys.argv[0] + '.calls', 'a') as handle:\n"

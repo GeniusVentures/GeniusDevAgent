@@ -13,12 +13,12 @@ never spent on an attempt the gate already had.
 
 import argparse
 import os
-from pathlib import Path
 import re
 import sqlite3
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 from typing import List, Optional, Tuple, Union
 
 MAX_GATE_ATTEMPTS = 2
@@ -109,7 +109,8 @@ def reserve(
             # be spent on an attempt the gate still had, and leave the gate with no way back.
             raise ValueError(
                 f"REVIEW_BUDGET_EXTENSION_EARLY: {task}/{stage}: "
-                f"{gate}/{MAX_GATE_ATTEMPTS} gate attempts used; an extension needs an exhausted gate"
+                f"{gate}/{MAX_GATE_ATTEMPTS} gate attempts used; "
+                "an extension needs an exhausted gate"
             )
         limit = MAX_GATE_ATTEMPTS + (MAX_EXTENSIONS_PER_GATE if extension != "" else 0)
         if (

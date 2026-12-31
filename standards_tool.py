@@ -19,7 +19,7 @@ import tempfile
 import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Set, Tuple, cast
+from typing import Callable, Dict, List, Optional, Tuple, cast
 
 TOOL_VERSION = "1.0"
 STANDARDS_DIRNAME = "standards"
@@ -307,7 +307,9 @@ def label_path(standards: Path, path: Path, repo: Optional[Path] = None) -> str:
 
 
 def digest_bytes(data: bytes) -> str:
-    """Return the SHA-256 of a text file's bytes with CRLF folded to LF, as the installer writes them.
+    """Return the SHA-256 of a text file's bytes as the installer writes them.
+
+    CRLF is folded to LF before the bytes are hashed.
 
     Args:
         data: The file's bytes.
@@ -598,7 +600,9 @@ def parse_counts(cell: str) -> Optional[Tuple[int, int]]:
 def find_coverage_problems(
     text: str, sections: Optional[Dict[str, Tuple[int, int]]], rules: Dict[str, Meta]
 ) -> List[str]:
-    """Check a document's source coverage table, and against its snapshots' sections when they are given.
+    """Check a document's source coverage table.
+
+    When the snapshots' sections are given, the table is checked against them too.
 
     Args:
         text: The document's Markdown.
@@ -806,7 +810,9 @@ def find_manifest_problems(
 def find_document_problems(
     standards: Path, documents: Dict[str, str]
 ) -> Tuple[Dict[str, str], List[str]]:
-    """Check that every document exists with its manifest hash and that nothing unlisted is installed.
+    """Check the installed documents against the manifest.
+
+    Every document must exist with its manifest hash, and nothing unlisted may be installed.
 
     Args:
         standards: The standards folder.

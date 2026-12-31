@@ -11,7 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -225,7 +225,10 @@ class StandardsToolTests(unittest.TestCase):
         return json.loads((self.standards / "manifest.json").read_text(encoding="utf-8"))
 
     def test_extract_text_follows_the_reference_algorithm(self) -> None:
-        """Inline elements separate words, punctuation does not, pre is kept, links and nav are dropped."""
+        """Inline elements separate words and punctuation does not.
+
+        Preformatted text is kept; links and navigation are dropped.
+        """
         html = (
             '<nav>Menu</nav><article><h1 id="t">Title<a class="headerlink" href="#t">¶</a></h1>'
             "<p>Use <code>x</code>, then y.</p><pre>keep  this\n   line</pre>"
@@ -333,7 +336,8 @@ class StandardsToolTests(unittest.TestCase):
         A duplicate, malformed or retired id; a missing key; a bad classification; an unregistered
         namespace; a split metadata line; a malformed heading; a stale hash; an unlisted document.
         """
-        # name: document, its new text, the expected report, and whether the manifest hash is refreshed first.
+        # name: document, its new text, the expected report, and whether the manifest hash is
+        # refreshed first.
         cases = {
             "duplicate": (
                 "coding-standards.md",
@@ -416,7 +420,10 @@ class StandardsToolTests(unittest.TestCase):
         rule, an unknown rule, a row that is no section, no table at all, a tampered snapshot.
         """
         body = CPP_DOC.split("\n## Source coverage")[0]
-        header = "\n## Source coverage\n\n| Source section | Requirement lines | Rules |\n| --- | --- | --- |\n"
+        header = (
+            "\n## Source coverage\n\n| Source section | Requirement lines | Rules |\n"
+            "| --- | --- | --- |\n"
+        )
         rows = (
             "| 1 | 1 required, 1 recommended | CPP-001, CPP-002 |\n"
             "| 1.1 | 1 required | CPP-003 |\n| 2 | none | no requirement |\n"
@@ -529,7 +536,10 @@ class StandardsToolTests(unittest.TestCase):
                 self.assertEqual((code, out), (tool.EXIT_OK, PLAIN_PASS))
 
     def test_check_without_full_needs_no_rules_file_for_arch(self) -> None:
-        """A plain check with a repository that has no rules/cpp.md says nothing about ARCH; the full check does."""
+        """A plain check says nothing about ARCH when the repository has no rules/cpp.md.
+
+        The full check does.
+        """
         write(
             self.standards / "coding-standards.md",
             DOCS["coding-standards.md"]
@@ -541,7 +551,10 @@ class StandardsToolTests(unittest.TestCase):
         self.assert_reported("rules/cpp.md: missing, so ARCH-001 cannot be confirmed")
 
     def test_check_without_full_still_requires_a_coverage_table(self) -> None:
-        """A document that names source pages and has no coverage table is reported by the plain check too."""
+        """A document that names source pages and has no coverage table is reported.
+
+        The plain check reports it too.
+        """
         write(self.standards / "cpp.md", CPP_DOC.split("\n## Source coverage")[0] + "\n")
         self.assertEqual(self.run_tool("freeze")[0], tool.EXIT_OK)
         code, out = self.run_tool("check", "--repo", self.root)

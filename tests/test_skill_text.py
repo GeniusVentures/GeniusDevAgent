@@ -159,14 +159,14 @@ class SkillTextTests(unittest.TestCase):
                 self.assertNotIn("omit cosmetic nits", text)
         review = self.read(SKILLS / "architecture-review" / "SKILL.md")
         self.assertIn(
-            "A violation of a mandatory rule of the installed engineering standards, and incomplete "
-            "full-file cleanup, is never Info",
+            "A violation of a mandatory rule of the installed engineering standards, "
+            "and incomplete full-file cleanup, is never Info",
             review,
         )
         # Full-file cleanup of a modified file stays reportable, as cleanup and not as churn.
         self.assertIn(
-            "the full-file cleanup policy, the `CLEAN` rules, requires the whole file to be brought "
-            "into compliance",
+            "the full-file cleanup policy, the `CLEAN` rules, requires the whole file "
+            "to be brought into compliance",
             review,
         )
         self.assertIn(

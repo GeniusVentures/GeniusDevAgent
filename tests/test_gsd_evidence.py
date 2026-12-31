@@ -195,7 +195,11 @@ class GsdEvidenceTests(unittest.TestCase):
         (self.task / name).write_text("---\n" + "\n".join(meta) + "\n---\n" + body)
 
     def assert_rejected(self, **kwargs: object) -> str:
-        """Build a fresh fixture, write a record with the given evidence, and return the rejection."""
+        """Build a fresh fixture and write a record with the given evidence.
+
+        Returns:
+            The rejection.
+        """
         self.make_fresh_repo()
         base, reviewed = self.make_repo(
             "quick/test",
@@ -474,7 +478,8 @@ class GsdEvidenceTests(unittest.TestCase):
     def test_standards_version_must_equal_the_approved_package(self) -> None:
         """The evidence block's standards_version must equal the approved package's version."""
         self.assertIn(
-            "REVIEW.md: coding standards evidence: standards version differs from the approved package",
+            "REVIEW.md: coding standards evidence: "
+            "standards version differs from the approved package",
             self.assert_rejected(evidence=build_evidence_with(standards_version="0.9.0")),
         )
 
@@ -565,7 +570,10 @@ class GsdEvidenceTests(unittest.TestCase):
         )
 
     def test_cited_rules_must_be_rules_of_the_package(self) -> None:
-        """A finding's rule and every manual rule name a rule the approved package holds, not just a well-formed ID."""
+        """A finding's rule and every manual rule name a rule of the approved package.
+
+        A well-formed ID that is no rule does not pass.
+        """
         unknown = dict(FIXED_FINDING, rule="ZZZ-999")
         self.assertIn(
             "REVIEW.md: coding standards evidence: findings[0].rule ZZZ-999 is not a rule of the "
@@ -591,7 +599,11 @@ class GsdEvidenceTests(unittest.TestCase):
 
         The outcome must match the findings; a finding the cleanup records as existing passes.
         """
-        without = lambda key: {k: v for k, v in FIXED_FINDING.items() if k != key}  # noqa: E731
+
+        def without(key: str) -> Dict[str, object]:
+            """Return the finding without one field."""
+            return {k: v for k, v in FIXED_FINDING.items() if k != key}
+
         cases = [
             (
                 build_evidence_with(outcome="findings", findings=[]),
@@ -603,7 +615,8 @@ class GsdEvidenceTests(unittest.TestCase):
             ),
             (
                 build_evidence_with(outcome="findings", findings=[without("correction")]),
-                "coding standards evidence: findings[0].correction is missing or has the wrong type",
+                "coding standards evidence: findings[0].correction "
+                "is missing or has the wrong type",
             ),
             (
                 build_evidence_with(
@@ -627,7 +640,8 @@ class GsdEvidenceTests(unittest.TestCase):
                 build_evidence_with(
                     outcome="findings", findings=[dict(FIXED_FINDING, disposition="wontfix")]
                 ),
-                "coding standards evidence: findings[0].disposition must be fixed, accepted or open",
+                "coding standards evidence: findings[0].disposition "
+                "must be fixed, accepted or open",
             ),
             (
                 build_evidence_with(outcome="findings", findings=[dict(FIXED_FINDING, line="12")]),
@@ -669,7 +683,10 @@ class GsdEvidenceTests(unittest.TestCase):
 
     def test_missing_verification_entries_need_check_impact_and_exception(self) -> None:
         """A missing-verification entry names a check, an impact and an exception, possibly null."""
-        must_have = "coding standards evidence: missing_verification[0] must have check, impact and exception"
+        must_have = (
+            "coding standards evidence: missing_verification[0] "
+            "must have check, impact and exception"
+        )
         for entry in (
             {"check": "clang-tidy"},
             {"check": "clang-tidy", "impact": "unknown", "exception": 4},
@@ -809,7 +826,10 @@ class GsdEvidenceTests(unittest.TestCase):
         )
 
     def test_exceptions_must_be_approved_at_the_base_revision(self) -> None:
-        """An exception must be approved at the base revision, and on a finding it must cover that rule."""
+        """An exception must be approved at the base revision.
+
+        On a finding it must also cover that finding's rule.
+        """
         approved = {
             "standards-exceptions.json": json.dumps(
                 {"repository": "x", "exceptions": [{"id": "EX-1", "rule": "PY-003"}]}
@@ -911,7 +931,8 @@ class MarkdownSectionTests(unittest.TestCase):
         "## Coding standards pass\n\nReal content.\n",
         "## Summary\n\nThe `<!--` in base.html:40 is never closed.\n\n"
         "## Coding standards pass\n\nNo violations.\n",
-        "## Summary\n\nStray `<!--` in index.html.\n\n## Coding standards pass\n\nNo violations.\n\n"
+        "## Summary\n\nStray `<!--` in index.html.\n\n"
+        "## Coding standards pass\n\nNo violations.\n\n"
         "## Evidence\n\n<!-- placeholder -->\n",
         "## Summary\n\nThe <!-- marker is stray.\n\n## Coding standards pass\n\nNo violations.\n",
         "``` `code`\n## Coding standards pass\n\ncontent\n",
@@ -921,7 +942,8 @@ class MarkdownSectionTests(unittest.TestCase):
         "```markdown\n## Coding standards pass\nquoted template\n```\n## Evidence\nrun\n",
         "~~~markdown\n## Coding standards pass\nquoted template\n~~~\n## Evidence\nrun\n",
         "```\nThe template:\n```markdown\n## Coding standards pass\n\nResult: none\n```\n```\n",
-        "~~~markdown\nQuoted template:\n```\n## coding standards pass\n| Check | Result |\n```\n~~~\n",
+        "~~~markdown\nQuoted template:\n```\n## coding standards pass\n| Check | Result |\n"
+        "```\n~~~\n",
         "  ## Coding standards pass\n  indented heading\n",
         "> ## Coding standards pass\n> quoted heading\n",
         "## Coding standards passed to owner\ncontent\n",
