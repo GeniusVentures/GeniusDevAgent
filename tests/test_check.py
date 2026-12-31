@@ -1,9 +1,10 @@
 """Tests of gda.py check: validating a repository's skills, agents, rules and standards package.
 
-The helpers write, make_tree and isolate_git serve the other test modules too. write is defined
-in test_standards, beside the package builder that shares it, so that one copy exists.
+The helpers write, make_tree, isolate_git and digest serve the other test modules too. write is
+defined in test_standards, beside the package builder that shares it, so that one copy exists.
 """
 
+import hashlib
 import json
 import os
 import subprocess
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Dict
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -65,6 +67,14 @@ def isolate_git(test: unittest.TestCase) -> None:
     patcher = mock.patch.dict(os.environ, environment, clear=True)
     patcher.start()
     test.addCleanup(patcher.stop)
+
+
+def digest(data: bytes) -> str:
+    """Return a file's SHA-256 as the installed tool computes it.
+
+    The bytes have CRLF folded to LF before they are hashed.
+    """
+    return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
 
 
 def make_tree(root: Path) -> None:
@@ -233,11 +243,45 @@ class CheckTests(unittest.TestCase):
 class GitIsolationTests(unittest.TestCase):
     """What isolate_git keeps out of a test that works with fixture repositories."""
 
+    environment_before: Dict[str, str]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """Remember the environment of the process, to prove that the tests leave it as it was."""
+        cls.environment_before = dict(os.environ)
+        cls.addClassCleanup(cls.assert_environment_restored)
+
+    @classmethod
+    def assert_environment_restored(cls) -> None:
+        """Fail when a test of this class left a change in the environment of the process."""
+        after = dict(os.environ)
+        changed = {
+            key
+            for key in set(after) | set(cls.environment_before)
+            if after.get(key) != cls.environment_before.get(key)
+        }
+        if changed:
+            raise AssertionError(
+                "the environment of the process was changed and not restored: "
+                + str(sorted(changed))
+            )
+
     def setUp(self) -> None:
         """Create a temporary base folder that holds the fixture repository."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name).resolve()
+
+    def hold_environment(self, changes: Dict[str, str]) -> None:
+        """Hold the environment of the process, with changes applied, until the test's cleanup.
+
+        A test's cleanups run last in, first out. A test that holds the environment and then
+        calls isolate_git therefore ends the isolation first and the hold last, and the process is
+        left as it was.
+        """
+        patcher = mock.patch.dict(os.environ, changes)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def run_git(self, *args: str) -> subprocess.CompletedProcess:
         """Run Git in the fixture repository with the environment of this process."""
@@ -259,20 +303,21 @@ class GitIsolationTests(unittest.TestCase):
         """What the environment passes to git is not inherited once a test is isolated."""
         # The control keeps the configuration files empty, as isolation does, so only the
         # environment differs between the two commits.
-        control = dict(
-            ENVIRONMENT_CONFIGURATION,
-            GIT_CONFIG_NOSYSTEM="1",
-            GIT_CONFIG_GLOBAL=str(self.base / "no-configuration"),
+        self.hold_environment(
+            dict(
+                ENVIRONMENT_CONFIGURATION,
+                GIT_CONFIG_NOSYSTEM="1",
+                GIT_CONFIG_GLOBAL=str(self.base / "no-configuration"),
+            )
         )
-        with mock.patch.dict(os.environ, control):
-            self.make_repo()
-            # Without isolation the repository inherits what the environment says.
-            self.run_git("commit", "-m", "inherited").check_returncode()
-            self.assertEqual(self.read_author(), "Environment Developer")
-            isolate_git(self)
-            self.assertEqual(self.run_git("config", "--get", "user.name").returncode, 1)
-            self.run_git(*IDENTITY, "commit", "--allow-empty", "-m", "isolated").check_returncode()
-            self.assertEqual(self.read_author(), "Fixture")
+        self.make_repo()
+        # Without isolation the repository inherits what the environment says.
+        self.run_git("commit", "-m", "inherited").check_returncode()
+        self.assertEqual(self.read_author(), "Environment Developer")
+        isolate_git(self)
+        self.assertEqual(self.run_git("config", "--get", "user.name").returncode, 1)
+        self.run_git(*IDENTITY, "commit", "--allow-empty", "-m", "isolated").check_returncode()
+        self.assertEqual(self.read_author(), "Fixture")
 
     def test_home_folder_never_reaches_a_fixture_repository(self) -> None:
         """A commit stands while the home folder asks for a signature that no program can make."""
@@ -285,17 +330,17 @@ class GitIsolationTests(unittest.TestCase):
             "[commit]\n\tgpgsign = true\n[gpg]\n\tformat = ssh\n"
             '[gpg "ssh"]\n\tprogram = ' + str(not_a_program) + "\n"
         )
-        with mock.patch.dict(os.environ, {"HOME": str(home)}):
-            self.make_repo()
-            isolate_git(self)
-            # Made with not_a_program, the signature could not exist.
-            self.run_git(*IDENTITY, "commit", "-m", "isolated").check_returncode()
-            self.assertEqual(self.read_author(), "Fixture")
-            # Outside every repository git still finds no configuration at all.
-            listing = subprocess.run(
-                ["git", "config", "--list"], cwd=str(self.base), capture_output=True, text=True
-            )
-            self.assertEqual((listing.returncode, listing.stdout, listing.stderr), (0, "", ""))
+        self.hold_environment({"HOME": str(home)})
+        self.make_repo()
+        isolate_git(self)
+        # Made with not_a_program, the signature could not exist.
+        self.run_git(*IDENTITY, "commit", "-m", "isolated").check_returncode()
+        self.assertEqual(self.read_author(), "Fixture")
+        # Outside every repository git still finds no configuration at all.
+        listing = subprocess.run(
+            ["git", "config", "--list"], cwd=str(self.base), capture_output=True, text=True
+        )
+        self.assertEqual((listing.returncode, listing.stdout, listing.stderr), (0, "", ""))
 
     def test_a_git_that_reads_the_machine_configuration_is_refused(self) -> None:
         """A Git too old to know GIT_CONFIG_GLOBAL stops the test instead of leaking silently."""

@@ -11,7 +11,6 @@ repository, so the installed tool is run from the installed skill folder.
 
 import ast
 import contextlib
-import hashlib
 import io
 import json
 import subprocess
@@ -23,7 +22,7 @@ from typing import Callable, Dict, List, NamedTuple, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import gda  # noqa: E402
-from test_check import isolate_git, write  # noqa: E402
+from test_check import digest, isolate_git, write  # noqa: E402
 from test_gsd_evidence import POLICY, build_evidence_with  # noqa: E402
 
 # What the installer must put beside the skill: the nine standards files, and nothing else.
@@ -169,14 +168,6 @@ def run_git(repo: Path, *args: str) -> str:
         .decode("utf-8")
         .strip()
     )
-
-
-def digest(data: bytes) -> str:
-    """Return a file's SHA-256 as the installed tool computes it.
-
-    The bytes have CRLF folded to LF before they are hashed.
-    """
-    return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
 
 
 def build_exceptions_text(rule: str) -> str:

@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from typing import List
 
-from test_adoption import digest
+from test_check import digest
 
 ROOT = Path(__file__).resolve().parents[1]
 # What each excluded file held when the standard was adopted.
