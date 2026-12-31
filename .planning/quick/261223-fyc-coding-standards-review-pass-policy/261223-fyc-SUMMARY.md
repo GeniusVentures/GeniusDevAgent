@@ -110,7 +110,7 @@ status: incomplete
 
 **A shared `coding-standards-review` checklist (nine checks: eight from the four handbook language pages, plus dead code) now runs inside every code review, is registered for `gsd-code-reviewer`, is required in the codex-review engine contract, and is enforced by a `coding_standards` field and a `## Coding standards pass` section that `gda.py gsd evidence` rejects without, with exit 1 — plus one rule bullet in `rules/core.md` and the C++ authority link repointed to the handbook page.**
 
-**Status: incomplete.** The implementation and the local verification are done through the completion pass of 2026-12-30, which the section with that name records. One requirement is not satisfied: an independent review of the code after `c245be5`. Its budget is exhausted and its one authorized attempt ended without a verdict, so the pull request stays a draft.
+**Status: incomplete.** The implementation and the local verification are done through the completion pass of 2026-12-30, which the section with that name records; the product code head is `4e241df` and one test fixture follows in `7a61b53`. One requirement is not satisfied: an independent review of the code after `c245be5`. Its budget is exhausted and its one authorized attempt ended without a verdict, so the pull request stays a draft.
 
 ## Performance
 
@@ -595,6 +595,7 @@ On its own account, and not as engine findings, the calling reviewer judged that
 - **Two rate limits turned away two reviewers** in the review of the complete diff. They were run again to completion.
 - **The adoption tests found a product defect.** The installed package check could never pass. Fixed at the source in plan 08.
 - **The external review budget for gate `pr` was exhausted** after two attempts on 2026-12-23. The owner authorized one further attempt. It ran on 2026-12-30 and timed out at the launcher's limit without a result, so the gate is blocked.
+- **The first CI run on the completion pass failed one test on Windows.** A fixture wrote a path into a git configuration the way `str()` writes it on Windows, and git refuses a backslash it cannot read as an escape. Diagnosed from the job's log, reproduced without Windows, fixed in `7a61b53`.
 - **One second reader of the completion pass's audit stalled** inside one tool call for more than forty minutes and was stopped. The four others had finished, and the stalled one's auditor had. Its findings were checked by the orchestrator against the code; one of them was refuted by an experiment, which the completion pass records.
 
 ## Completion pass (owner directive of 2026-12-30)
@@ -647,7 +648,7 @@ Five Python files were touched by no change when the standard was adopted. They 
 
 ### Final verification of the completion pass
 
-At `4e241df`, the last commit that changes code, every exit code captured directly by the orchestrator on macOS:
+At `4e241df`, the last commit that changes product code, every exit code captured directly by the orchestrator on macOS. One commit follows it, `7a61b53`, which changes one test fixture; its three runs are the last rows.
 
 | Check | Result |
 | --- | --- |
@@ -664,6 +665,9 @@ At `4e241df`, the last commit that changes code, every exit code captured direct
 | `standards_tool.py check`, a plain check | exit 0, and the line naming what it did not check |
 | `standards_tool.py index` | 314 rules: CORE 26, ARCH 9, CPP 65, DART 18, PY 33, TS 60, REV 35, CLEAN 45, AUTO 23 |
 | Twenty-nine command-line texts and standard outputs against the tree before the enums | Byte-identical, except the one output that prints the hash of `standards-exceptions.json`, whose reason the pass corrected |
+| At `7a61b53`: Python 3.14.7 | `Ran 228 tests in 143.747s`, `OK`, exit 0 |
+| At `7a61b53`: Python 3.9.6 | `Ran 228 tests in 121.257s`, `OK`, exit 0 |
+| At `7a61b53`: Python 3.9.6, with every text-mode write turned LF into CRLF as Windows does | `Ran 228 tests in 120.460s`, `OK`, exit 0 |
 
 The suite held 212 tests before the pass and holds 228 now: three for the git isolation, one for the debt baseline, ten for the evidence contract, one for the policy rules, and one for the install state.
 
@@ -671,7 +675,15 @@ The suite held 212 tests before the pass and holds 228 now: three for the git is
 
 **One claim of the pass was wrong and is corrected.** The first enum commit, `1900cc8`, says behavior is unchanged. For a state file holding `null` it was not: its condition raised where the truthiness test had said that nothing is installed. `9f69142` replaced it two commits later with a test that the state is a record, which refuses every malformed file, and added the test the suite lacked. The architecture re-review found it. The commits were not yet pushed, so the message could have been rewritten. It was left as it is and is corrected here, so that the commits and the record of the review that examined them keep their identifiers.
 
-**CI on the completion pass.** The `lint` job is new. The result of the run on the pushed head is on the pull request, #37. This record was written before the push and does not predict it.
+**CI on the completion pass.** The `lint` job is new. The first run on the pass, at `fd0c4a0`, failed one job: `test (windows-latest, 3.9)`, with one error. The `lint` job and the other four test jobs passed.
+
+**The diagnosis, from the failed job's log and not from a rerun.** `test_home_folder_never_reaches_a_fixture_repository` exited 128 at its commit. Its fixture writes a home folder whose `.gitconfig` asks git to sign with a program that does not exist, and the path of that program went into the file as `str(path)` writes it, unquoted. On Windows that is `C:\Users\...\not-a-program`, and a backslash is an escape in a configuration value, so git refuses the file with `fatal: bad config line`. The `git init` and `git add` the test ran before isolating therefore failed, nothing checked their exit codes, and the commit after the isolation found no repository. No product code was at fault.
+
+**The reproduction, without Windows.** A configuration that holds a drive-letter path with backslashes makes every git command fail with `fatal: bad config line 2` on this machine too, and `git init` under it creates no repository. Written quoted and with forward slashes, the same path is read and `git init` succeeds. The orchestrator then ran the test with the path rewritten the way Windows wrote it: the fixture fails at `git init`, at its cause.
+
+**The fix.** `7a61b53` writes the path quoted and with forward slashes, which git accepts on every platform, and makes the fixture check the exit codes of its two commands. The suite passes at that commit on Python 3.9.6 and 3.14.7 and with Windows text writes simulated.
+
+**The push.** One push starts a fresh run on that head. Nothing was rerun. The result is on the pull request, #37. This record was written before the push and does not predict it.
 
 ### Architecture review of the completion pass
 
@@ -697,4 +709,4 @@ One requirement is not met. The independent review is blocked, because the one a
 
 ---
 *Phase: 261223-fyc*
-*Status: incomplete at `4e241df`: the independent review gate is blocked.*
+*Status: incomplete at `7a61b53`: the independent review gate is blocked.*

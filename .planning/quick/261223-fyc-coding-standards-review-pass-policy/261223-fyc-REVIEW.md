@@ -424,7 +424,7 @@ _Depth: standard_
 
 ## Completion pass (2026-12-30): the gate stays blocked, and no attempt was made
 
-The owner directed that the change be completed against the original requirements before any further review. The pass changed code in thirteen commits after `1167ede`: the isolation of the fixture repositories from the machine's git configuration, ruff as the repository's formatter and linter with a CI job and a debt baseline, the evidence contract bound to what it claims, enums for the closed vocabularies, and a state check in `gda.py update`. The head is `4e241df`.
+The owner directed that the change be completed against the original requirements before any further review. The pass changed code in thirteen commits after `1167ede`: the isolation of the fixture repositories from the machine's git configuration, ruff as the repository's formatter and linter with a CI job and a debt baseline, the evidence contract bound to what it claims, enums for the closed vocabularies, and a state check in `gda.py update`. The head the reviewer read is `4e241df`. One commit follows it, `7a61b53`, which changes one test fixture so that it builds on Windows.
 
 No engine was invoked. The gate `pr` holds three attempts of three at this task, the third being the one the owner authorized, so the launcher refuses a fourth; no counter was reset, no raw engine call was made, and no `@codex review` comment was posted. `reviewed_revision`, `gate_verdict` and the attempt table above are unchanged.
 
