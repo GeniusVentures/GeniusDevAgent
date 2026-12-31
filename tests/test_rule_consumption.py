@@ -22,8 +22,9 @@ class RuleConsumptionTests(unittest.TestCase):
     def test_agents_md_requires_the_rules_before_any_work(self) -> None:
         """AGENTS.md names every rule file, requires the rules before work, and holds no block.
 
-        A managed block is a generated copy of the rules, and a copy goes stale: the one this
-        repository carried was five weeks old when its file-editing rules reached nobody here.
+        A managed block is a generated copy of the rules, and a copy goes stale. The one this
+        repository carried was never refreshed after its file-editing rules were added, so those
+        rules reached none of its agents.
         """
         agents = self.read("AGENTS.md")
         self.assertNotIn("gda:rules:", agents)
