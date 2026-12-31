@@ -15,6 +15,7 @@ from typing import Dict, List, Optional, Tuple, Union
 from unittest import mock
 
 import gda
+import standards_tool as tool
 from test_check import isolate_git
 
 POLICY = "a" * 40
@@ -750,6 +751,14 @@ class GsdEvidenceTests(unittest.TestCase):
         rule_ids, _ = gda.read_package_rules()
         self.assertIn(FIXED_FINDING["rule"], rule_ids)
         self.assertIn("CLEAN-001", rule_ids)
+
+    def test_languages_are_the_package_languages(self) -> None:
+        """The languages the gate accepts are the languages the package covers.
+
+        The gate names them in its own vocabulary and the tool in its own. A language added to the
+        package and not to the gate would be refused in every review record that names it.
+        """
+        self.assertEqual(set(gda.EVIDENCE_LANGUAGES), {language for language, _ in tool.LANGUAGES})
 
     def test_findings(self) -> None:
         """Each finding carries every field with its type, a known rule and a valid disposition.
