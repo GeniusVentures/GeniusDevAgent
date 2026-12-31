@@ -629,6 +629,10 @@ class StandardsToolTests(unittest.TestCase):
                 [entry["id"] for entry in json.loads(out)["rules"]],
                 ["CORE-001", "CPP-001", "CPP-002", "CPP-003", "REV-001"],
             )
+        # An empty value names no language, so it filters nothing, for the index as for resolve.
+        code, out = self.run_tool("index", "--languages", "")
+        self.assertEqual((code, json.loads(out)["rules"]), (tool.ExitCode.OK, result["rules"]))
+        self.assertEqual(self.run_tool("resolve", "--languages", ""), self.run_tool("resolve"))
 
     def test_index_by_language_finds_the_rules_of_the_real_package(self) -> None:
         """For each language, the index filtered by it holds that language's rules.

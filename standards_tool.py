@@ -478,7 +478,8 @@ def split_languages(value: Optional[str]) -> Optional[List[str]]:
     """
     if value is None:
         return None
-    return [find_language_name(part) for part in value.split(",") if part.strip() != ""]
+    names = [find_language_name(part) for part in value.split(",") if part.strip() != ""]
+    return names if len(names) > 0 else None
 
 
 def parse_rule(lines: List[str], start: int) -> Tuple[Optional[Rule], int, List[str]]:
