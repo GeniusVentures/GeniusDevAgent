@@ -30,13 +30,22 @@ class RuleConsumptionTests(unittest.TestCase):
         Codex does not expand an import in AGENTS.md, so the instruction has to stand there
         itself and rely on none. It asks for the read in Claude Code too, where CLAUDE.md loads
         the file: in the sessions this was measured in, a session that had read the file followed
-        a rule of it more often than one that had only been given it.
+        a rule of it more often than one that had only been given it. A review of a change is
+        held to the trusted base policy, because the working tree may hold rules not yet approved.
+
+        The instruction is pinned word for word. A check that a file is merely named, or that the
+        word "read" appears, passes a bullet that says "see also" or "do not read".
         """
         agents = self.read("AGENTS.md")
         self.assertNotIn("gda:rules:", agents)
-        self.assertRegex(agents, r"Before starting any task[^\n]*read `rules/core\.md`")
-        self.assertIn("Read them again when work resumes after a context reset", agents)
-        self.assertIn("even where its text is already in your context", agents)
+        self.assertIn(
+            "Before starting any task in it, read `rules/core.md` from the working tree and follow "
+            "it as written, even where its text is already in your context; read `rules/cpp.md` as "
+            "well when a task adds, changes or reviews the C++ rules. Read them again when work "
+            "resumes after a context reset. When you review a change, the trusted base policy "
+            "governs any conflict with the working tree.",
+            agents,
+        )
         for section in gda.RULE_SECTIONS:
             self.assertIn(f"`rules/{section}.md`", agents)
 
