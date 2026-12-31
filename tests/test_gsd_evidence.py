@@ -753,12 +753,14 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assertIn("CLEAN-001", rule_ids)
 
     def test_languages_are_the_package_languages(self) -> None:
-        """The languages the gate accepts are the languages the package covers.
+        """The languages the gate accepts are the package's, and each has a file suffix.
 
         The gate names them in its own vocabulary and the tool in its own. A language added to the
-        package and not to the gate would be refused in every review record that names it.
+        package and not to the gate would be refused in every review record that names it. A
+        language the gate accepts and no file suffix maps to would never be required in a record.
         """
         self.assertEqual(set(gda.EVIDENCE_LANGUAGES), {language for language, _ in tool.LANGUAGES})
+        self.assertEqual(set(gda.SOURCE_LANGUAGES.values()), set(gda.EVIDENCE_LANGUAGES))
 
     def test_findings(self) -> None:
         """Each finding carries every field with its type, a known rule and a valid disposition.

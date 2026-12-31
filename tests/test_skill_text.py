@@ -105,7 +105,7 @@ class SkillTextTests(unittest.TestCase):
         # placeholder on purpose: the gate accepts only the approved package's version,
         # so a verbatim copy of the example can never satisfy it.
         for language in example["languages"]:
-            self.assertIn(language, ("cpp", "dart", "python", "typescript"))
+            self.assertIn(language, gda.EVIDENCE_LANGUAGES)
         manifest = json.loads(
             (gda.ROOT / "standards" / "manifest.json").read_text(encoding="utf-8")
         )
