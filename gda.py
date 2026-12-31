@@ -2,6 +2,7 @@
 """GeniusDevAgent: install shared GNUS skills, agents and rules."""
 
 import argparse
+import enum
 import hashlib
 import json
 import os
@@ -14,14 +15,36 @@ from pathlib import Path
 from typing import Dict, List, Mapping, NamedTuple, Optional, Set, Tuple
 
 ROOT = Path(__file__).resolve().parent
-RULE_SECTIONS = ("core", "cpp")
+
+
+class RuleSection(enum.Enum):
+    """A section of the shared rules that a rules file lists."""
+
+    CORE = "core"
+    CPP = "cpp"
+
+
+RULE_SECTIONS = tuple(section.value for section in RuleSection)
 STATE = Path(".gda/state.json")
 SKILL_TARGETS = (Path(".claude/skills"), Path(".agents/skills"))
 STANDARDS_DIR = Path("standards")
 STANDARDS_TOOL = Path("standards_tool.py")
 STANDARDS_EXCEPTIONS = Path("standards-exceptions.json")
 CODING_STANDARDS_SKILL = Path("coding-standards-review")
-STANDARDS_COMMANDS = ("check", "index", "resolve", "upstream", "snapshot", "freeze")
+
+
+class StandardsCommand(enum.Enum):
+    """A command the standards package tool runs."""
+
+    CHECK = "check"
+    INDEX = "index"
+    RESOLVE = "resolve"
+    UPSTREAM = "upstream"
+    SNAPSHOT = "snapshot"
+    FREEZE = "freeze"
+
+
+STANDARDS_COMMANDS = tuple(command.value for command in StandardsCommand)
 # Folders that are never removed, even when empty.
 KEEP_DIRS = (
     Path(".claude/skills"),
@@ -740,11 +763,12 @@ def update(root: Path, home: Path, env: Mapping[str, str]) -> int:
         1 when nothing is installed or the pull fails; otherwise install's exit code.
     """
     state = _load_state(home)
-    if not state:
+    if len(state) == 0:
         print("not installed: run install first", file=sys.stderr)
         return 1
     clone = state.get("clone")
-    if clone and Path(str(clone)).exists() and Path(str(clone)) != root:
+    # clone is written only as str(root); the type guard covers a hand-edited state file.
+    if isinstance(clone, str) and clone != "" and Path(clone).exists() and Path(clone) != root:
         print(f"warning: installed from {clone} but updating {root}", file=sys.stderr)
     old_commit = _commit(root)
     code, out = _capture_git(["pull", "--ff-only"], root)
@@ -1104,7 +1128,15 @@ def _build_skill_aliases(names: Tuple[str, ...]) -> Set[str]:
     return {prefix + name for name in names for prefix in _SKILL_PREFIXES}
 
 
-GSD_REVIEW_DEPTHS = ("quick", "standard", "deep")
+class ReviewDepth(enum.Enum):
+    """A code review depth, as GSD's workflow.code_review_depth reads it."""
+
+    QUICK = "quick"
+    STANDARD = "standard"
+    DEEP = "deep"
+
+
+GSD_REVIEW_DEPTHS = tuple(depth.value for depth in ReviewDepth)
 
 
 def _reject_duplicate_keys(pairs: List[Tuple[str, object]]) -> Dict[str, object]:
@@ -1377,12 +1409,36 @@ def find_standards_evidence(body: str, heading: str) -> Optional[str]:
 RULE_ID = re.compile(r"[A-Z][A-Z0-9]*-[0-9]{3}")
 # A value that is nothing but an angle-bracketed token, the form of the skill's example.
 PLACEHOLDER = re.compile(r"<[^<>]*>")
-EVIDENCE_OUTCOMES = ("no_violations", "findings", "not_applicable", "generated_only")
+
+
+class EvidenceOutcome(enum.Enum):
+    """The outcome a coding standards pass records for the change."""
+
+    NO_VIOLATIONS = "no_violations"
+    FINDINGS = "findings"
+    NOT_APPLICABLE = "not_applicable"
+    GENERATED_ONLY = "generated_only"
+
+
+EVIDENCE_OUTCOMES = tuple(outcome.value for outcome in EvidenceOutcome)
 # The outcomes of a change that has no reviewed source: both leave reviewed_in_full empty.
-OUTCOMES_WITHOUT_REVIEWED_SOURCE = ("not_applicable", "generated_only")
+OUTCOMES_WITHOUT_REVIEWED_SOURCE = tuple(
+    outcome.value for outcome in (EvidenceOutcome.NOT_APPLICABLE, EvidenceOutcome.GENERATED_ONLY)
+)
 # The only disposition with which a record passes the gate.
 PASS_DISPOSITION = "pass"
-EVIDENCE_LANGUAGES = ("cpp", "dart", "python", "typescript")
+
+
+class EvidenceLanguage(enum.Enum):
+    """A language the standards package covers, as the evidence block names it."""
+
+    CPP = "cpp"
+    DART = "dart"
+    PYTHON = "python"
+    TYPESCRIPT = "typescript"
+
+
+EVIDENCE_LANGUAGES = tuple(language.value for language in EvidenceLanguage)
 EVIDENCE_TEXT_KEYS = ("standards_version", "outcome", "disposition")
 EVIDENCE_LIST_KEYS = (
     "languages",
@@ -1394,9 +1450,20 @@ EVIDENCE_LIST_KEYS = (
     "exceptions",
 )
 EVIDENCE_TEXT_LIST_KEYS = ("languages", "files", "manual_rules", "exceptions")
-CHECK_STATUSES = ("passed", "failed", "not_run", "unavailable")
+
+
+class CheckStatus(enum.Enum):
+    """The state of an automated check in the evidence block."""
+
+    PASSED = "passed"
+    FAILED = "failed"
+    NOT_RUN = "not_run"
+    UNAVAILABLE = "unavailable"
+
+
+CHECK_STATUSES = tuple(status.value for status in CheckStatus)
 CHECK_TEXT_KEYS = ("tool", "status", "result")
-CHECK_RAN_STATUSES = ("passed", "failed")
+CHECK_RAN_STATUSES = tuple(status.value for status in (CheckStatus.PASSED, CheckStatus.FAILED))
 # What a check reports beside its files when it ran, and reports as null when it did not.
 CHECK_RUN_KEYS = ("version", "command", "exit_status")
 FINDING_TEXT_KEYS = (
@@ -1410,14 +1477,51 @@ FINDING_TEXT_KEYS = (
     "disposition",
     "origin",
 )
-FINDING_SEVERITIES = ("warning", "critical")
-FINDING_DISPOSITIONS = ("fixed", "accepted", "open")
-FINDING_ORIGINS = ("introduced", "existing")
+
+
+class FindingSeverity(enum.Enum):
+    """The severity a coding standards finding carries."""
+
+    WARNING = "warning"
+    CRITICAL = "critical"
+
+
+FINDING_SEVERITIES = tuple(severity.value for severity in FindingSeverity)
+
+
+class FindingDisposition(enum.Enum):
+    """What the change did about a finding."""
+
+    FIXED = "fixed"
+    ACCEPTED = "accepted"
+    OPEN = "open"
+
+
+FINDING_DISPOSITIONS = tuple(disposition.value for disposition in FindingDisposition)
+
+
+class FindingOrigin(enum.Enum):
+    """Whether a finding was introduced by the change or already existed."""
+
+    INTRODUCED = "introduced"
+    EXISTING = "existing"
+
+
+FINDING_ORIGINS = tuple(origin.value for origin in FindingOrigin)
 # What accepts a finding beside a fix: an approved exception or a recorded approval (REV-035).
 FINDING_APPROVAL_KEYS = ("exception", "approval")
 CLEANUP_LIST_KEYS = ("reviewed_in_full", "remaining", "excluded")
-# Why a file may stand outside the cleanup without an approved exception (CLEAN-036).
-EXCLUSION_REASONS = ("generated", "vendored", "third_party")
+
+
+class ExclusionReason(enum.Enum):
+    """Why a file may stand outside the cleanup without an approved exception (CLEAN-036)."""
+
+    GENERATED = "generated"
+    VENDORED = "vendored"
+    THIRD_PARTY = "third_party"
+
+
+EXCLUSION_REASONS = tuple(reason.value for reason in ExclusionReason)
 # The covered language each source suffix belongs to.
 SOURCE_LANGUAGES = {
     ".py": "python",
@@ -1867,6 +1971,16 @@ def _read_git_file(repo: Path, rev: str, path: str) -> str:
     return _run_git(repo, "show", rev + ":" + path)
 
 
+class TaskFolderKind(enum.Enum):
+    """The folder under .planning that holds a task: a quick task or a phase."""
+
+    QUICK = "quick"
+    PHASES = "phases"
+
+
+TASK_FOLDER_KINDS = tuple(kind.value for kind in TaskFolderKind)
+
+
 def _find_task_folder(path: str) -> Optional[str]:
     """Return the task folder a path lies in, or None.
 
@@ -1874,7 +1988,7 @@ def _find_task_folder(path: str) -> Optional[str]:
     parts of the path, since a phase's review records sit directly in the phase folder.
     """
     parts = path.split("/")
-    if len(parts) >= 4 and parts[0] == ".planning" and parts[1] in ("quick", "phases"):
+    if len(parts) >= 4 and parts[0] == ".planning" and parts[1] in TASK_FOLDER_KINDS:
         return "/".join(parts[:3])
     return None
 
@@ -2030,6 +2144,28 @@ class _EvidenceContext(NamedTuple):
     code_paths: Set[str]
 
 
+class ReasoningEffort(enum.Enum):
+    """A reasoning effort a review record's reasoning_effort names."""
+
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    XHIGH = "xhigh"
+
+
+REASONING_EFFORTS = tuple(effort.value for effort in ReasoningEffort)
+
+
+class UnapprovedStatus(enum.Enum):
+    """The status of a review record whose gate did not approve."""
+
+    BLOCKED = "blocked"
+    ISSUES_FOUND = "issues_found"
+
+
+UNAPPROVED_STATUSES = tuple(status.value for status in UnapprovedStatus)
+
+
 def _validate_review_record(
     context: _EvidenceContext, record: str, meta: Dict[str, str], body: str
 ) -> None:
@@ -2051,11 +2187,11 @@ def _validate_review_record(
         raise ValueError(record + ": reviewer engine not in base review.default_reviewers")
     if reviewer == implementer:
         raise ValueError(record + ": reviewer engine equals implementer engine")
-    if meta.get("gate_verdict") != "APPROVED" or meta.get("status") in ("blocked", "issues_found"):
+    if meta.get("gate_verdict") != "APPROVED" or meta.get("status") in UNAPPROVED_STATUSES:
         raise ValueError(record + ": review gate not approved")
     if meta.get("reviewed_base") != context.base or meta.get("policy_revision") != context.policy:
         raise ValueError(record + ": stale base or policy")
-    if meta.get("reasoning_effort") not in ("low", "medium", "high", "xhigh"):
+    if meta.get("reasoning_effort") not in REASONING_EFFORTS:
         raise ValueError(record + ": missing/invalid reasoning effort")
     for field in (
         "architecture_memory",
