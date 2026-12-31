@@ -29,7 +29,7 @@ Installed locations: `~/.claude/skills/coding-standards-review/` for Claude Code
 
 ## The pass
 
-The reviewer loads the language rules for each language in the diff and applies the manual review rules `REV-009` to `REV-025`, using the topic index in `coding-standards.md` to find the rules for each check.
+The reviewer loads the language rules for each language in the diff and applies the manual review rules `REV-009` to `REV-025`. Each of those rules names the language sections it applies; the topic index in `coding-standards.md` maps the nine checks to theirs.
 
 - The pass is one pass inside the existing review call at every depth, with no added review round and no added engine invocation.
 - A standards finding is a violation of a rule or a checklist item, not a style preference, and is never `Info` (`REV-034`): it is a `Warning`, or `Critical` when it also causes or risks a bug, and the calling reviewer re-rates any the engine reports as `Info`.
@@ -39,7 +39,7 @@ The reviewer loads the language rules for each language in the diff and applies 
 
 ## Recording the pass
 
-This is the one place the evidence block's shape is written; `REV-029` points here. Inside the real `## Coding standards pass` section, one fenced `json` block:
+This is the one place the evidence block's shape is written; `REV-029` points here. Inside the real `## Coding standards pass` section, one fenced `json` block. The example is a placeholder: no copy of it passes the gate as written, because its version is not the approved package's.
 
 ```json
 {
@@ -47,12 +47,20 @@ This is the one place the evidence block's shape is written; `REV-029` points he
   "outcome": "no_violations",
   "languages": ["python"],
   "files": ["gda.py"],
-  "automated_checks": [{"tool": "python -m unittest discover -s tests", "status": "passed",
-                        "result": "Ran 150 tests, OK, exit 0", "files": ["tests"]}],
+  "automated_checks": [
+    {"tool": "python -m unittest discover -s tests", "version": "Python 3.13.0",
+     "command": "python -m unittest discover -s tests", "status": "passed", "exit_status": 0,
+     "result": "Ran 216 tests, OK", "files": ["tests"]},
+    {"tool": "clang-tidy", "version": null, "command": null, "status": "unavailable",
+     "exit_status": null, "result": "clang-tidy is not installed on this machine", "files": []}
+  ],
   "manual_rules": ["CORE-004", "PY-012", "CLEAN-001"],
   "cleanup": {"reviewed_in_full": ["gda.py"], "corrected": 0, "remaining": [], "excluded": []},
   "findings": [],
-  "missing_verification": [],
+  "missing_verification": [
+    {"check": "clang-tidy", "impact": "The rules clang-tidy checks were read by hand only.",
+     "rule": null, "exception": null}
+  ],
   "exceptions": [],
   "disposition": "pass"
 }
@@ -60,16 +68,16 @@ This is the one place the evidence block's shape is written; `REV-029` points he
 
 - `standards_version` is the installed package's version, the one `manifest.json` records.
 - `outcome` is `no_violations`, `findings`, `not_applicable` or `generated_only`. `not_applicable` needs a `reason` and may leave `languages` empty.
-- `languages` and `files` list the covered languages in the diff, written `cpp`, `dart`, `python` or `typescript`, and the files reviewed.
-- `automated_checks`: each entry has `tool`, `status` (`passed`, `failed`, `not_run` or `unavailable`), `result` and `files`, the files the tool covered, which may be empty only for a check that did not run.
+- `languages` and `files` list the covered languages in the diff, written `cpp`, `dart`, `python` or `typescript`, and the files reviewed. Every file reviewed in full and every file a finding cites has its language in `languages`.
+- `automated_checks`: each entry has `tool`, `version`, `command`, `status` (`passed`, `failed`, `not_run` or `unavailable`), `exit_status`, `result` and `files`. A check that ran carries its version, its command and its exit status, and lists the files it covered. A check that did not run carries `null` for those three, and its `result` says why. The `result` of a passed check is what it printed; of a failed check, its diagnostics. A failed check has its violations as findings.
 - `manual_rules`: the rule IDs applied by reading, each a rule of the package.
-- `cleanup`: `reviewed_in_full`, `corrected`, `remaining` and `excluded`, each excluded file with its reason.
-- `findings`: each has `id`, `rule` (a rule of the package), `severity` (`warning` or `critical`), `origin` (`introduced` for a violation new in the change, `existing` for one the full-file cleanup found in a modified file), `path`, `line`, `description`, `evidence`, `correction`, `disposition` (`fixed`, `accepted` or `open`) and `exception`.
-- `missing_verification`: each entry has `check`, `impact` and `exception`.
+- `cleanup`: `reviewed_in_full`, `corrected`, `remaining` and `excluded`. `corrected` counts the violations the full-file cleanup corrected; it is never fewer than the findings recorded as `existing` and `fixed`. `remaining` holds the IDs of the findings recorded as `accepted`, and nothing else. Each entry of `excluded` has `path`, `reason`, `exception` and `rule`: its reason is `generated`, `vendored` or `third_party` (`CLEAN-036`), or it stands under an approved exception that covers its rule.
+- `findings`: each has `id`, `rule` (a rule of the package), `severity` (`warning` or `critical`), `origin` (`introduced` for a violation new in the change, `existing` for one the full-file cleanup found in a modified file), `path`, `line`, `description`, `evidence`, `correction`, `disposition` (`fixed`, `accepted` or `open`), `exception` and `approval`. A finding recorded as `accepted` names an approved exception or an approval (`REV-035`). It is never accepted on a rule whose `exceptions` entry is `none`: the package accepts that rule by a fix alone.
+- `missing_verification`: each entry has `check`, `impact`, `rule` and `exception`. A check recorded as `not_run` or `unavailable` has an entry whose `check` is its `tool`, stating the impact of not having run it. An exception on an entry names the rule it covers.
 - `exceptions`: the IDs of the project's approved exceptions the review applies.
-- `disposition`: the overall result.
+- `disposition`: the overall result, `pass` or `fail`. Only `pass` passes the gate.
 
-The gate, `gda.py gsd evidence`, rejects: a record without the field or a real section; a block that does not parse or that lacks a key of the right type; a `standards_version` other than the approved package's; an `outcome` that does not match `findings` (`findings` needs a non-empty list, and `no_violations`, `generated_only` and `not_applicable` need an empty one); a finding whose `rule` is not a rule of the package or that is `open`; a `manual_rules` entry that is not a rule of the package; a check status outside the four, `passed` without a result, or an automated check without its list of files; an empty `manual_rules` unless the outcome is `not_applicable`; an exception named in `exceptions`, in a finding, in a `missing_verification` entry or on an excluded file, that the project's file did not hold at the base revision, or an exception on a finding that covers a different rule than the finding's; and a changed file in a covered language, still present at the head, that is not in `files`, or that is in neither `cleanup.reviewed_in_full` nor `cleanup.excluded`. The example above is a placeholder: its version is not the approved package's, so a copy of it as written never passes.
+The gate, `gda.py gsd evidence`, rejects: a record without the field or a real section; a block that does not parse or that lacks a key of the right type; a value that is nothing but an angle-bracketed placeholder; a `standards_version` other than the approved package's; a `disposition` other than `pass`; an `outcome` that does not match `findings` (`findings` needs a non-empty list, and `no_violations`, `generated_only` and `not_applicable` need an empty one); a language of a reviewed or cited file that is not in `languages`; a finding whose `rule` is not a rule of the package or that is `open`; a finding recorded as `accepted` that names neither an approved exception nor an approval, or that is accepted on a rule the package accepts by a fix alone; two findings with one id; a `manual_rules` entry that is not a rule of the package; an automated check without a tool, a status among the four, a result and its list of files; a check that ran without its version, its command, its exit status or the files it covered, or one that did not run without `null` for them; a failed check with no finding; a check that did not run with no `missing_verification` entry; an empty `manual_rules` unless the outcome is `not_applicable`; `not_applicable` or `generated_only` with a file reviewed in full; a `corrected` count that is negative or fewer than the findings recorded as existing and fixed; a `remaining` list that is not exactly the accepted findings; an excluded file with another reason than the three categories and no approved exception; an exception named in `exceptions`, on a finding, on an excluded file or on a `missing_verification` entry that the project's file did not hold at the base revision, or that covers a different rule; and a changed file in a covered language, or a CMake file, still present at the head, that is not in `files`, or that is in neither `cleanup.reviewed_in_full` nor `cleanup.excluded`.
 
 ## Exceptions
 

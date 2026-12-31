@@ -210,23 +210,28 @@ class GsdConfigTests(unittest.TestCase):
                     gda.read_approved_standards_version()
 
     def test_rule_ids_come_from_the_package_through_its_tool(self) -> None:
-        """list_package_rule_ids returns the tool's index of the real package.
+        """read_package_rules returns the tool's index of the real package.
 
-        An unavailable index, or one that is not an index of rule IDs, is named.
+        An unavailable index, or one that is not an index of rules, is named. The rules the
+        package accepts by a fix alone are the rules whose exceptions entry is none.
         """
         # The gate's rule IDs are the tool's index of the real package, never a list of its own.
-        self.assertIn("PY-001", gda.list_package_rule_ids())
-        self.assertIn("CLEAN-045", gda.list_package_rule_ids())
-        self.assertNotIn("PY-999", gda.list_package_rule_ids())
+        rule_ids, fix_only = gda.read_package_rules()
+        self.assertIn("PY-001", rule_ids)
+        self.assertIn("CLEAN-045", rule_ids)
+        self.assertNotIn("PY-999", rule_ids)
+        self.assertIn("REV-005", fix_only)
+        self.assertNotIn("PY-003", fix_only)
+        self.assertTrue(fix_only <= rule_ids)
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.object(gda, "ROOT", Path(tmp)):
                 with self.assertRaisesRegex(ValueError, "standards: rule index unavailable"):
-                    gda.list_package_rule_ids()
+                    gda.read_package_rules()
                 (Path(tmp) / "standards_tool.py").write_text('print(\'{"rules": "nope"}\')\n')
                 with self.assertRaisesRegex(
-                    ValueError, "rule index unavailable: not an index of rule IDs"
+                    ValueError, "rule index unavailable: not an index of rules"
                 ):
-                    gda.list_package_rule_ids()
+                    gda.read_package_rules()
 
     def test_repo_path_with_another_spelling(self) -> None:
         """configure accepts a repository path with a redundant .., as CI temp folders are."""

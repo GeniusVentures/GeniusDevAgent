@@ -125,6 +125,25 @@ class SkillTextTests(unittest.TestCase):
         ):
             self.assertIn(f"`{token}`", text)
         self.assertIn("REV-029", text)
+        # Every check of the example carries what the gate demands of a tool run, and no more.
+        check_keys = set(gda.CHECK_TEXT_KEYS + gda.CHECK_RUN_KEYS + ("files",))
+        for check in example["automated_checks"]:
+            self.assertEqual(set(check), check_keys)
+        # The example is a placeholder in its version only. With the approved package's version
+        # the gate accepts it for a change that touches gda.py alone, so the shape the skill
+        # shows is the shape the gate validates; as written, the placeholder is refused.
+        rule_ids, fix_only = gda.read_package_rules()
+        filled = dict(example, standards_version=manifest["version"])
+        self.assertIsNone(
+            gda.describe_evidence_problem(
+                filled, manifest["version"], rule_ids, fix_only, {"gda.py"}, {}
+            )
+        )
+        self.assertIsNotNone(
+            gda.describe_evidence_problem(
+                example, manifest["version"], rule_ids, fix_only, {"gda.py"}, {}
+            )
+        )
 
     def test_the_engine_prompt_carries_the_standards_and_the_evidence(self) -> None:
         """Registration alone is not enforcement: the prompt contract names every input."""
@@ -179,6 +198,36 @@ class SkillTextTests(unittest.TestCase):
             "engineering standards or incomplete full-file cleanup.",
             self.read(PLAYBOOK),
         )
+
+    def test_cleanup_and_autonomy_rules_reach_the_agent(self) -> None:
+        """The rules the owner named for implementation and autonomy are where agents read them.
+
+        The cleanup policy states the formatting of a whole file, static analysis and the
+        separation of mechanical from functional changes. The autonomy policy states every
+        routine decision and the escalation list. The managed rules block, which every agent
+        reads at every stage, points at both.
+        """
+        standards = gda.ROOT / "standards"
+        cleanup = self.read(standards / "cleanup.md")
+        autonomy = self.read(standards / "autonomy.md")
+        for rule in ("CLEAN-003", "CLEAN-010", "CLEAN-032"):
+            with self.subTest(rule=rule):
+                self.assertIsNotNone(re.search(rf"^### {rule} · \S", cleanup, re.M))
+        for number in range(2, 19):
+            with self.subTest(rule=f"AUTO-{number:03d}"):
+                self.assertIsNotNone(re.search(rf"^### AUTO-{number:03d} · \S", autonomy, re.M))
+        core = self.read(CONVERGENCE_HOME)
+        section = core.split("## Engineering standards", 1)[1].split("## Workflow cost", 1)[0]
+        for sentence in (
+            "review and bring the whole file into compliance with the applicable standards",
+            "not only the changed lines",
+            "Apply the project's approved formatter and static analysis before requesting review",
+            "a check that did not run is never shown as passed",
+            "Resolve routine engineering decisions without asking, "
+            "escalate only as the `AUTO` rules",
+        ):
+            with self.subTest(sentence=sentence):
+                self.assertIn(sentence, section)
 
     def test_every_rule_id_outside_the_package_names_a_rule(self) -> None:
         """Skills, rules, README and docs name rule IDs; each names a rule that exists."""

@@ -1375,7 +1375,13 @@ def find_standards_evidence(body: str, heading: str) -> Optional[str]:
 # What the gate requires of the evidence block inside the pass section. It checks shape
 # and bindings, not meaning.
 RULE_ID = re.compile(r"[A-Z][A-Z0-9]*-[0-9]{3}")
+# A value that is nothing but an angle-bracketed token, the form of the skill's example.
+PLACEHOLDER = re.compile(r"<[^<>]*>")
 EVIDENCE_OUTCOMES = ("no_violations", "findings", "not_applicable", "generated_only")
+# The outcomes of a change that has no reviewed source: both leave reviewed_in_full empty.
+OUTCOMES_WITHOUT_REVIEWED_SOURCE = ("not_applicable", "generated_only")
+# The only disposition with which a record passes the gate.
+PASS_DISPOSITION = "pass"
 EVIDENCE_LANGUAGES = ("cpp", "dart", "python", "typescript")
 EVIDENCE_TEXT_KEYS = ("standards_version", "outcome", "disposition")
 EVIDENCE_LIST_KEYS = (
@@ -1389,6 +1395,10 @@ EVIDENCE_LIST_KEYS = (
 )
 EVIDENCE_TEXT_LIST_KEYS = ("languages", "files", "manual_rules", "exceptions")
 CHECK_STATUSES = ("passed", "failed", "not_run", "unavailable")
+CHECK_TEXT_KEYS = ("tool", "status", "result")
+CHECK_RAN_STATUSES = ("passed", "failed")
+# What a check reports beside its files when it ran, and reports as null when it did not.
+CHECK_RUN_KEYS = ("version", "command", "exit_status")
 FINDING_TEXT_KEYS = (
     "id",
     "rule",
@@ -1403,24 +1413,32 @@ FINDING_TEXT_KEYS = (
 FINDING_SEVERITIES = ("warning", "critical")
 FINDING_DISPOSITIONS = ("fixed", "accepted", "open")
 FINDING_ORIGINS = ("introduced", "existing")
+# What accepts a finding beside a fix: an approved exception or a recorded approval (REV-035).
+FINDING_APPROVAL_KEYS = ("exception", "approval")
 CLEANUP_LIST_KEYS = ("reviewed_in_full", "remaining", "excluded")
-SOURCE_SUFFIXES = (
-    ".py",
-    ".dart",
-    ".ts",
-    ".tsx",
-    ".js",
-    ".jsx",
-    ".mjs",
-    ".cjs",
-    ".cpp",
-    ".cc",
-    ".cxx",
-    ".hpp",
-    ".hh",
-    ".h",
-    ".c",
-)
+# Why a file may stand outside the cleanup without an approved exception (CLEAN-036).
+EXCLUSION_REASONS = ("generated", "vendored", "third_party")
+# The covered language each source suffix belongs to.
+SOURCE_LANGUAGES = {
+    ".py": "python",
+    ".dart": "dart",
+    ".ts": "typescript",
+    ".tsx": "typescript",
+    ".js": "typescript",
+    ".jsx": "typescript",
+    ".mjs": "typescript",
+    ".cjs": "typescript",
+    ".cpp": "cpp",
+    ".cc": "cpp",
+    ".cxx": "cpp",
+    ".hpp": "cpp",
+    ".hh": "cpp",
+    ".h": "cpp",
+    ".c": "cpp",
+}
+# The build files of the C++ rules (coding-standards.md; CPP-058 to CPP-060).
+CMAKE_SUFFIX = ".cmake"
+CMAKE_LISTS = "CMakeLists.txt"
 PLANNING_PREFIX = ".planning/"
 
 
@@ -1446,16 +1464,16 @@ def read_approved_standards_version() -> str:
     return version
 
 
-def list_package_rule_ids() -> Set[str]:
-    """Return the rule IDs of the approved standards package in this clone, read through its tool.
+def _read_rule_index() -> List[Dict[str, object]]:
+    """Return the rule index of the approved standards package in this clone, read through its tool.
 
     The tool owns the parsing of the documents, so no second reader of the rule format exists.
 
     Returns:
-        Every rule ID the tool's index finds in the package.
+        Every rule the tool's index finds in the package, with its ID and its exceptions entry.
 
     Raises:
-        ValueError: When the tool cannot run, or its output is not an index of rule IDs.
+        ValueError: When the tool cannot run, or its output is not an index of rules.
     """
     try:
         output = subprocess.check_output(
@@ -1470,21 +1488,39 @@ def list_package_rule_ids() -> Set[str]:
             universal_newlines=True,
         )
         entries = json.loads(output)["rules"]
-        identifiers = (
-            [entry.get("id") if isinstance(entry, dict) else None for entry in entries]
-            if isinstance(entries, list)
-            else None
-        )
-        if identifiers is None or not _is_text_list(identifiers):
-            raise ValueError("not an index of rule IDs")
-        return set(identifiers)
+        if not isinstance(entries, list):
+            raise ValueError("not an index of rules")
+        identifiers = [entry.get("id") if isinstance(entry, dict) else None for entry in entries]
+        if not _is_text_list(identifiers):
+            raise ValueError("not an index of rules")
+        return entries
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
-        raise ValueError("standards: rule index unavailable: {}".format(exc))
+        raise ValueError(f"standards: rule index unavailable: {exc}")
+
+
+def read_package_rules() -> Tuple[Set[str], Set[str]]:
+    """Return the rule IDs of the approved package and, among them, those a fix alone accepts.
+
+    Returns:
+        Every rule ID the tool's index finds in the package, and the rules whose `exceptions`
+        entry is `none`: no approval can accept a violation of them (REV-035).
+
+    Raises:
+        ValueError: When the tool cannot run, or its output is not an index of rules.
+    """
+    entries = _read_rule_index()
+    identifiers = {str(entry["id"]) for entry in entries}
+    return identifiers, {
+        str(entry["id"]) for entry in entries if entry.get("exceptions") == ["none"]
+    }
 
 
 def _is_text(value: object) -> bool:
-    """Report whether a value is non-empty text."""
-    return isinstance(value, str) and value.strip() != ""
+    """Report whether a value is non-empty text and not a placeholder."""
+    if not isinstance(value, str):
+        return False
+    stripped = value.strip()
+    return stripped != "" and PLACEHOLDER.fullmatch(stripped) is None
 
 
 def _is_text_list(value: object) -> bool:
@@ -1492,9 +1528,14 @@ def _is_text_list(value: object) -> bool:
     return isinstance(value, list) and all(_is_text(item) for item in value)
 
 
+def _is_number(value: object) -> bool:
+    """Report whether a value is an integer; a bool is not one."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def _is_number_or_none(value: object) -> bool:
-    """Report whether a value is an integer or None; a bool is not a line number."""
-    return value is None or (isinstance(value, int) and not isinstance(value, bool))
+    """Report whether a value is an integer or None."""
+    return value is None or _is_number(value)
 
 
 def _is_text_or_none(value: object) -> bool:
@@ -1502,13 +1543,16 @@ def _is_text_or_none(value: object) -> bool:
     return value is None or _is_text(value)
 
 
-def _describe_finding_problem(finding: object, index: int, rule_ids: Set[str]) -> Optional[str]:
+def _describe_finding_problem(
+    finding: object, index: int, rule_ids: Set[str], fix_only: Set[str]
+) -> Optional[str]:
     """Return the first reason a finding does not support a pass, or None.
 
     Args:
         finding: One entry of the evidence block's findings.
         index: Its position, for the message.
         rule_ids: The rule IDs of the approved package, which the finding's rule must be one of.
+        fix_only: The rules of the package that are accepted by a fix alone.
 
     Returns:
         The message a finding is rejected with, or None when it supports a pass.
@@ -1521,8 +1565,9 @@ def _describe_finding_problem(finding: object, index: int, rule_ids: Set[str]) -
             return f"{where}.{key} is missing or has the wrong type"
     if not _is_number_or_none(finding.get("line")):
         return where + ".line is missing or has the wrong type"
-    if not _is_text_or_none(finding.get("exception")):
-        return where + ".exception is missing or has the wrong type"
+    for key in FINDING_APPROVAL_KEYS:
+        if not _is_text_or_none(finding.get(key)):
+            return f"{where}.{key} is missing or has the wrong type"
     if RULE_ID.fullmatch(finding["rule"]) is None:
         return where + ".rule is not a rule identifier"
     if finding["rule"] not in rule_ids:
@@ -1530,11 +1575,24 @@ def _describe_finding_problem(finding: object, index: int, rule_ids: Set[str]) -
     if finding["origin"] not in FINDING_ORIGINS:
         return f"{where}.origin is missing or has the wrong type"
     if finding["severity"] not in FINDING_SEVERITIES:
-        return where + ".severity must be warning or critical"
+        return f"{where}.severity must be warning or critical"
     if finding["disposition"] not in FINDING_DISPOSITIONS:
-        return where + ".disposition must be fixed, accepted or open"
+        return f"{where}.disposition must be fixed, accepted or open"
     if finding["disposition"] == "open":
         return f"unaccepted coding standards finding {finding['id']}"
+    if finding["disposition"] != "accepted":
+        return None
+    # A rule that is accepted by a fix alone has no approval that could accept a violation.
+    if finding["rule"] in fix_only:
+        return (
+            f"coding standards finding {finding['id']} is accepted on rule {finding['rule']}, "
+            "which is accepted by a fix alone"
+        )
+    if finding["exception"] is None and finding["approval"] is None:
+        return (
+            f"accepted coding standards finding {finding['id']} names neither an approved "
+            "exception nor an approval"
+        )
     return None
 
 
@@ -1559,6 +1617,8 @@ def _describe_cleanup_problem(
             return f"{where}.{key} is missing or has the wrong type"
     if not _is_number_or_none(cleanup.get("corrected")) or cleanup.get("corrected") is None:
         return where + ".corrected is missing or has the wrong type"
+    if cleanup["corrected"] < 0:
+        return where + ".corrected is negative"
     if not _is_text_list(cleanup["reviewed_in_full"]) or not _is_text_list(cleanup["remaining"]):
         return where + ".reviewed_in_full and .remaining must be lists of text"
     reviewed = set(cleanup["reviewed_in_full"])
@@ -1568,9 +1628,19 @@ def _describe_cleanup_problem(
             not isinstance(entry, dict)
             or not _is_text(entry.get("path"))
             or not _is_text(entry.get("reason"))
-            or not _is_text_or_none(entry.get("exception"))
         ):
             return f"{where}.excluded[{index}] must have path and reason"
+        if not _is_text_or_none(entry.get("exception")) or not _is_text_or_none(entry.get("rule")):
+            return (
+                f"{where}.excluded[{index}].exception and .rule are missing or have the wrong type"
+            )
+        # A file stands outside the cleanup as generated, vendored or third-party output, or
+        # under an approved exception. No other reason leaves a changed file unreviewed.
+        if entry["reason"] not in EXCLUSION_REASONS and entry.get("exception") is None:
+            return (
+                f"{where}.excluded[{index}] must name generated, vendored or third_party as its "
+                "reason, or an approved exception"
+            )
         excluded.add(entry["path"])
     for path in sorted(code_paths):
         # Two different omissions, named separately: a reviewer who listed a file as reviewed in
@@ -1583,7 +1653,12 @@ def _describe_cleanup_problem(
 
 
 def describe_evidence_problem(
-    block: object, version: str, rule_ids: Set[str], code_paths: Set[str], approved: Dict[str, str]
+    block: object,
+    version: str,
+    rule_ids: Set[str],
+    fix_only: Set[str],
+    code_paths: Set[str],
+    approved: Dict[str, str],
 ) -> Optional[str]:
     """Return the first reason an evidence block does not support a coding-standards pass, or None.
 
@@ -1591,6 +1666,7 @@ def describe_evidence_problem(
         block: The parsed evidence block from the pass section.
         version: The approved package's version, which standards_version must equal.
         rule_ids: The rule IDs of the approved package, which every cited rule must be one of.
+        fix_only: The rules of the package that are accepted by a fix alone.
         code_paths: The pull request's changed source files that still exist at the head.
         approved: The exception IDs approved at the base revision, each with the rule it covers.
 
@@ -1613,7 +1689,9 @@ def describe_evidence_problem(
         return where + ": standards version differs from the approved package"
     outcome = block["outcome"]
     if outcome not in EVIDENCE_OUTCOMES:
-        return f"{where}: outcome is missing or has the wrong type"
+        return where + ": outcome is missing or has the wrong type"
+    if block["disposition"] != PASS_DISPOSITION:
+        return where + ": disposition is not a pass"
     if outcome == "not_applicable":
         if not _is_text(block.get("reason")):
             return where + ": not_applicable needs a reason"
@@ -1630,61 +1708,127 @@ def describe_evidence_problem(
                 f"{where}: manual_rules names {rule_id}, "
                 "which is not a rule of the approved package"
             )
-    for index, entry in enumerate(block["automated_checks"]):
+    checks = block["automated_checks"]
+    for index, entry in enumerate(checks):
+        at = f"{where}: automated_checks[{index}]"
         if (
             not isinstance(entry, dict)
             or not _is_text(entry.get("tool"))
-            or not _is_text_list(entry.get("files"))
+            or not isinstance(entry.get("status"), str)
             or not isinstance(entry.get("result"), str)
-            or entry.get("status") not in CHECK_STATUSES
+            or not _is_text_list(entry.get("files"))
+            or entry["status"] not in CHECK_STATUSES
         ):
-            return (
-                f"{where}: automated_checks[{index}] must name a tool, a status, "
-                "a result and its files"
-            )
-        if entry["status"] == "passed" and entry["result"].strip() == "":
-            return "a check that passed must carry its result"
-        if entry["status"] in ("passed", "failed") and entry["files"] == []:
-            return "a check that ran must list the files it covered"
+            return at + " must name a tool, a status, a result and its files"
+        # A passed check carries what it printed, a failed one its diagnostics, and a check
+        # that did not run the reason (REV-005, REV-008).
+        if not _is_text(entry["result"]):
+            return "a check must carry its result"
+        if entry["status"] in CHECK_RAN_STATUSES:
+            # REV-005: a tool run carries its version, its command and its exit status.
+            if not _is_text(entry.get("version")):
+                return f"{at}.version is missing or has the wrong type"
+            if not _is_text(entry.get("command")):
+                return f"{at}.command is missing or has the wrong type"
+            if not _is_number(entry.get("exit_status")):
+                return f"{at}.exit_status is missing or has the wrong type"
+            if entry["files"] == []:
+                return "a check that ran must list the files it covered"
+        else:
+            for key in CHECK_RUN_KEYS:
+                if entry.get(key) is not None:
+                    return f"{at}.{key} is not null for a check that did not run"
     if (outcome == "findings") != (block["findings"] != []):
         return "outcome does not match the findings"
-    for index, finding in enumerate(block["findings"]):
-        problem = _describe_finding_problem(finding, index, rule_ids)
+    # A tool-reported violation of a mandatory rule is at least a finding (REV-006).
+    failed = any(entry["status"] == "failed" for entry in checks)
+    if outcome != "findings" and failed:
+        return "a failed check must have its violations recorded as findings"
+    findings = block["findings"]
+    for index, finding in enumerate(findings):
+        problem = _describe_finding_problem(finding, index, rule_ids, fix_only)
         if problem is not None:
             return problem
-    for index, entry in enumerate(block["missing_verification"]):
+    identifiers = [finding["id"] for finding in findings]
+    if len(set(identifiers)) != len(identifiers):
+        return "two findings share an id"
+    for finding in findings:
+        problem = _describe_language_problem(finding["path"], block["languages"])
+        if problem is not None:
+            return problem
+    missing = block["missing_verification"]
+    for index, entry in enumerate(missing):
         if (
             not isinstance(entry, dict)
             or not _is_text(entry.get("check"))
             or not _is_text(entry.get("impact"))
             or not _is_text_or_none(entry.get("exception"))
+            or not _is_text_or_none(entry.get("rule"))
         ):
             return f"{where}: missing_verification[{index}] must have check, impact and exception"
+        if entry["exception"] is not None and entry["rule"] is None:
+            return f"{where}: missing_verification[{index}] names an exception and no rule"
+    # A check that did not run is recorded as missing verification, with its impact.
+    recorded = {entry["check"] for entry in missing}
+    for entry in checks:
+        if entry["status"] not in CHECK_RAN_STATUSES and entry["tool"] not in recorded:
+            return f"{entry['tool']} did not run and has no missing_verification entry"
     problem = _describe_cleanup_problem(block.get("cleanup"), set(block["files"]), code_paths)
     if problem is not None:
         return problem
-    named = list(block["exceptions"])
-    named += [entry["exception"] for entry in block["findings"] if entry["exception"] is not None]
-    named += [
-        entry["exception"]
-        for entry in block["missing_verification"]
-        if entry["exception"] is not None
+    cleanup = block["cleanup"]
+    excluded = cleanup["excluded"]
+    # A violation the cleanup found and corrected is a finding recorded as existing and fixed.
+    corrected = [
+        finding
+        for finding in findings
+        if finding["origin"] == "existing" and finding["disposition"] == "fixed"
     ]
-    named += [
-        entry["exception"]
-        for entry in block["cleanup"]["excluded"]
-        if entry.get("exception") is not None
+    if cleanup["corrected"] < len(corrected):
+        return (
+            "cleanup.corrected is fewer than the existing violations the findings record as fixed"
+        )
+    # What remains is what the findings record as accepted, and nothing else.
+    accepted = {finding["id"] for finding in findings if finding["disposition"] == "accepted"}
+    if set(cleanup["remaining"]) != accepted:
+        return "cleanup.remaining must name the findings recorded as accepted, and nothing else"
+    if outcome in OUTCOMES_WITHOUT_REVIEWED_SOURCE and cleanup["reviewed_in_full"] != []:
+        return f"{where}: {outcome} records files reviewed in full"
+    for path in cleanup["reviewed_in_full"]:
+        problem = _describe_language_problem(path, block["languages"])
+        if problem is not None:
+            return problem
+    excused = [(entry["exception"], entry["rule"], "") for entry in findings]
+    excused += [
+        (entry.get("exception"), entry.get("rule"), " on an excluded file") for entry in excluded
     ]
-    for name in named:
+    excused += [(entry["exception"], entry["rule"], " on a missing check") for entry in missing]
+    for name in block["exceptions"] + [item[0] for item in excused if item[0] is not None]:
         if name not in approved:
             return f"exception {name} is not approved at the base revision"
-    # An exception covers the one rule it names, so it excuses a finding only on that rule.
-    for finding in block["findings"]:
-        if (
-            finding["exception"] is not None
-            and approved.get(finding["exception"]) != finding["rule"]
-        ):
-            return f"exception {finding['exception']} does not cover rule {finding['rule']}"
+    # An exception covers the one rule it names, so it excuses a finding, an excluded file or a
+    # missing check only on that rule.
+    for name, rule, place in excused:
+        if name is not None and approved.get(name) != rule:
+            return f"exception {name}{place} does not cover rule {rule}"
+    return None
+
+
+def _language_of(path: str) -> Optional[str]:
+    """Return the covered language a path belongs to, or None when it belongs to none."""
+    name = Path(path)
+    if name.suffix.lower() == CMAKE_SUFFIX or name.name == CMAKE_LISTS:
+        return "cpp"
+    return SOURCE_LANGUAGES.get(name.suffix.lower())
+
+
+def _describe_language_problem(path: object, languages: List[object]) -> Optional[str]:
+    """Return the reason a reviewed or cited file's language is missing from languages, or None."""
+    if not isinstance(path, str):
+        return None
+    language = _language_of(path)
+    if language is not None and language not in languages:
+        return f"coding standards evidence: {path} is {language}, which is not in languages"
     return None
 
 
@@ -1852,8 +1996,8 @@ def _read_approved_exceptions(repo: Path, rev: str) -> Dict[str, str]:
 
 
 def _is_source_path(path: str) -> bool:
-    """Report whether a path has a source suffix and lies outside .planning/."""
-    return Path(path).suffix.lower() in SOURCE_SUFFIXES and not path.startswith(PLANNING_PREFIX)
+    """Report whether a path is a source or build file of a covered language, outside .planning/."""
+    return _language_of(path) is not None and not path.startswith(PLANNING_PREFIX)
 
 
 class _EvidenceContext(NamedTuple):
@@ -1868,6 +2012,7 @@ class _EvidenceContext(NamedTuple):
         reviews: The changed paths that are final review records.
         standards_version: The approved standards package's version.
         rule_ids: The approved package's rule IDs, which every rule a record cites must be one of.
+        fix_only: The package's rules that are accepted by a fix alone.
         approved: The exception IDs approved at the base, each with the rule it covers.
         code_paths: The changed source files that still exist at the head.
     """
@@ -1880,6 +2025,7 @@ class _EvidenceContext(NamedTuple):
     reviews: Set[str]
     standards_version: str
     rule_ids: Set[str]
+    fix_only: Set[str]
     approved: Dict[str, str]
     code_paths: Set[str]
 
@@ -1932,7 +2078,12 @@ def _validate_review_record(
     except ValueError:
         raise ValueError(record + ": coding standards evidence is not valid JSON")
     problem = describe_evidence_problem(
-        evidence, context.standards_version, context.rule_ids, context.code_paths, context.approved
+        evidence,
+        context.standards_version,
+        context.rule_ids,
+        context.fix_only,
+        context.code_paths,
+        context.approved,
     )
     if problem is not None:
         raise ValueError(record + ": " + problem)
@@ -1982,7 +2133,7 @@ def check_gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
         if len(dirs) == 0 or len(reviews) == 0:
             raise ValueError("no committed GSD task review evidence in PR")
         standards_version = read_approved_standards_version()
-        rule_ids = list_package_rule_ids()
+        rule_ids, fix_only = read_package_rules()
         approved = _read_approved_exceptions(repo, base)
         # Files the cleanup cross-check covers: changed source that still exists at the head.
         existing = _list_git_paths(
@@ -2004,6 +2155,7 @@ def check_gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
             reviews,
             standards_version,
             rule_ids,
+            fix_only,
             approved,
             code_paths,
         )
