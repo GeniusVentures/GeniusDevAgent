@@ -14,6 +14,7 @@ from typing import Dict, List, Optional, Tuple, Union
 from unittest import mock
 
 import gda
+from test_check import isolate_git
 
 POLICY = "a" * 40
 STANDARDS_VERSION = "1.0.0"
@@ -61,6 +62,7 @@ class GsdEvidenceTests(unittest.TestCase):
 
     def setUp(self) -> None:
         """Build a fresh fixture repository and pin the approved standards version for each test."""
+        isolate_git(self)
         self.make_fresh_repo()
         # The version is pinned so the gate's version check does not depend on the package's.
         # The rule IDs are not pinned: the gate reads the real package through its tool.
@@ -75,9 +77,8 @@ class GsdEvidenceTests(unittest.TestCase):
         self.repo = Path(tmp.name)
 
     def run_git(self, *args: str) -> str:
-        """Run Git in the fixture repository with unsigned commits; return its output."""
-        # Fixture commits are never signed, whatever the machine's git configuration asks.
-        return subprocess.check_output(["git", "-c", "commit.gpgsign=false", *args], cwd=self.repo,
+        """Run Git in the fixture repository; return its output."""
+        return subprocess.check_output(["git", *args], cwd=self.repo,
                                        stderr=subprocess.STDOUT).decode().strip()
 
     def commit(self, message: str) -> str:

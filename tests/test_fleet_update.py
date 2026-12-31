@@ -11,15 +11,17 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import gda  # noqa: E402
 import gda_fleet_update  # noqa: E402
-from test_check import make_tree, write  # noqa: E402
+from test_check import isolate_git, make_tree, write  # noqa: E402
 
 
 class FleetUpdateTests(unittest.TestCase):
     """Offline end-to-end runs of gda_fleet_update against bare file-path origins."""
 
     def setUp(self) -> None:
+        """Build the rules source, its origin, the fleet origin and one managed project."""
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
+        isolate_git(self)
         base = Path(self.tmp.name)
         # GeniusDevAgent fixture root: real gda.py, valid tree, HEAD == origin/main.
         self.gda_root = base / "gda"

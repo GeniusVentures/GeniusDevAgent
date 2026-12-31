@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import List, Tuple
 from unittest.mock import patch
 
+from test_check import isolate_git
+
 spec = importlib.util.spec_from_file_location(
     "review_budget", Path(__file__).resolve().parents[1] /
     "skills/codex-review/review_budget.py"
@@ -28,6 +30,7 @@ class ReviewBudgetTests(unittest.TestCase):
 
     def setUp(self) -> None:
         """Create a temporary folder for one task's attempts, with no database yet."""
+        isolate_git(self)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
@@ -182,7 +185,7 @@ class ReviewBudgetTests(unittest.TestCase):
         (self.root / self.task / "PLAN.md").write_text("plan")
         run_git("add", ".")
         run_git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-            "-c", "commit.gpgsign=false", "commit", "-m", "initial")  # fixture commits are unsigned
+                "commit", "-m", "initial")
         with tempfile.TemporaryDirectory() as tmp:
             linked = Path(tmp) / "linked"
             run_git("worktree", "add", "--detach", str(linked), "HEAD")
