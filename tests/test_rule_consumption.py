@@ -36,6 +36,7 @@ class RuleConsumptionTests(unittest.TestCase):
         self.assertNotIn("gda:rules:", agents)
         self.assertRegex(agents, r"Before starting any task[^\n]*read `rules/core\.md`")
         self.assertIn("Read them again when work resumes after a context reset", agents)
+        self.assertIn("even where its text is already in your context", agents)
         for section in gda.RULE_SECTIONS:
             self.assertIn(f"`rules/{section}.md`", agents)
 
