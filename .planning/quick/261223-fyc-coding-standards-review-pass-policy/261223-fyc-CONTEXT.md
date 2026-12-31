@@ -212,7 +212,30 @@ Inventory as planned. Review rounds 1 and 2 changed more; the counts below descr
 - Commit, push the existing branch and open a PR against `main`. No merge and no self-approval.
 - Unsigned commits on this branch, authorized on 2026-12-29 after commit signing through 1Password had blocked every commit: "You don't need to sign the commits". Commits are made through a one-off `commit.gpgsign=false` option and the global configuration is not changed.
 
+## Owner decisions after the completion pass (2026-12-30 and 2026-12-31)
+
+**Date:** 2026-12-30 and 2026-12-31. **Source:** the owner's messages in this session, the directive that begins "Do not merge PR #37 or claim completion" and the message that begins "Go, with the following conditions". **Scope:** this pull request and the work that follows it.
+
+### Approved
+
+- The completion pass of 2026-12-30: review the change against the original requirements, complete every incomplete item, fix defects at their root, decide routine matters autonomously, weaken no test, standard, review requirement or evidence check, add no review gate, reset no review budget, keep the pull request in draft and do not claim completion. The pass is recorded in the summary.
+- The ruff adoption, the git signing isolation and the enum conversion (2026-12-31). They were decided without asking under the owner's section 14 and are now approved.
+- The fix of this repository's own rule consumption goes into a separate pull request, where `AGENTS.md` requires agents to read the rules from `rules/` directly and managed blocks stay for consuming repositories (2026-12-31).
+
+### Authorized, and the condition found open
+
+- One additional independent review attempt, "provided the trusted base policy permits it. Do not reset counters, bypass the launcher, or weaken the review policy" (2026-12-31). The prompt must be concise, with file paths and commit references, and must ask for an explicit assessment of unnecessary complexity, duplicated rules, excessive token consumption, unresolved TODOs, incomplete implementations, and whether the evidence gate enforces the intended policy.
+- The condition was examined on 2026-12-31 and the attempt was not launched. The trusted base policy permits the extension: its rule 5 ends "Only explicit owner authorization may extend the budget". No approved execution path exists for a second one at this gate. The installed launcher is the trusted base version and has no extension option. The launcher on this branch, the path approved on 2026-12-23, is capped at one extension per gate by its code and by the rule 5 text of this branch, and that one was spent on 2026-12-30. Launching the engine without the launcher would bypass it, and raising the cap would change the review policy inside this pull request, which the owner directed not to be expanded or weakened.
+- It needs an owner decision: approve amending rule 5 and the launcher so that one further attempt is admitted per recorded owner authorization, or review in the pull request instead. Until then the gate stays blocked.
+
 ### Directed
+
+- Keep PR #37 in draft until the independent review requirement is satisfied. Coordinate with PR #34 before merging; material changes caused by conflict resolution require review. Do not expand the scope of PR #37 further.
+- In the separate pull request: verify rule loading in fresh Claude Code and Codex sessions and after context compaction; preserve the trusted-base review requirements for policy changes; investigate self-adoption of the existing GSD configuration and evidence checks; prefer existing mechanisms over new scripts, tools, gates or duplicated documentation; add the minimum regression tests.
+- Before the fleet rollout, run a live consumer pilot with a known standards violation and a task with no covered-language source, and confirm that the agents load the correct rules, apply them and produce valid review evidence.
+- Use native editing tools. No generated scripts to edit source files. No unfinished implementations, placeholder logic or unauthorized TODOs.
+
+### Directed (2026-12-23)
 
 - Let the running verification finish before modifying the branch. Done: run `wf_844f1e5b-2c5` completed and its demonstrated defects are fixed in `b368eb3` and `0a7bd2f`.
 - Do not start a new GSD task. Update this task's plan, summary and decision records.
