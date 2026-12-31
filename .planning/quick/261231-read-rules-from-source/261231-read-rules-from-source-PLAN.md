@@ -28,7 +28,7 @@ One change to how this repository gives its own agents its rules. No rule change
 ### Task 1: `AGENTS.md`
 
 - [x] Remove the managed block.
-- [x] Add one bullet: read `rules/core.md` from the working tree before any task and follow it as written, even where its text is already in the context; read `rules/cpp.md` as well when a task adds, changes or reviews the C++ rules; read them again when work resumes after a context reset.
+- [x] Add one bullet: read `rules/core.md` from the working tree before any task and follow it as written, even where its text is already in the context; read `rules/cpp.md` as well when a task adds, changes or reviews the C++ rules; read them again when work resumes after a context reset; and hold a review to the trusted base policy where it conflicts with the working tree.
 
 Acceptance:
 
@@ -50,7 +50,7 @@ Acceptance:
 
 ### Task 4: `tests/test_rule_consumption.py`
 
-- [x] `AGENTS.md` requires the rules before work and after a context reset, names every rule file and holds no block.
+- [x] For `AGENTS.md`: no block, the operative instruction word for word, and every rule file named.
 - [x] `CLAUDE.md` is pinned whole, with both imports.
 
 Acceptance:
