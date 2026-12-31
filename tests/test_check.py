@@ -292,8 +292,8 @@ class GitIsolationTests(unittest.TestCase):
         self.repo = self.base / "project"
         self.repo.mkdir()
         write(self.repo / "file.txt", "text\n")
-        self.run_git("init")
-        self.run_git("add", ".")
+        self.run_git("init").check_returncode()
+        self.run_git("add", ".").check_returncode()
 
     def read_author(self) -> str:
         """Return the author name of the fixture repository's last commit."""
@@ -325,10 +325,12 @@ class GitIsolationTests(unittest.TestCase):
         home.mkdir()
         not_a_program = self.base / "not-a-program"
         not_a_program.write_bytes(b"")
+        # The path goes into the configuration quoted and with forward slashes: a backslash is
+        # an escape in a configuration value, and git refuses a file that holds an unknown one.
         (home / ".gitconfig").write_text(
             "[user]\n\tname = Machine Developer\n\temail = machine@example.invalid\n"
             "[commit]\n\tgpgsign = true\n[gpg]\n\tformat = ssh\n"
-            '[gpg "ssh"]\n\tprogram = ' + str(not_a_program) + "\n"
+            '[gpg "ssh"]\n\tprogram = "' + not_a_program.as_posix() + '"\n'
         )
         self.hold_environment({"HOME": str(home)})
         self.make_repo()
