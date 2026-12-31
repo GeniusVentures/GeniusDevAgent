@@ -42,10 +42,11 @@ class RuleConsumptionTests(unittest.TestCase):
 
         An agent that is only told to read the rules may read them late. A session that is given
         them needs no step of its own, and every agent it starts is given them too.
+
+        The file is pinned whole. A line that names the rules and points somewhere else, a stale
+        path or a backup suffix, would load nothing and read as an import to a substring.
         """
-        claude = self.read("CLAUDE.md")
-        self.assertIn("@AGENTS.md", claude)
-        self.assertIn("@rules/core.md", claude)
+        self.assertEqual(self.read("CLAUDE.md"), "@AGENTS.md\n@rules/core.md\n")
 
 
 if __name__ == "__main__":

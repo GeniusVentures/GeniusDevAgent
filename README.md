@@ -3,7 +3,7 @@
 Private repo of shared engineering skills, agents and rules for the GNUS team. One script, `gda.py`, installs them. It needs Python 3.9 or newer and git, and uses only the standard library.
 
 - Developers clone it and run one command. Skills and agents land in their home folder, in the folders Claude Code, Codex, Copilot and Cursor read. Rules are never written to the home folder.
-- Project repos adopt the shared rules with `gda.py rules add`, which writes a marked block into the project's `AGENTS.md`. GeniusDevAgent itself carries no block. Its `AGENTS.md` tells its agents to read `rules/` directly, and its `CLAUDE.md` loads `rules/core.md` into every Claude Code session, so its agents always get the source.
+- Project repos adopt the shared rules with `gda.py rules add`, which writes a marked block into the project's `AGENTS.md`. GeniusDevAgent itself carries no block. Its `AGENTS.md` tells its agents to read `rules/` directly, and its `CLAUDE.md` loads `rules/core.md` into every Claude Code session, so its agents get the source as it is, and never a copy.
 
 What lives here:
 
