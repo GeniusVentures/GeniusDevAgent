@@ -132,16 +132,16 @@ class SkillTextTests(unittest.TestCase):
         # The example is a placeholder in its version only. With the approved package's version
         # the gate accepts it for a change that touches gda.py alone, so the shape the skill
         # shows is the shape the gate validates; as written, the placeholder is refused.
-        rule_ids, fix_only = gda.read_package_rules()
+        rule_ids, rule_exceptions = gda.read_package_rules()
         filled = dict(example, standards_version=manifest["version"])
         self.assertIsNone(
             gda.describe_evidence_problem(
-                filled, manifest["version"], rule_ids, fix_only, {"gda.py"}, {}
+                filled, manifest["version"], rule_ids, rule_exceptions, {"gda.py"}, {}
             )
         )
         self.assertIsNotNone(
             gda.describe_evidence_problem(
-                example, manifest["version"], rule_ids, fix_only, {"gda.py"}, {}
+                example, manifest["version"], rule_ids, rule_exceptions, {"gda.py"}, {}
             )
         )
 

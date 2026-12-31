@@ -1508,8 +1508,11 @@ class FindingOrigin(enum.Enum):
 
 
 FINDING_ORIGINS = tuple(origin.value for origin in FindingOrigin)
-# What accepts a finding beside a fix: an approved exception or a recorded approval (REV-035).
-FINDING_APPROVAL_KEYS = ("exception", "approval")
+# Two entries a rule's `exceptions` list can hold that the gate reads for itself: a rule that is
+# accepted by a fix alone, and a project exception, which is an approved ID and so stands in the
+# finding's `exception` and not in its approval (REV-035).
+FIX_ONLY_ENTRY = ("none",)
+PROJECT_EXCEPTION = "project-exception"
 CLEANUP_LIST_KEYS = ("reviewed_in_full", "remaining", "excluded")
 
 
@@ -1595,28 +1598,30 @@ def _read_rule_index() -> List[Dict[str, object]]:
         if not isinstance(entries, list):
             raise ValueError("not an index of rules")
         identifiers = [entry.get("id") if isinstance(entry, dict) else None for entry in entries]
-        if not _is_text_list(identifiers):
+        kinds = [entry.get("exceptions") if isinstance(entry, dict) else None for entry in entries]
+        if not _is_text_list(identifiers) or not all(isinstance(item, list) for item in kinds):
             raise ValueError("not an index of rules")
         return entries
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
         raise ValueError(f"standards: rule index unavailable: {exc}")
 
 
-def read_package_rules() -> Tuple[Set[str], Set[str]]:
-    """Return the rule IDs of the approved package and, among them, those a fix alone accepts.
+def read_package_rules() -> Tuple[Set[str], Dict[str, Tuple[str, ...]]]:
+    """Return the rule IDs of the approved package and, for each, the approvals its entry names.
 
     Returns:
-        Every rule ID the tool's index finds in the package, and the rules whose `exceptions`
-        entry is `none`: no approval can accept a violation of them (REV-035).
+        Every rule ID the tool's index finds in the package, and for each the kinds of approval
+        its `exceptions` entry lists. A rule whose entry is `none` is accepted by a fix alone
+        (REV-035).
 
     Raises:
         ValueError: When the tool cannot run, or its output is not an index of rules.
     """
     entries = _read_rule_index()
-    identifiers = {str(entry["id"]) for entry in entries}
-    return identifiers, {
-        str(entry["id"]) for entry in entries if entry.get("exceptions") == ["none"]
+    kinds = {
+        str(entry["id"]): tuple(str(kind) for kind in entry["exceptions"]) for entry in entries
     }
+    return set(kinds), kinds
 
 
 def _is_text(value: object) -> bool:
@@ -1647,8 +1652,15 @@ def _is_text_or_none(value: object) -> bool:
     return value is None or _is_text(value)
 
 
+def _is_approval_or_none(value: object) -> bool:
+    """Report whether a value is an approval, an object with a kind and a reference, or None."""
+    return value is None or (
+        isinstance(value, dict) and _is_text(value.get("kind")) and _is_text(value.get("reference"))
+    )
+
+
 def _describe_finding_problem(
-    finding: object, index: int, rule_ids: Set[str], fix_only: Set[str]
+    finding: object, index: int, rule_ids: Set[str], rule_exceptions: Dict[str, Tuple[str, ...]]
 ) -> Optional[str]:
     """Return the first reason a finding does not support a pass, or None.
 
@@ -1656,7 +1668,7 @@ def _describe_finding_problem(
         finding: One entry of the evidence block's findings.
         index: Its position, for the message.
         rule_ids: The rule IDs of the approved package, which the finding's rule must be one of.
-        fix_only: The rules of the package that are accepted by a fix alone.
+        rule_exceptions: For each rule of the package, the kinds of approval its entry names.
 
     Returns:
         The message a finding is rejected with, or None when it supports a pass.
@@ -1669,9 +1681,11 @@ def _describe_finding_problem(
             return f"{where}.{key} is missing or has the wrong type"
     if not _is_number_or_none(finding.get("line")):
         return where + ".line is missing or has the wrong type"
-    for key in FINDING_APPROVAL_KEYS:
-        if not _is_text_or_none(finding.get(key)):
-            return f"{where}.{key} is missing or has the wrong type"
+    if not _is_text_or_none(finding.get("exception")):
+        return where + ".exception is missing or has the wrong type"
+    approval = finding.get("approval")
+    if not _is_approval_or_none(approval):
+        return where + ".approval is missing or has the wrong type"
     if RULE_ID.fullmatch(finding["rule"]) is None:
         return where + ".rule is not a rule identifier"
     if finding["rule"] not in rule_ids:
@@ -1686,16 +1700,31 @@ def _describe_finding_problem(
         return f"unaccepted coding standards finding {finding['id']}"
     if finding["disposition"] != "accepted":
         return None
+    kinds = rule_exceptions.get(finding["rule"], ())
     # A rule that is accepted by a fix alone has no approval that could accept a violation.
-    if finding["rule"] in fix_only:
+    if kinds == FIX_ONLY_ENTRY:
         return (
             f"coding standards finding {finding['id']} is accepted on rule {finding['rule']}, "
             "which is accepted by a fix alone"
         )
-    if finding["exception"] is None and finding["approval"] is None:
+    if finding["exception"] is None and approval is None:
         return (
             f"accepted coding standards finding {finding['id']} names neither an approved "
             "exception nor an approval"
+        )
+    if approval is None:
+        return None
+    # The approval is of a kind the rule's exceptions entry names (REV-035). A project exception
+    # is an approved ID, which stands in `exception`.
+    if approval["kind"] == PROJECT_EXCEPTION and finding["exception"] is None:
+        return (
+            f"accepted coding standards finding {finding['id']} is approved as a project "
+            "exception and names no exception ID"
+        )
+    if approval["kind"] not in kinds:
+        return (
+            f"accepted coding standards finding {finding['id']} is approved as "
+            f"{approval['kind']}, which rule {finding['rule']} does not name"
         )
     return None
 
@@ -1760,7 +1789,7 @@ def describe_evidence_problem(
     block: object,
     version: str,
     rule_ids: Set[str],
-    fix_only: Set[str],
+    rule_exceptions: Dict[str, Tuple[str, ...]],
     code_paths: Set[str],
     approved: Dict[str, str],
 ) -> Optional[str]:
@@ -1770,7 +1799,7 @@ def describe_evidence_problem(
         block: The parsed evidence block from the pass section.
         version: The approved package's version, which standards_version must equal.
         rule_ids: The rule IDs of the approved package, which every cited rule must be one of.
-        fix_only: The rules of the package that are accepted by a fix alone.
+        rule_exceptions: For each rule of the package, the kinds of approval its entry names.
         code_paths: The pull request's changed source files that still exist at the head.
         approved: The exception IDs approved at the base revision, each with the rule it covers.
 
@@ -1836,6 +1865,9 @@ def describe_evidence_problem(
                 return f"{at}.command is missing or has the wrong type"
             if not _is_number(entry.get("exit_status")):
                 return f"{at}.exit_status is missing or has the wrong type"
+            # A run that did not exit 0 did not pass.
+            if entry["status"] == "passed" and entry["exit_status"] != 0:
+                return "a check that passed exited with a status other than 0"
             if entry["files"] == []:
                 return "a check that ran must list the files it covered"
         else:
@@ -1850,13 +1882,20 @@ def describe_evidence_problem(
         return "a failed check must have its violations recorded as findings"
     findings = block["findings"]
     for index, finding in enumerate(findings):
-        problem = _describe_finding_problem(finding, index, rule_ids, fix_only)
+        problem = _describe_finding_problem(finding, index, rule_ids, rule_exceptions)
         if problem is not None:
             return problem
     identifiers = [finding["id"] for finding in findings]
     if len(set(identifiers)) != len(identifiers):
         return "two findings share an id"
-    for finding in findings:
+    files = set(block["files"])
+    for index, finding in enumerate(findings):
+        # A finding cites a file the record lists among the files it reviewed.
+        if finding["path"] not in files:
+            return (
+                f"{where}: findings[{index}] cites {finding['path']}, "
+                "which is not in the reviewed files"
+            )
         problem = _describe_language_problem(finding["path"], block["languages"])
         if problem is not None:
             return problem
@@ -1877,6 +1916,9 @@ def describe_evidence_problem(
     for entry in checks:
         if entry["status"] not in CHECK_RAN_STATUSES and entry["tool"] not in recorded:
             return f"{entry['tool']} did not run and has no missing_verification entry"
+    # Silence is no evidence: a record says which checks ran, or which did not and why.
+    if outcome != "not_applicable" and checks == [] and missing == []:
+        return f"{where}: {outcome} needs an automated check or a missing verification"
     problem = _describe_cleanup_problem(block.get("cleanup"), set(block["files"]), code_paths)
     if problem is not None:
         return problem
@@ -1896,6 +1938,13 @@ def describe_evidence_problem(
     accepted = {finding["id"] for finding in findings if finding["disposition"] == "accepted"}
     if set(cleanup["remaining"]) != accepted:
         return "cleanup.remaining must name the findings recorded as accepted, and nothing else"
+    for index, finding in enumerate(findings):
+        # A violation the cleanup found is in a file the cleanup reviewed in full.
+        if finding["origin"] == "existing" and finding["path"] not in cleanup["reviewed_in_full"]:
+            return (
+                f"{where}: findings[{index}] is existing and cites {finding['path']}, "
+                "which is not reviewed in full"
+            )
     if outcome in OUTCOMES_WITHOUT_REVIEWED_SOURCE and cleanup["reviewed_in_full"] != []:
         return f"{where}: {outcome} records files reviewed in full"
     for path in cleanup["reviewed_in_full"]:
@@ -2126,7 +2175,7 @@ class _EvidenceContext(NamedTuple):
         reviews: The changed paths that are final review records.
         standards_version: The approved standards package's version.
         rule_ids: The approved package's rule IDs, which every rule a record cites must be one of.
-        fix_only: The package's rules that are accepted by a fix alone.
+        rule_exceptions: For each rule of the package, the kinds of approval its entry names.
         approved: The exception IDs approved at the base, each with the rule it covers.
         code_paths: The changed source files that still exist at the head.
     """
@@ -2139,7 +2188,7 @@ class _EvidenceContext(NamedTuple):
     reviews: Set[str]
     standards_version: str
     rule_ids: Set[str]
-    fix_only: Set[str]
+    rule_exceptions: Dict[str, Tuple[str, ...]]
     approved: Dict[str, str]
     code_paths: Set[str]
 
@@ -2217,7 +2266,7 @@ def _validate_review_record(
         evidence,
         context.standards_version,
         context.rule_ids,
-        context.fix_only,
+        context.rule_exceptions,
         context.code_paths,
         context.approved,
     )
@@ -2269,7 +2318,7 @@ def check_gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
         if len(dirs) == 0 or len(reviews) == 0:
             raise ValueError("no committed GSD task review evidence in PR")
         standards_version = read_approved_standards_version()
-        rule_ids, fix_only = read_package_rules()
+        rule_ids, rule_exceptions = read_package_rules()
         approved = _read_approved_exceptions(repo, base)
         # Files the cleanup cross-check covers: changed source that still exists at the head.
         existing = _list_git_paths(
@@ -2291,7 +2340,7 @@ def check_gsd_evidence(repo: Path, base: str, head: str, policy: str) -> int:
             reviews,
             standards_version,
             rule_ids,
-            fix_only,
+            rule_exceptions,
             approved,
             code_paths,
         )

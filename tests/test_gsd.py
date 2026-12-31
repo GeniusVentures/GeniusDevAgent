@@ -216,13 +216,13 @@ class GsdConfigTests(unittest.TestCase):
         package accepts by a fix alone are the rules whose exceptions entry is none.
         """
         # The gate's rule IDs are the tool's index of the real package, never a list of its own.
-        rule_ids, fix_only = gda.read_package_rules()
+        rule_ids, rule_exceptions = gda.read_package_rules()
         self.assertIn("PY-001", rule_ids)
         self.assertIn("CLEAN-045", rule_ids)
         self.assertNotIn("PY-999", rule_ids)
-        self.assertIn("REV-005", fix_only)
-        self.assertNotIn("PY-003", fix_only)
-        self.assertTrue(fix_only <= rule_ids)
+        self.assertEqual(set(rule_exceptions), rule_ids)
+        self.assertEqual(rule_exceptions["REV-005"], ("none",))
+        self.assertEqual(rule_exceptions["PY-003"], ("team-lead",))
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.object(gda, "ROOT", Path(tmp)):
                 with self.assertRaisesRegex(ValueError, "standards: rule index unavailable"):

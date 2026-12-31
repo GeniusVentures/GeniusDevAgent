@@ -42,12 +42,13 @@ NOT_RUN_CHECK = {
     "files": [],
 }
 # A valid evidence block: every required key with its type, and nothing left open.
-# Language names are exactly cpp, dart, python and typescript.
+# Language names are exactly cpp, dart, python and typescript. Its one file is the file the
+# finding fixture cites: a finding must cite a file the record lists.
 VALID_EVIDENCE = {
     "standards_version": STANDARDS_VERSION,
     "outcome": "no_violations",
     "languages": ["python"],
-    "files": [],
+    "files": ["gda.py"],
     "automated_checks": [PASSED_CHECK],
     "manual_rules": ["PY-001"],
     "cleanup": {"reviewed_in_full": [], "corrected": 0, "remaining": [], "excluded": []},
@@ -70,8 +71,10 @@ FIXED_FINDING = {
     "approval": None,
     "origin": "introduced",
 }
+# An approval: the kind the exceptions entry of PY-003 names, and the record of who gave it.
+TEAM_LEAD = {"kind": "team-lead", "reference": "Team lead, 2026-12-30"}
 # A finding left standing, and the cleanup of a record that leaves it.
-ACCEPTED_FINDING = dict(FIXED_FINDING, disposition="accepted")
+ACCEPTED_FINDING = dict(FIXED_FINDING, disposition="accepted", approval=TEAM_LEAD)
 ACCEPTING_CLEANUP = {
     "reviewed_in_full": ["gda.py"],
     "corrected": 0,
@@ -604,6 +607,10 @@ class GsdEvidenceTests(unittest.TestCase):
                 dict(PASSED_CHECK, exit_status="0"),
                 at + ".exit_status is missing or has the wrong type",
             ),
+            (
+                dict(PASSED_CHECK, exit_status=1),
+                "REVIEW.md: a check that passed exited with a status other than 0",
+            ),
             (dict(NOT_RUN_CHECK, result=""), "REVIEW.md: a check must carry its result"),
         ]
         for key in ("version", "command", "exit_status"):
@@ -648,6 +655,66 @@ class GsdEvidenceTests(unittest.TestCase):
                         )
                     ),
                 )
+
+    def test_a_record_names_its_checks_or_its_missing_ones(self) -> None:
+        """Silence is no evidence: a record that ran no check says which one is missing."""
+        for outcome in ("no_violations", "generated_only"):
+            with self.subTest(outcome=outcome):
+                self.assertIn(
+                    f"REVIEW.md: coding standards evidence: {outcome} needs an automated check "
+                    "or a missing verification",
+                    self.assert_rejected(
+                        evidence=build_evidence_with(outcome=outcome, automated_checks=[])
+                    ),
+                )
+        # A check that could not be run stands in missing_verification, with its impact.
+        self.assert_accepted(
+            evidence=build_evidence_with(automated_checks=[], missing_verification=[MISSING])
+        )
+        # A change with no covered-language source has nothing to run a tool on.
+        self.assert_accepted(
+            evidence=build_evidence_with(
+                outcome="not_applicable",
+                languages=[],
+                manual_rules=[],
+                reason="No covered-language source in the diff.",
+                automated_checks=[],
+            )
+        )
+
+    def test_a_finding_cites_a_listed_file(self) -> None:
+        """A finding cites a file the record lists.
+
+        A violation the cleanup found cites a file the cleanup reviewed in full.
+        """
+        at = "REVIEW.md: coding standards evidence"
+        elsewhere = dict(FIXED_FINDING, path="other.py")
+        self.assertIn(
+            f"{at}: findings[0] cites other.py, which is not in the reviewed files",
+            self.assert_rejected(
+                evidence=build_evidence_with(outcome="findings", findings=[elsewhere])
+            ),
+        )
+        self.assert_accepted(
+            evidence=build_evidence_with(
+                outcome="findings", findings=[elsewhere], files=["other.py"]
+            )
+        )
+        self.assertIn(
+            f"{at}: findings[0] is existing and cites gda.py, which is not reviewed in full",
+            self.assert_rejected(
+                evidence=build_evidence_with(
+                    outcome="findings",
+                    findings=[dict(FIXED_FINDING, origin="existing")],
+                    cleanup={
+                        "reviewed_in_full": [],
+                        "corrected": 1,
+                        "remaining": [],
+                        "excluded": [],
+                    },
+                )
+            ),
+        )
 
     def test_disposition_must_be_a_pass(self) -> None:
         """Only a record whose overall disposition is a pass passes the gate."""
@@ -781,38 +848,62 @@ class GsdEvidenceTests(unittest.TestCase):
         )
 
     def test_an_accepted_finding_names_an_exception_or_an_approval(self) -> None:
-        """A finding left standing is accepted only by an approval.
+        """A finding left standing is accepted by an approved exception or by an approval.
 
-        It is never accepted on a rule whose exceptions entry is none, which takes a fix alone.
+        The approval is of a kind the rule's exceptions entry names, and no finding is accepted
+        on a rule whose entry is none: that rule takes a fix alone.
         """
+
+        def standing(finding: Dict[str, object]) -> Dict[str, object]:
+            """Return the evidence of a record that leaves the given finding standing."""
+            return build_evidence_with(
+                outcome="findings", findings=[finding], cleanup=ACCEPTING_CLEANUP
+            )
+
         neither = (
             "REVIEW.md: accepted coding standards finding F-1 names neither an approved exception "
             "nor an approval"
         )
         self.assertIn(
-            neither,
+            neither, self.assert_rejected(evidence=standing(dict(ACCEPTED_FINDING, approval=None)))
+        )
+        # With the approval the record passes. An approval is an object, not a sentence.
+        self.assert_accepted(evidence=standing(ACCEPTED_FINDING))
+        self.assertIn(
+            "REVIEW.md: coding standards evidence: findings[0].approval "
+            "is missing or has the wrong type",
+            self.assert_rejected(evidence=standing(dict(ACCEPTED_FINDING, approval="approved"))),
+        )
+        # PY-003 names the team lead only.
+        self.assertIn(
+            "REVIEW.md: accepted coding standards finding F-1 is approved as compelling-reason, "
+            "which rule PY-003 does not name",
             self.assert_rejected(
-                evidence=build_evidence_with(
-                    outcome="findings", findings=[ACCEPTED_FINDING], cleanup=ACCEPTING_CLEANUP
+                evidence=standing(
+                    dict(
+                        ACCEPTED_FINDING, approval={"kind": "compelling-reason", "reference": "why"}
+                    )
                 )
             ),
         )
-        # Without the approval the finding cannot stand; with it, the record passes.
-        approved_by_lead = dict(ACCEPTED_FINDING, approval="Team lead, 2026-12-30")
-        self.assert_accepted(
-            evidence=build_evidence_with(
-                outcome="findings", findings=[approved_by_lead], cleanup=ACCEPTING_CLEANUP
-            )
+        # A project exception is an approved ID: it stands in exception, not in the approval.
+        self.assertIn(
+            "REVIEW.md: accepted coding standards finding F-1 is approved as a project exception "
+            "and names no exception ID",
+            self.assert_rejected(
+                evidence=standing(
+                    dict(
+                        ACCEPTED_FINDING,
+                        approval={"kind": "project-exception", "reference": "EX-1"},
+                    )
+                )
+            ),
         )
-        on_a_fix_only_rule = dict(approved_by_lead, rule="REV-005")
+        on_a_fix_only_rule = dict(ACCEPTED_FINDING, rule="REV-005")
         self.assertIn(
             "REVIEW.md: coding standards finding F-1 is accepted on rule REV-005, "
             "which is accepted by a fix alone",
-            self.assert_rejected(
-                evidence=build_evidence_with(
-                    outcome="findings", findings=[on_a_fix_only_rule], cleanup=ACCEPTING_CLEANUP
-                )
-            ),
+            self.assert_rejected(evidence=standing(on_a_fix_only_rule)),
         )
 
     def test_missing_verification_entries_need_check_impact_and_exception(self) -> None:
@@ -1110,7 +1201,7 @@ class GsdEvidenceTests(unittest.TestCase):
             message,
             self.assert_rejected(
                 evidence=build_evidence_with(
-                    outcome="findings", findings=[dict(FIXED_FINDING, path="a.cc")]
+                    outcome="findings", findings=[dict(FIXED_FINDING, path="a.cc")], files=["a.cc"]
                 )
             ),
         )
