@@ -3,6 +3,7 @@
 The helpers write, make_tree and isolate_git serve the other test modules too. write is defined
 in test_standards, beside the package builder that shares it, so that one copy exists.
 """
+
 import json
 import os
 import subprocess
@@ -18,9 +19,12 @@ from test_standards import DOCS, build_package, write  # noqa: E402
 
 # The environment of a machine that passes its git configuration to every process.
 ENVIRONMENT_CONFIGURATION = {
-    "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "user.name",
-    "GIT_CONFIG_VALUE_0": "Environment Developer", "GIT_CONFIG_KEY_1": "user.email",
-    "GIT_CONFIG_VALUE_1": "machine@example.invalid"}
+    "GIT_CONFIG_COUNT": "2",
+    "GIT_CONFIG_KEY_0": "user.name",
+    "GIT_CONFIG_VALUE_0": "Environment Developer",
+    "GIT_CONFIG_KEY_1": "user.email",
+    "GIT_CONFIG_VALUE_1": "machine@example.invalid",
+}
 IDENTITY = ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid")
 
 
@@ -45,15 +49,19 @@ def isolate_git(test: unittest.TestCase) -> None:
     config = Path(holder.name) / "gitconfig"
     config.write_bytes(b"")
     # Configuration that arrives through the environment overrides the files, so it is dropped.
-    environment = {key: value for key, value in os.environ.items()
-                   if not key.startswith("GIT_CONFIG_")}
+    environment = {
+        key: value for key, value in os.environ.items() if not key.startswith("GIT_CONFIG_")
+    }
     environment["GIT_CONFIG_NOSYSTEM"] = "1"
     environment["GIT_CONFIG_GLOBAL"] = str(config)
-    listing = subprocess.run(["git", "config", "--global", "--list"], env=environment,
-                             capture_output=True, text=True)
+    listing = subprocess.run(
+        ["git", "config", "--global", "--list"], env=environment, capture_output=True, text=True
+    )
     if listing.returncode or listing.stdout:
-        raise RuntimeError("git would read the configuration of this machine; GIT_CONFIG_GLOBAL "
-                           "needs Git 2.32 or newer: " + (listing.stderr + listing.stdout).strip())
+        raise RuntimeError(
+            "git would read the configuration of this machine; GIT_CONFIG_GLOBAL "
+            "needs Git 2.32 or newer: " + (listing.stderr + listing.stdout).strip()
+        )
     patcher = mock.patch.dict(os.environ, environment, clear=True)
     patcher.start()
     test.addCleanup(patcher.stop)
@@ -61,9 +69,18 @@ def isolate_git(test: unittest.TestCase) -> None:
 
 def make_tree(root: Path) -> None:
     """Build a minimal repository tree that checks clean, complete with a standards package."""
-    write(root / "skills" / "alpha" / "SKILL.md", "---\nname: alpha\ndescription: Does a thing.\n---\n\nBody\n")
-    write(root / "gsm" / "skills" / "beta" / "SKILL.md", "---\nname: \"beta\"\ndescription: 'Other.'\n---\nBody\n")
-    write(root / "agents" / "rev.md", "---\nname: rev\ndescription: Reviews.\nmodel: opus\n---\nBody\n")
+    write(
+        root / "skills" / "alpha" / "SKILL.md",
+        "---\nname: alpha\ndescription: Does a thing.\n---\n\nBody\n",
+    )
+    write(
+        root / "gsm" / "skills" / "beta" / "SKILL.md",
+        "---\nname: \"beta\"\ndescription: 'Other.'\n---\nBody\n",
+    )
+    write(
+        root / "agents" / "rev.md",
+        "---\nname: rev\ndescription: Reviews.\nmodel: opus\n---\nBody\n",
+    )
     write(root / "rules" / "core.md", "core text\n")
     write(root / "rules" / "cpp.md", "cpp text\n")
     write(root / "standards_tool.py", "# placeholder for the clone's tool\n")
@@ -91,7 +108,9 @@ class CheckTests(unittest.TestCase):
 
     def test_skill_name_must_equal_folder(self) -> None:
         """A skill whose name differs from its folder is the one error, and it names the folder."""
-        write(self.root / "skills" / "alpha" / "SKILL.md", "---\nname: other\ndescription: x\n---\n")
+        write(
+            self.root / "skills" / "alpha" / "SKILL.md", "---\nname: other\ndescription: x\n---\n"
+        )
         errors = gda.check(self.root)
         self.assertEqual(len(errors), 1)
         self.assertIn("alpha", errors[0])
@@ -137,6 +156,7 @@ class CheckTests(unittest.TestCase):
     def test_tree_without_standards_reports_the_missing_package(self) -> None:
         """A tree without the standards package is reported as exactly that one error."""
         import shutil
+
         shutil.rmtree(str(self.root / "standards"))
         self.assertEqual(gda.check(self.root), ["standards: package missing"])
 
@@ -145,38 +165,66 @@ class CheckTests(unittest.TestCase):
         write(self.root / "standards" / "python.md", DOCS["python.md"] + "edited by hand\n")
         errors = gda.check(self.root)
         self.assertEqual(len(errors), 1)
-        self.assertTrue(errors[0].startswith("standards/python.md: hash differs from the manifest"), errors[0])
+        self.assertTrue(
+            errors[0].startswith("standards/python.md: hash differs from the manifest"), errors[0]
+        )
 
     def test_standards_subcommand_passes_arguments_and_exit_code_through(self) -> None:
         """The standards subcommand passes arguments and exit code through; an unknown one exits."""
         # A double for the tool records what it is given and exits with a code of its own.
         calls = self.root / "calls.jsonl"
-        write(self.root / "standards_tool.py",
-              "import json, sys\nwith open(sys.argv[0] + '.calls', 'a') as handle:\n"
-              "    handle.write(json.dumps(sys.argv[1:]) + '\\n')\nsys.exit(3)\n")
+        write(
+            self.root / "standards_tool.py",
+            "import json, sys\nwith open(sys.argv[0] + '.calls', 'a') as handle:\n"
+            "    handle.write(json.dumps(sys.argv[1:]) + '\\n')\nsys.exit(3)\n",
+        )
         with mock.patch.object(gda, "ROOT", self.root):
             self.assertEqual(gda.main(["standards", "check", "--extra"]), 3)
             self.assertEqual(gda.main(["standards", "index", "--namespace", "CPP"]), 3)
         package = str(self.root / "standards")
         with open(str(self.root / "standards_tool.py.calls"), encoding="utf-8") as handle:
-            self.assertEqual([json.loads(line) for line in handle], [
-                ["check", "--standards", package, "--repo", str(self.root), "--full", "--extra"],
-                ["index", "--standards", package, "--namespace", "CPP"]])
+            self.assertEqual(
+                [json.loads(line) for line in handle],
+                [
+                    [
+                        "check",
+                        "--standards",
+                        package,
+                        "--repo",
+                        str(self.root),
+                        "--full",
+                        "--extra",
+                    ],
+                    ["index", "--standards", package, "--namespace", "CPP"],
+                ],
+            )
         with self.assertRaises(SystemExit):
             gda.main(["standards", "unknown"])
 
     def test_check_runs_the_standards_tool_in_full(self) -> None:
         """gda.py check runs the standards tool once, in full, against the repository."""
         # A double for the tool records what it is given and passes.
-        write(self.root / "standards_tool.py",
-              "import json, sys\nwith open(sys.argv[0] + '.calls', 'a') as handle:\n"
-              "    handle.write(json.dumps(sys.argv[1:]) + '\\n')\n")
+        write(
+            self.root / "standards_tool.py",
+            "import json, sys\nwith open(sys.argv[0] + '.calls', 'a') as handle:\n"
+            "    handle.write(json.dumps(sys.argv[1:]) + '\\n')\n",
+        )
         with mock.patch.object(gda, "ROOT", self.root):
             self.assertEqual(gda.check(self.root), [])
         with open(str(self.root / "standards_tool.py.calls"), encoding="utf-8") as handle:
-            self.assertEqual([json.loads(line) for line in handle],
-                             [["check", "--standards", str(self.root / "standards"),
-                               "--repo", str(self.root), "--full"]])
+            self.assertEqual(
+                [json.loads(line) for line in handle],
+                [
+                    [
+                        "check",
+                        "--standards",
+                        str(self.root / "standards"),
+                        "--repo",
+                        str(self.root),
+                        "--full",
+                    ]
+                ],
+            )
 
     def test_real_repo_checks_clean(self) -> None:
         """This repository itself checks clean."""
@@ -212,8 +260,11 @@ class GitIsolationTests(unittest.TestCase):
         """What the environment passes to git is not inherited once a test is isolated."""
         # The control keeps the configuration files empty, as isolation does, so only the
         # environment differs between the two commits.
-        control = dict(ENVIRONMENT_CONFIGURATION, GIT_CONFIG_NOSYSTEM="1",
-                       GIT_CONFIG_GLOBAL=str(self.base / "no-configuration"))
+        control = dict(
+            ENVIRONMENT_CONFIGURATION,
+            GIT_CONFIG_NOSYSTEM="1",
+            GIT_CONFIG_GLOBAL=str(self.base / "no-configuration"),
+        )
         with mock.patch.dict(os.environ, control):
             self.make_repo()
             # Without isolation the repository inherits what the environment says.
@@ -233,7 +284,8 @@ class GitIsolationTests(unittest.TestCase):
         (home / ".gitconfig").write_text(
             "[user]\n\tname = Machine Developer\n\temail = machine@example.invalid\n"
             "[commit]\n\tgpgsign = true\n[gpg]\n\tformat = ssh\n"
-            "[gpg \"ssh\"]\n\tprogram = " + str(not_a_program) + "\n")
+            '[gpg "ssh"]\n\tprogram = ' + str(not_a_program) + "\n"
+        )
         with mock.patch.dict(os.environ, {"HOME": str(home)}):
             self.make_repo()
             isolate_git(self)
@@ -241,14 +293,16 @@ class GitIsolationTests(unittest.TestCase):
             self.run_git(*IDENTITY, "commit", "-m", "isolated").check_returncode()
             self.assertEqual(self.read_author(), "Fixture")
             # Outside every repository git still finds no configuration at all.
-            listing = subprocess.run(["git", "config", "--list"], cwd=str(self.base),
-                                     capture_output=True, text=True)
+            listing = subprocess.run(
+                ["git", "config", "--list"], cwd=str(self.base), capture_output=True, text=True
+            )
             self.assertEqual((listing.returncode, listing.stdout, listing.stderr), (0, "", ""))
 
     def test_a_git_that_reads_the_machine_configuration_is_refused(self) -> None:
         """A Git too old to know GIT_CONFIG_GLOBAL stops the test instead of leaking silently."""
-        listing = subprocess.CompletedProcess(["git", "config", "--global", "--list"], 0,
-                                              "[user]\n\tname = Machine Developer\n", "")
+        listing = subprocess.CompletedProcess(
+            ["git", "config", "--global", "--list"], 0, "[user]\n\tname = Machine Developer\n", ""
+        )
         with mock.patch.object(subprocess, "run", return_value=listing) as run:
             with self.assertRaisesRegex(RuntimeError, "(?s)Git 2.32 or newer.*Machine Developer"):
                 isolate_git(self)

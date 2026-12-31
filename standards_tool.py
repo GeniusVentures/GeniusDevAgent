@@ -6,6 +6,7 @@ package here and the installed copy in each skill folder, so the default is righ
 both layouts. The rules are parsed from the Markdown; no second copy of them exists.
 Standard library only, Python 3.9+. Nothing here imports ``gda.py``.
 """
+
 import argparse
 import datetime
 import difflib
@@ -28,7 +29,12 @@ ARCH_RULES_FILE = Path("rules") / "cpp.md"
 ENTRY_DOCUMENT = "coding-standards.md"
 REVIEW_DOCUMENT = "review-checklist.md"
 # The package's languages in load order, each with the document it loads.
-LANGUAGES = (("cpp", "cpp.md"), ("dart", "dart.md"), ("python", "python.md"), ("typescript", "typescript.md"))
+LANGUAGES = (
+    ("cpp", "cpp.md"),
+    ("dart", "dart.md"),
+    ("python", "python.md"),
+    ("typescript", "typescript.md"),
+)
 LANGUAGE_ALIASES = {"c++": "cpp"}
 USER_AGENT = "gda-standards-tool/" + TOOL_VERSION
 FETCH_TIMEOUT_SECONDS = 30
@@ -44,7 +50,16 @@ LEVEL_2_HEADING = "## "
 LEVEL_3_HEADING = "### "
 META_LINE = re.compile(r"(?:`[^`]+`(?:[ \t]+|$))+")
 META_TOKEN = re.compile(r"`([^`]+)`")
-RULE_KEYS = ("origin", "classification", "applies", "severity", "check", "manual", "source", "exceptions")
+RULE_KEYS = (
+    "origin",
+    "classification",
+    "applies",
+    "severity",
+    "check",
+    "manual",
+    "source",
+    "exceptions",
+)
 LIST_KEYS = ("applies", "source", "exceptions")
 RULE_VALUES = {
     "origin": ("handbook", "policy"),
@@ -71,10 +86,58 @@ ARCH_ID = re.compile(r"\bARCH-[0-9]{3}\b")
 
 # The HTML pieces the snapshot extraction needs.
 SKIP_TAGS = ("script", "style", "nav", "svg")
-INLINE_TAGS = ("a", "abbr", "b", "bdi", "bdo", "cite", "code", "data", "dfn", "em", "i", "kbd", "mark", "q", "rp",
-               "rt", "ruby", "s", "samp", "small", "span", "strong", "sub", "sup", "time", "u", "var", "wbr")
-BLOCK_TAGS = ("p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "tr", "br", "div", "ul", "ol", "table",
-              "blockquote", "hr", "article", "summary", "details")
+INLINE_TAGS = (
+    "a",
+    "abbr",
+    "b",
+    "bdi",
+    "bdo",
+    "cite",
+    "code",
+    "data",
+    "dfn",
+    "em",
+    "i",
+    "kbd",
+    "mark",
+    "q",
+    "rp",
+    "rt",
+    "ruby",
+    "s",
+    "samp",
+    "small",
+    "span",
+    "strong",
+    "sub",
+    "sup",
+    "time",
+    "u",
+    "var",
+    "wbr",
+)
+BLOCK_TAGS = (
+    "p",
+    "li",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "pre",
+    "tr",
+    "br",
+    "div",
+    "ul",
+    "ol",
+    "table",
+    "blockquote",
+    "hr",
+    "article",
+    "summary",
+    "details",
+)
 HEADING_MARKERS = {"h1": "# ", "h2": "## ", "h3": "### ", "h4": "#### "}
 PERMANENT_LINK_CLASS = "headerlink"
 INLINE_PUNCTUATION = ".,;:!?)],.'\"’”"
@@ -230,8 +293,9 @@ def label_path(standards: Path, path: Path, repo: Optional[Path] = None) -> str:
         repo: The adopting repository, for files that live outside the package.
     """
     try:
-        return "/".join(part for part in (standards.name, path.relative_to(standards).as_posix())
-                        if part != "")
+        return "/".join(
+            part for part in (standards.name, path.relative_to(standards).as_posix()) if part != ""
+        )
     except ValueError:
         pass
     if repo is not None:
@@ -327,8 +391,9 @@ def find_language_name(name: str) -> str:
     """
     canonical = LANGUAGE_ALIASES.get(name.strip().lower(), name.strip().lower())
     if canonical not in dict(LANGUAGES):
-        raise ValueError(f"unknown language: {name} (one of "
-                         f"{', '.join(language for language, _ in LANGUAGES)})")
+        raise ValueError(
+            f"unknown language: {name} (one of {', '.join(language for language, _ in LANGUAGES)})"
+        )
     return canonical
 
 
@@ -358,7 +423,7 @@ def parse_rule(lines: List[str], start: int) -> Tuple[Optional[Rule], int, List[
         metadata line is malformed; the index of the next heading; and the problems found, each
         already prefixed with ``line N: ``.
     """
-    heading = lines[start][len(LEVEL_3_HEADING):].strip()
+    heading = lines[start][len(LEVEL_3_HEADING) :].strip()
     match = RULE_HEADING.match(heading)
     if match is None:
         return None, start + 1, [f"line {start + 1}: malformed rule heading: {heading}"]
@@ -375,8 +440,14 @@ def parse_rule(lines: List[str], start: int) -> Tuple[Optional[Rule], int, List[
         return None, index, problems + [f"line {start + 1}: rule {rule_id} has no metadata line"]
     meta_line = lines[index]
     if META_LINE.fullmatch(meta_line) is None:
-        return None, index + 1, problems + [
-            f"line {index + 1}: rule {rule_id} has no single metadata line of backticked tokens"]
+        return (
+            None,
+            index + 1,
+            problems
+            + [
+                f"line {index + 1}: rule {rule_id} has no single metadata line of backticked tokens"
+            ],
+        )
     meta = {}  # type: Meta
     for token in META_TOKEN.findall(meta_line):
         key, separator, value = token.partition("=")
@@ -395,8 +466,10 @@ def parse_rule(lines: List[str], start: int) -> Tuple[Optional[Rule], int, List[
             problems.append(f"line {index + 1}: rule {rule_id} lacks {key}")
     for key, allowed in RULE_VALUES.items():
         if key in meta and meta[key] not in allowed:
-            problems.append(f"line {index + 1}: rule {rule_id} has {key}={meta[key]} "
-                            f"(one of {', '.join(allowed)})")
+            problems.append(
+                f"line {index + 1}: rule {rule_id} has {key}={meta[key]} "
+                f"(one of {', '.join(allowed)})"
+            )
     if "check" in meta and meta["check"] != "none" and ":" not in meta["check"]:
         problems.append(f"line {index + 1}: rule {rule_id} check must be tool:rule or none")
     if "exceptions" in meta:
@@ -406,18 +479,28 @@ def parse_rule(lines: List[str], start: int) -> Tuple[Optional[Rule], int, List[
     for key in ("applies", "source"):
         if key in meta and any(part.strip() == "" for part in meta[key].split(",")):
             problems.append(f"line {index + 1}: rule {rule_id} has an empty item in {key}")
-    if "source" in meta and any(":" not in part or part.startswith(":") or part.endswith(":")
-                                for part in meta["source"].split(",")):
-        problems.append(f"line {index + 1}: rule {rule_id} source must be "
-                        f"document:section or policy:reference")
+    if "source" in meta and any(
+        ":" not in part or part.startswith(":") or part.endswith(":")
+        for part in meta["source"].split(",")
+    ):
+        problems.append(
+            f"line {index + 1}: rule {rule_id} source must be document:section or policy:reference"
+        )
     end = index + 1
-    while (end < len(lines) and not lines[end].startswith(LEVEL_2_HEADING) and
-           not lines[end].startswith(LEVEL_3_HEADING)):
+    while (
+        end < len(lines)
+        and not lines[end].startswith(LEVEL_2_HEADING)
+        and not lines[end].startswith(LEVEL_3_HEADING)
+    ):
         end += 1
-    text = "\n".join(lines[index + 1:end]).strip()
+    text = "\n".join(lines[index + 1 : end]).strip()
     if text == "":
         problems.append(f"line {start + 1}: rule {rule_id} has no requirement text")
-    return {"id": rule_id, "title": title, "line": start + 1, "meta": meta, "text": text}, end, problems
+    return (
+        {"id": rule_id, "title": title, "line": start + 1, "meta": meta, "text": text},
+        end,
+        problems,
+    )
 
 
 def parse_rules(text: str) -> Tuple[List[Rule], List[str]]:
@@ -480,8 +563,11 @@ def snapshot_sections(text: str) -> Dict[str, Tuple[int, int]]:
             else:
                 sections[current] = (required, recommended + 1)
     if numbered_page:
-        sections = {key: value for key, value in sections.items()
-                    if NUMBERED_HEADING.match("## " + key + " ") is not None}
+        sections = {
+            key: value
+            for key, value in sections.items()
+            if NUMBERED_HEADING.match("## " + key + " ") is not None
+        }
     return sections
 
 
@@ -497,17 +583,21 @@ def parse_counts(cell: str) -> Optional[Tuple[int, int]]:
     match = COUNTS_CELL.fullmatch(cell)
     if match is None or (match[1] is None and match[2] is None):
         return None
-    counts = (int(match[1]) if match[1] is not None else 0,
-              int(match[2]) if match[2] is not None else 0)
+    counts = (
+        int(match[1]) if match[1] is not None else 0,
+        int(match[2]) if match[2] is not None else 0,
+    )
     # A count of zero is written by leaving that part out, never as ``0 required``.
-    return (None
-            if (match[1] is not None and counts[0] == 0) or
-            (match[2] is not None and counts[1] == 0)
-            else counts)
+    return (
+        None
+        if (match[1] is not None and counts[0] == 0) or (match[2] is not None and counts[1] == 0)
+        else counts
+    )
 
 
-def find_coverage_problems(text: str, sections: Optional[Dict[str, Tuple[int, int]]],
-                           rules: Dict[str, Meta]) -> List[str]:
+def find_coverage_problems(
+    text: str, sections: Optional[Dict[str, Tuple[int, int]]], rules: Dict[str, Meta]
+) -> List[str]:
     """Check a document's source coverage table, and against its snapshots' sections when they are given.
 
     Args:
@@ -523,12 +613,18 @@ def find_coverage_problems(text: str, sections: Optional[Dict[str, Tuple[int, in
     start = next((i for i, line in enumerate(lines) if line.strip() == COVERAGE_HEADING), None)
     if start is None:
         return [f"no '{COVERAGE_HEADING}' section for its source pages"]
-    table = lines[start + 1:]
-    table = table[:next((i for i, line in enumerate(table) if line.startswith(LEVEL_2_HEADING)), len(table))]
-    if not any(TABLE_ROW.match(line) is not None and
-               [cell.strip() for cell in TABLE_ROW.match(line)[1].split("|")] == list(COVERAGE_HEADER)
-               for line in table):
-        return ["no coverage table with the header '| Source section | Requirement lines | Rules |'"]
+    table = lines[start + 1 :]
+    table = table[
+        : next((i for i, line in enumerate(table) if line.startswith(LEVEL_2_HEADING)), len(table))
+    ]
+    if not any(
+        TABLE_ROW.match(line) is not None
+        and [cell.strip() for cell in TABLE_ROW.match(line)[1].split("|")] == list(COVERAGE_HEADER)
+        for line in table
+    ):
+        return [
+            "no coverage table with the header '| Source section | Requirement lines | Rules |'"
+        ]
     rows = {}  # type: Dict[str, Tuple[int, Tuple[int, int], List[str], bool]]
     problems = []  # type: List[str]
     for offset, line in enumerate(table):
@@ -545,13 +641,18 @@ def find_coverage_problems(text: str, sections: Optional[Dict[str, Tuple[int, in
         key, counts, cited = cells
         stated = parse_counts(counts)
         if stated is None:
-            problems.append(f"line {number}: coverage counts '{counts}' are not "
-                            f"'N required, M recommended' or 'none'")
+            problems.append(
+                f"line {number}: coverage counts '{counts}' are not "
+                f"'N required, M recommended' or 'none'"
+            )
             stated = (0, 0)
         cited_ids = [] if cited == NO_REQUIREMENT else [part.strip() for part in cited.split(",")]
-        if cited != NO_REQUIREMENT and any(RULE_ID_RE.fullmatch(part) is None for part in cited_ids):
-            problems.append(f"line {number}: coverage row '{key}' cites something "
-                            f"that is not a rule ID")
+        if cited != NO_REQUIREMENT and any(
+            RULE_ID_RE.fullmatch(part) is None for part in cited_ids
+        ):
+            problems.append(
+                f"line {number}: coverage row '{key}' cites something that is not a rule ID"
+            )
         if key in rows:
             problems.append(f"line {number}: duplicate coverage row for '{key}'")
         rows[key] = (number, stated, cited_ids, cited == NO_REQUIREMENT)
@@ -562,29 +663,41 @@ def find_coverage_problems(text: str, sections: Optional[Dict[str, Tuple[int, in
             problems.append(f"coverage table has no row for source section '{key}'")
     for key, (number, stated, cited_ids, says_no_requirement) in rows.items():
         if key not in sections:
-            problems.append(f"line {number}: coverage row '{key}' is not a section "
-                            f"of the source page")
+            problems.append(
+                f"line {number}: coverage row '{key}' is not a section of the source page"
+            )
             continue
         required, recommended = sections[key]
         if stated != (required, recommended):
             if stated == (0, 0):
-                problems.append(f"line {number}: coverage row '{key}' says none but the page has "
-                                f"{required} required, {recommended} recommended")
+                problems.append(
+                    f"line {number}: coverage row '{key}' says none but the page has "
+                    f"{required} required, {recommended} recommended"
+                )
             else:
-                problems.append(f"line {number}: coverage row '{key}' states {stated[0]} required, "
-                                f"{stated[1]} recommended but the page has {required} required, "
-                                f"{recommended} recommended")
+                problems.append(
+                    f"line {number}: coverage row '{key}' states {stated[0]} required, "
+                    f"{stated[1]} recommended but the page has {required} required, "
+                    f"{recommended} recommended"
+                )
         if says_no_requirement and (required != 0 or recommended != 0):
-            problems.append(f"line {number}: coverage row '{key}' says '{NO_REQUIREMENT}' "
-                            f"but the page has labelled lines")
+            problems.append(
+                f"line {number}: coverage row '{key}' says '{NO_REQUIREMENT}' "
+                f"but the page has labelled lines"
+            )
         for rule_id in cited_ids:
             if rule_id not in rules:
                 problems.append(f"line {number}: coverage row '{key}' cites unknown rule {rule_id}")
         for needed, word in ((required, "Required"), (recommended, "Recommended")):
-            if needed != 0 and not any(word in rules[rule_id].get("classification", "")
-                                       for rule_id in cited_ids if rule_id in rules):
-                problems.append(f"line {number}: coverage row '{key}' has a {word.lower()} line "
-                                f"but cites no {word} rule")
+            if needed != 0 and not any(
+                word in rules[rule_id].get("classification", "")
+                for rule_id in cited_ids
+                if rule_id in rules
+            ):
+                problems.append(
+                    f"line {number}: coverage row '{key}' has a {word.lower()} line "
+                    f"but cites no {word} rule"
+                )
     return problems
 
 
@@ -602,8 +715,9 @@ def fetch_url(url: str) -> str:
         return response.read().decode("utf-8")
 
 
-def find_manifest_problems(standards: Path, manifest: Dict[str, object]) -> Tuple[
-        Dict[str, str], Dict[str, str], List[str]]:
+def find_manifest_problems(
+    standards: Path, manifest: Dict[str, object]
+) -> Tuple[Dict[str, str], Dict[str, str], List[str]]:
     """Check the manifest's shape and build the lookups the other checks need.
 
     Args:
@@ -618,15 +732,19 @@ def find_manifest_problems(standards: Path, manifest: Dict[str, object]) -> Tupl
     for key in MANIFEST_KEYS:
         if key not in manifest:
             problems.append(f"{name}: {key} is missing")
-    if (not isinstance(manifest.get("version"), str) or
-            str(manifest.get("version", "")).strip() == ""):
+    if (
+        not isinstance(manifest.get("version"), str)
+        or str(manifest.get("version", "")).strip() == ""
+    ):
         problems.append(f"{name}: version must be non-empty text")
     for key in ("sources", "documents", "superseded", "retired"):
         if key in manifest and not isinstance(manifest[key], list):
             problems.append(f"{name}: {key} must be a list")
             manifest[key] = []
     if not isinstance(manifest.get("namespaces"), dict) or any(
-            not isinstance(k, str) or not isinstance(v, str) for k, v in dict(manifest.get("namespaces", {})).items()):
+        not isinstance(k, str) or not isinstance(v, str)
+        for k, v in dict(manifest.get("namespaces", {})).items()
+    ):
         problems.append(f"{name}: namespaces must map each prefix to a description")
         manifest["namespaces"] = {}
     documents, snapshots = {}, {}  # type: Dict[str, str], Dict[str, str]
@@ -665,15 +783,19 @@ def find_manifest_problems(standards: Path, manifest: Dict[str, object]) -> Tupl
         if HEX_64.fullmatch(document["sha256"]) is None:
             problems.append(f"{where}: sha256 must be 64 hex digits")
         if not isinstance(document.get("namespaces"), list) or any(
-                not isinstance(x, str) for x in cast(List[object], document["namespaces"])):
+            not isinstance(x, str) for x in cast(List[object], document["namespaces"])
+        ):
             problems.append(f"{where}: namespaces must be a list of prefixes")
         if not isinstance(document.get("sources"), list) or any(
-                not isinstance(x, str) or x not in snapshots for x in cast(List[object], document["sources"])):
+            not isinstance(x, str) or x not in snapshots
+            for x in cast(List[object], document["sources"])
+        ):
             problems.append(f"{where}: sources must list known source ids")
     for index, entry in enumerate(cast(List[object], manifest.get("superseded", []))):
         if not isinstance(entry, dict) or any(
-                not isinstance(entry.get(key), str) or entry[key].strip() == ""
-                for key in SUPERSEDED_KEYS):
+            not isinstance(entry.get(key), str) or entry[key].strip() == ""
+            for key in SUPERSEDED_KEYS
+        ):
             problems.append(f"{name}: superseded[{index}] must have {', '.join(SUPERSEDED_KEYS)}")
     for index, rule_id in enumerate(cast(List[object], manifest.get("retired", []))):
         if not isinstance(rule_id, str) or RULE_ID_RE.fullmatch(rule_id) is None:
@@ -681,8 +803,9 @@ def find_manifest_problems(standards: Path, manifest: Dict[str, object]) -> Tupl
     return documents, snapshots, problems
 
 
-def find_document_problems(standards: Path, documents: Dict[str, str]) -> Tuple[
-        Dict[str, str], List[str]]:
+def find_document_problems(
+    standards: Path, documents: Dict[str, str]
+) -> Tuple[Dict[str, str], List[str]]:
     """Check that every document exists with its manifest hash and that nothing unlisted is installed.
 
     Args:
@@ -702,8 +825,10 @@ def find_document_problems(standards: Path, documents: Dict[str, str]) -> Tuple[
             continue
         digest = digest_file(file)
         if digest != sha256:
-            problems.append(f"{name}: hash differs from the manifest ({sha256[:12]} there, "
-                            f"{digest[:12]} here); run freeze")
+            problems.append(
+                f"{name}: hash differs from the manifest ({sha256[:12]} there, "
+                f"{digest[:12]} here); run freeze"
+            )
         try:
             texts[path] = file.read_text(encoding="utf-8")
         except UnicodeDecodeError:
@@ -714,8 +839,9 @@ def find_document_problems(standards: Path, documents: Dict[str, str]) -> Tuple[
     return texts, problems
 
 
-def find_snapshot_problems(standards: Path, manifest: Dict[str, object],
-                           snapshots: Dict[str, str]) -> List[str]:
+def find_snapshot_problems(
+    standards: Path, manifest: Dict[str, object], snapshots: Dict[str, str]
+) -> List[str]:
     """Check that every snapshot exists with the hash the manifest records for its source.
 
     Args:
@@ -731,13 +857,15 @@ def find_snapshot_problems(standards: Path, manifest: Dict[str, object],
         if not file.is_file():
             problems.append(f"{label_path(standards, file)}: missing")
         elif digest_file(file) != source.get("sha256"):
-            problems.append(f"{label_path(standards, file)}: hash differs from the manifest; "
-                            f"run snapshot")
+            problems.append(
+                f"{label_path(standards, file)}: hash differs from the manifest; run snapshot"
+            )
     return problems
 
 
-def find_rule_problems(standards: Path, manifest: Dict[str, object],
-                       texts: Dict[str, str]) -> Tuple[Dict[str, Meta], List[str]]:
+def find_rule_problems(
+    standards: Path, manifest: Dict[str, object], texts: Dict[str, str]
+) -> Tuple[Dict[str, Meta], List[str]]:
     """Parse every document's rules and check IDs, namespaces, retirement and duplicates.
 
     Args:
@@ -791,8 +919,11 @@ def find_arch_problems(standards: Path, repo: Path, texts: Dict[str, str]) -> Li
     if not rules_file.is_file():
         return [f"{name}: missing, so {', '.join(sorted(named))} cannot be confirmed"]
     text = rules_file.read_text(encoding="utf-8")
-    return [f"{name}: {rule_id} is named in the standards but not labelled here"
-            for rule_id in sorted(named) if rule_id not in text]
+    return [
+        f"{name}: {rule_id} is named in the standards but not labelled here"
+        for rule_id in sorted(named)
+        if rule_id not in text
+    ]
 
 
 def find_exceptions_problems(standards: Path, repo: Path, rules: Dict[str, Meta]) -> List[str]:
@@ -826,12 +957,16 @@ def find_exceptions_problems(standards: Path, repo: Path, rules: Dict[str, Meta]
             problems.append(where + ": not an object")
             continue
         for key in EXCEPTION_KEYS:
-            if key != "scope" and (not isinstance(entry.get(key), str) or
-                                   str(entry[key]).strip() == ""):
+            if key != "scope" and (
+                not isinstance(entry.get(key), str) or str(entry[key]).strip() == ""
+            ):
                 problems.append(f"{where}: {key} is missing or empty")
         scope = entry.get("scope")
-        if not isinstance(scope, list) or len(scope) == 0 or any(
-                not isinstance(x, str) or x.strip() == "" for x in cast(List[object], scope)):
+        if (
+            not isinstance(scope, list)
+            or len(scope) == 0
+            or any(not isinstance(x, str) or x.strip() == "" for x in cast(List[object], scope))
+        ):
             problems.append(where + ": scope must be a non-empty list of text")
         rule_id = entry.get("rule")
         if isinstance(rule_id, str) and rule_id.strip() != "" and rule_id not in rules:
@@ -859,7 +994,9 @@ def check(standards: Path, repo: Optional[Path], full: bool) -> int:
         0 when everything passes; otherwise 1, after printing each problem as ``path: message``.
     """
     if full and repo is None:
-        print("standards: --full needs --repo, the repository that owns the package", file=sys.stderr)
+        print(
+            "standards: --full needs --repo, the repository that owns the package", file=sys.stderr
+        )
         return EXIT_ERROR
     problems = []  # type: List[str]
     manifest = None  # type: Optional[Dict[str, object]]
@@ -886,8 +1023,9 @@ def check(standards: Path, repo: Optional[Path], full: bool) -> int:
             sources = [str(x) for x in cast(List[object], document.get("sources", []))]
             if len(sources) == 0:
                 if COVERAGE_HEADING in texts[path]:
-                    problems.append(f"{name}: has a '{COVERAGE_HEADING}' table "
-                                    f"but names no source pages")
+                    problems.append(
+                        f"{name}: has a '{COVERAGE_HEADING}' table but names no source pages"
+                    )
                 continue
             sections = None  # type: Optional[Dict[str, Tuple[int, int]]]
             if full:
@@ -895,10 +1033,14 @@ def check(standards: Path, repo: Optional[Path], full: bool) -> int:
                 for source_id in sources:
                     snapshot = standards / snapshots.get(source_id, "")
                     if snapshot.is_file():
-                        for key, value in snapshot_sections(snapshot.read_text(encoding="utf-8")).items():
+                        for key, value in snapshot_sections(
+                            snapshot.read_text(encoding="utf-8")
+                        ).items():
                             sections.setdefault(key, value)
-            problems += [f"{name}: {problem}"
-                         for problem in find_coverage_problems(texts[path], sections, rules)]
+            problems += [
+                f"{name}: {problem}"
+                for problem in find_coverage_problems(texts[path], sections, rules)
+            ]
         if full and repo is not None:
             problems += find_arch_problems(standards, repo, texts)
     if repo is not None:
@@ -908,12 +1050,16 @@ def check(standards: Path, repo: Optional[Path], full: bool) -> int:
     if len(problems) == 0:
         print("standards: ok")
         if not full:
-            print("standards: not checked here: source coverage and ARCH ownership, "
-                  "which gda.py check runs in the GeniusDevAgent repository")
+            print(
+                "standards: not checked here: source coverage and ARCH ownership, "
+                "which gda.py check runs in the GeniusDevAgent repository"
+            )
     return EXIT_ERROR if len(problems) > 0 else EXIT_OK
 
 
-def resolve(standards: Path, languages: Optional[List[str]], review: bool, repo: Optional[Path]) -> int:
+def resolve(
+    standards: Path, languages: Optional[List[str]], review: bool, repo: Optional[Path]
+) -> int:
     """Print the ordered local files a task loads, with the package version and each file's hash.
 
     Args:
@@ -935,8 +1081,11 @@ def resolve(standards: Path, languages: Optional[List[str]], review: bool, repo:
         if isinstance(document.get("path"), str) and isinstance(document.get("sha256"), str):
             hashes[str(document["path"])] = str(document["sha256"])
     wanted = [ENTRY_DOCUMENT]
-    for language in (languages if languages is not None and len(languages) > 0
-                     else [canonical for canonical, _ in LANGUAGES]):
+    for language in (
+        languages
+        if languages is not None and len(languages) > 0
+        else [canonical for canonical, _ in LANGUAGES]
+    ):
         document = dict(LANGUAGES).get(language)
         if document is not None and document not in wanted:
             wanted.append(document)
@@ -992,12 +1141,24 @@ def index(standards: Path, namespace: Optional[str], languages: Optional[List[st
             applies = {part.strip().lower() for part in meta.get("applies", "").split(",")}
             if languages is not None and len(applies & applies_wanted) == 0:
                 continue
-            entry = {"id": rule_id, "title": rule["title"], "document": document["path"],
-                     "line": rule["line"]}  # type: Dict[str, object]
+            entry = {
+                "id": rule_id,
+                "title": rule["title"],
+                "document": document["path"],
+                "line": rule["line"],
+            }  # type: Dict[str, object]
             for key in RULE_KEYS:
-                entry[key] = [part.strip() for part in meta[key].split(",")] if key in LIST_KEYS else meta.get(key)
+                entry[key] = (
+                    [part.strip() for part in meta[key].split(",")]
+                    if key in LIST_KEYS
+                    else meta.get(key)
+                )
             rules.append(entry)
-    print(json.dumps({"version": manifest.get("version"), "rules": rules}, indent=2, ensure_ascii=False))
+    print(
+        json.dumps(
+            {"version": manifest.get("version"), "rules": rules}, indent=2, ensure_ascii=False
+        )
+    )
     return EXIT_OK
 
 
@@ -1028,11 +1189,18 @@ def check_upstream(standards: Path, fetch: Callable[[str], str]) -> int:
         if digest == source.get("sha256"):
             print(f"{source_id}: unchanged")
             continue
-        print(f"{source_id}: changed; manifest records {str(source.get('sha256', ''))[:12]} "
-              f"and the page now hashes to {digest[:12]}")
+        print(
+            f"{source_id}: changed; manifest records {str(source.get('sha256', ''))[:12]} "
+            f"and the page now hashes to {digest[:12]}"
+        )
         old = snapshot_path.read_text(encoding="utf-8") if snapshot_path.is_file() else ""
-        for line in difflib.unified_diff(old.splitlines(), text.splitlines(),
-                                         fromfile=str(source.get("snapshot")), tofile=source_id, lineterm=""):
+        for line in difflib.unified_diff(
+            old.splitlines(),
+            text.splitlines(),
+            fromfile=str(source.get("snapshot")),
+            tofile=source_id,
+            lineterm="",
+        ):
             print(line)
         worst = max(worst, EXIT_ERROR)
     return worst
@@ -1094,8 +1262,10 @@ def freeze(standards: Path) -> int:
             print(problem, file=sys.stderr)
         return EXIT_ERROR
     write_manifest(standards, manifest)
-    print(f"freeze: wrote {len(cast(List[object], manifest.get('documents', [])))} document hashes "
-          f"to {label_path(standards, standards / MANIFEST_NAME)}")
+    print(
+        f"freeze: wrote {len(cast(List[object], manifest.get('documents', [])))} document hashes "
+        f"to {label_path(standards, standards / MANIFEST_NAME)}"
+    )
     return EXIT_OK
 
 
@@ -1105,17 +1275,28 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     for name in COMMANDS:
         command = sub.add_parser(name)
-        command.add_argument("--standards", default=None,
-                             help=f"standards folder (default: {STANDARDS_DIRNAME}) "
-                                  "beside this tool")
+        command.add_argument(
+            "--standards",
+            default=None,
+            help=f"standards folder (default: {STANDARDS_DIRNAME}) beside this tool",
+        )
     resolve_command = sub.choices["resolve"]
-    resolve_command.add_argument("--languages", default=None, help="comma list, such as python,typescript")
-    resolve_command.add_argument("--review", action="store_true", help="also load the review checklist")
-    resolve_command.add_argument("--repo", default=None, help="adopting repository, for its exceptions file")
+    resolve_command.add_argument(
+        "--languages", default=None, help="comma list, such as python,typescript"
+    )
+    resolve_command.add_argument(
+        "--review", action="store_true", help="also load the review checklist"
+    )
+    resolve_command.add_argument(
+        "--repo", default=None, help="adopting repository, for its exceptions file"
+    )
     sub.choices["check"].add_argument("--repo", default=None, help="adopting repository to check")
-    sub.choices["check"].add_argument("--full", action="store_true",
-                                      help="also check the snapshots and the ARCH rules against the owning "
-                                           "repository's rules/cpp.md; needs --repo")
+    sub.choices["check"].add_argument(
+        "--full",
+        action="store_true",
+        help="also check the snapshots and the ARCH rules against the owning "
+        "repository's rules/cpp.md; needs --repo",
+    )
     index_command = sub.choices["index"]
     index_command.add_argument("--namespace", default=None, help="only rules with this ID prefix")
     index_command.add_argument("--languages", default=None, help="only rules for these languages")

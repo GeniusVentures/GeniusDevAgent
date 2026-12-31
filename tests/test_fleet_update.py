@@ -6,6 +6,7 @@ these file paths, so nothing reaches the network. isolate_git keeps the configur
 machine out of every repository: the updater runs in the test process and hands the environment
 of that process to each git it starts.
 """
+
 import contextlib
 import io
 import shutil
@@ -104,8 +105,9 @@ class FleetUpdateTests(unittest.TestCase):
             AssertionError: The command failed.
         """
         command = [sys.executable, str(self.gda_root / "gda.py"), "rules", action, str(self.repo)]
-        result = subprocess.run(command + list(args), cwd=str(self.gda_root), capture_output=True,
-                                text=True)
+        result = subprocess.run(
+            command + list(args), cwd=str(self.gda_root), capture_output=True, text=True
+        )
         if result.returncode:
             raise AssertionError(f"gda rules {action} failed: {result.stderr}")
         return result
@@ -115,9 +117,11 @@ class FleetUpdateTests(unittest.TestCase):
         out = io.StringIO()
         err = io.StringIO()
         argv = ["gda_fleet_update.py", str(self.fleet), "--gda", str(self.gda_root)]
-        with (mock.patch.object(sys, "argv", argv),
-              contextlib.redirect_stdout(out),
-              contextlib.redirect_stderr(err)):
+        with (
+            mock.patch.object(sys, "argv", argv),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
             code = gda_fleet_update.main()
         return code, out.getvalue() + err.getvalue()
 
@@ -132,8 +136,9 @@ class FleetUpdateTests(unittest.TestCase):
 
     def read_remote_sha(self, branch: str) -> Optional[str]:
         """Return the commit the fleet origin holds on a branch, or None when it holds none."""
-        out = self.run_git(self.repo, "ls-remote", "--heads", "origin",
-                           "refs/heads/" + branch).stdout
+        out = self.run_git(
+            self.repo, "ls-remote", "--heads", "origin", "refs/heads/" + branch
+        ).stdout
         return out.split("\t")[0].strip() if out.strip() else None
 
     def give_identity(self, repo: Path) -> None:
@@ -310,9 +315,11 @@ class FleetUpdateTests(unittest.TestCase):
         out = io.StringIO()
         err = io.StringIO()
         argv = ["gda_fleet_update.py", str(self.fleet), "--gda", str(self.gda_root)]
-        with (mock.patch.object(sys, "argv", argv),
-              contextlib.redirect_stdout(out),
-              contextlib.redirect_stderr(err)):
+        with (
+            mock.patch.object(sys, "argv", argv),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
             with self.assertRaises(SystemExit) as raised:
                 gda_fleet_update.main()
         self.assertEqual(raised.exception.code, USAGE)
@@ -342,8 +349,9 @@ class FleetUpdateTests(unittest.TestCase):
         self.run_git(self.repo, "commit", "-m", "merge side")
         before = self.read_remote_sha("main")
         # Per-commit enumeration misses the content of the merge resolution...
-        log_files = self.run_git(self.repo, "log", "--format=", "--name-only",
-                                 "origin/main..main").stdout.split()
+        log_files = self.run_git(
+            self.repo, "log", "--format=", "--name-only", "origin/main..main"
+        ).stdout.split()
         self.assertNotIn("smuggled.txt", log_files)
         # ...so only the union of the files catches it.
         code, out = self.run_fleet()
@@ -376,8 +384,7 @@ class FleetUpdateTests(unittest.TestCase):
         # a single git mv renames it into AGENTS.md.
         self.run_git(self.repo, "rm", "--quiet", "AGENTS.md", "CLAUDE.md")
         root_head = self.run_git(self.gda_root, "rev-parse", "HEAD").stdout.strip()
-        write(self.repo / "block.md",
-              gda.render_block(self.gda_root, ["core"], root_head, "\n"))
+        write(self.repo / "block.md", gda.render_block(self.gda_root, ["core"], root_head, "\n"))
         self.run_git(self.repo, "add", ".")
         self.run_git(self.repo, "commit", "-m", "carry the block under another name")
         self.run_git(self.repo, "push", "origin", "main")
@@ -399,17 +406,20 @@ class FleetUpdateTests(unittest.TestCase):
         def failing_git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
             """Answer like git, except that an enumeration of files fails."""
             if args[0] in ("log", "diff") and "--name-only" in args:
-                return subprocess.CompletedProcess(("git",) + args, GIT_FATAL, "",
-                                                   "fatal: bad object")
+                return subprocess.CompletedProcess(
+                    ("git",) + args, GIT_FATAL, "", "fatal: bad object"
+                )
             return real_git(repo, *args, check=check)
 
         out = io.StringIO()
         err = io.StringIO()
         argv = ["gda_fleet_update.py", str(self.fleet), "--gda", str(self.gda_root)]
-        with (mock.patch.object(sys, "argv", argv),
-              mock.patch.object(gda_fleet_update, "git", failing_git),
-              contextlib.redirect_stdout(out),
-              contextlib.redirect_stderr(err)):
+        with (
+            mock.patch.object(sys, "argv", argv),
+            mock.patch.object(gda_fleet_update, "git", failing_git),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
             code = gda_fleet_update.main()
         self.assertEqual(code, 1)
         self.assertIn("main: failed", out.getvalue() + err.getvalue())
@@ -417,9 +427,11 @@ class FleetUpdateTests(unittest.TestCase):
         report = {"committed": [], "pushed": [], "current": [], "divergent": [], "failed": []}
         out = io.StringIO()
         err = io.StringIO()
-        with (mock.patch.object(gda_fleet_update, "git", failing_git),
-              contextlib.redirect_stdout(out),
-              contextlib.redirect_stderr(err)):
+        with (
+            mock.patch.object(gda_fleet_update, "git", failing_git),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
             gda_fleet_update.publish(self.repo, "main", report)
         self.assertEqual(len(report["failed"]), 1)
         self.assertEqual(report["pushed"], [])
@@ -503,11 +515,18 @@ class FleetUpdateTests(unittest.TestCase):
         self.assertIsInstance(validated, str)
         self.assertEqual(self.read_remote_sha("main"), validated)
         self.assertNotEqual(self.read_remote_sha("main"), self.read_rev("main"))
-        self.assertNotEqual(self.run_git(self.repo, "cat-file", "-e", validated + ":evil2.py",
-                                         check=False).returncode, 0)
-        self.assertEqual(self.run_git(self.repo, "cat-file", "-e",
-                                      self.read_rev("main") + ":evil2.py",
-                                      check=False).returncode, 0)
+        self.assertNotEqual(
+            self.run_git(
+                self.repo, "cat-file", "-e", validated + ":evil2.py", check=False
+            ).returncode,
+            0,
+        )
+        self.assertEqual(
+            self.run_git(
+                self.repo, "cat-file", "-e", self.read_rev("main") + ":evil2.py", check=False
+            ).returncode,
+            0,
+        )
 
     def test_restricted_refspec_stale_tracking_ref(self) -> None:
         """A tracking ref left stale by a restricted fetch refspec does not vouch for a branch.
@@ -515,8 +534,9 @@ class FleetUpdateTests(unittest.TestCase):
         Local develop looks publishable against that ref; the answer of its origin does not.
         """
         self.add_develop()
-        self.run_git(self.repo, "config", "remote.origin.fetch",
-                     "+refs/heads/main:refs/remotes/origin/main")
+        self.run_git(
+            self.repo, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main"
+        )
         self.advance_bare(self.origin, "develop", "remote-dev")
         advanced = self.read_remote_sha("develop")
         # Against its stale tracking ref, local develop would look publishable;
@@ -537,16 +557,22 @@ class FleetUpdateTests(unittest.TestCase):
         """A rules source behind its origin does not pass, whatever its stale tracking ref says."""
         # The tracking ref of the source is stale at the base commit while the
         # real origin/main moved; a stale ref must not approve the run.
-        self.run_git(self.gda_root, "config", "remote.origin.fetch",
-                     "+refs/heads/other:refs/remotes/origin/other")
+        self.run_git(
+            self.gda_root,
+            "config",
+            "remote.origin.fetch",
+            "+refs/heads/other:refs/remotes/origin/other",
+        )
         self.advance_bare(self.gda_origin, "main", "remote-root")
         before = self.read_remote_sha("main")
         out = io.StringIO()
         err = io.StringIO()
         argv = ["gda_fleet_update.py", str(self.fleet), "--gda", str(self.gda_root)]
-        with (mock.patch.object(sys, "argv", argv),
-              contextlib.redirect_stdout(out),
-              contextlib.redirect_stderr(err)):
+        with (
+            mock.patch.object(sys, "argv", argv),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
             with self.assertRaises(SystemExit) as raised:
                 gda_fleet_update.main()
         self.assertEqual(raised.exception.code, USAGE)
@@ -564,8 +590,12 @@ class FleetUpdateTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("main: pushed", out)
         self.assertEqual(self.read_remote_sha("main"), self.read_rev("main"))
-        self.assertEqual(self.run_git(self.repo, "merge-base", "--is-ancestor",
-                                      advanced, "main", check=False).returncode, 0)
+        self.assertEqual(
+            self.run_git(
+                self.repo, "merge-base", "--is-ancestor", advanced, "main", check=False
+            ).returncode,
+            0,
+        )
         self.assertNotEqual(self.read_rev("main"), advanced)
 
     def test_exact_ref_lookup_classifies_true_main(self) -> None:
@@ -603,11 +633,18 @@ class FleetUpdateTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("main: pushed", out)
         self.assertEqual(self.read_remote_sha("main"), self.read_rev("main"))
-        self.assertEqual(self.run_git(self.repo, "merge-base", "--is-ancestor",
-                                      advanced, "main", check=False).returncode, 0)
-        self.assertNotEqual(self.run_git(self.repo, "cat-file", "-e",
-                                         self.read_rev("main") + ":sibling.txt",
-                                         check=False).returncode, 0)
+        self.assertEqual(
+            self.run_git(
+                self.repo, "merge-base", "--is-ancestor", advanced, "main", check=False
+            ).returncode,
+            0,
+        )
+        self.assertNotEqual(
+            self.run_git(
+                self.repo, "cat-file", "-e", self.read_rev("main") + ":sibling.txt", check=False
+            ).returncode,
+            0,
+        )
 
     def test_claude_md_only_commit_blocks_push(self) -> None:
         """A commit that touches only CLAUDE.md counts as unpushed project work."""
@@ -623,8 +660,9 @@ class FleetUpdateTests(unittest.TestCase):
 
     def test_unreachable_origin_reports_failure(self) -> None:
         """An origin that cannot be reached is a failed branch, not a divergent one."""
-        self.run_git(self.repo, "remote", "set-url", "origin",
-                     str(Path(self.tmp.name) / "missing.git"))
+        self.run_git(
+            self.repo, "remote", "set-url", "origin", str(Path(self.tmp.name) / "missing.git")
+        )
         self.advance_root()
         code, out = self.run_fleet()
         self.assertEqual(code, 1)

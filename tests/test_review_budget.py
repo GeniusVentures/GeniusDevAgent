@@ -1,4 +1,5 @@
 """Tests of the codex-review launcher's review budget: attempts, extensions and caps."""
+
 import contextlib
 import importlib.util
 import io
@@ -16,8 +17,7 @@ from unittest.mock import patch
 from test_check import isolate_git
 
 spec = importlib.util.spec_from_file_location(
-    "review_budget", Path(__file__).resolve().parents[1] /
-    "skills/codex-review/review_budget.py"
+    "review_budget", Path(__file__).resolve().parents[1] / "skills/codex-review/review_budget.py"
 )
 budget = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(budget)
@@ -42,7 +42,9 @@ class ReviewBudgetTests(unittest.TestCase):
         if not self.db.exists():
             return []
         with contextlib.closing(sqlite3.connect(str(self.db))) as db:
-            return db.execute("SELECT stage, effort, extension FROM attempts ORDER BY rowid").fetchall()
+            return db.execute(
+                "SELECT stage, effort, extension FROM attempts ORDER BY rowid"
+            ).fetchall()
 
     def test_third_attempt_is_blocked_even_with_new_finding(self) -> None:
         """A third attempt at the same gate raises REVIEW_BUDGET_EXHAUSTED, whatever the finding."""
@@ -76,8 +78,10 @@ class ReviewBudgetTests(unittest.TestCase):
         budget.reserve(self.db, self.task, "plan", "low")
         budget.reserve(self.db, self.task, "plan", "medium")
         budget.reserve(self.db, self.task, "plan", "low", OWNER_DECISION)
-        self.assertEqual(self.read_rows(), [("plan", "low", ""), ("plan", "medium", ""),
-                                       ("plan", "low", OWNER_DECISION)])
+        self.assertEqual(
+            self.read_rows(),
+            [("plan", "low", ""), ("plan", "medium", ""), ("plan", "low", OWNER_DECISION)],
+        )
         with self.assertRaises(ValueError):
             budget.reserve(self.db, self.task, "plan", "low", OWNER_DECISION)
         self.assertEqual(len(self.read_rows()), 3)
@@ -89,11 +93,15 @@ class ReviewBudgetTests(unittest.TestCase):
                 task TEXT NOT NULL, stage TEXT NOT NULL, effort TEXT NOT NULL,
                 started TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )""")
-            db.executemany("INSERT INTO attempts(task, stage, effort) VALUES (?, ?, ?)",
-                           [(self.task, "plan", "low")] * 2)
+            db.executemany(
+                "INSERT INTO attempts(task, stage, effort) VALUES (?, ?, ?)",
+                [(self.task, "plan", "low")] * 2,
+            )
         self.assertEqual(budget.reserve(self.db, self.task, "plan", "low", OWNER_DECISION), (3, 3))
-        self.assertEqual(self.read_rows(), [("plan", "low", ""), ("plan", "low", ""),
-                                            ("plan", "low", OWNER_DECISION)])
+        self.assertEqual(
+            self.read_rows(),
+            [("plan", "low", ""), ("plan", "low", ""), ("plan", "low", OWNER_DECISION)],
+        )
 
     def test_extension_does_not_lift_the_task_cap(self) -> None:
         """An extension is refused once the task cap is reached, even at an exhausted gate."""
@@ -125,10 +133,13 @@ class ReviewBudgetTests(unittest.TestCase):
         prompt = self.root / "prompt"
         prompt.write_text("review changed files")
         args = ["--task", self.task, "--stage", "plan", "--model", "test", "--prompt", str(prompt)]
-        with (patch.dict(os.environ, {"GDA_REVIEW_ACTIVE": ""}),
-              patch.object(budget, "find_review_context", return_value=(self.root, self.db)),
-              patch.object(budget.subprocess, "run",
-                           return_value=subprocess.CompletedProcess([], 1)) as run):
+        with (
+            patch.dict(os.environ, {"GDA_REVIEW_ACTIVE": ""}),
+            patch.object(budget, "find_review_context", return_value=(self.root, self.db)),
+            patch.object(
+                budget.subprocess, "run", return_value=subprocess.CompletedProcess([], 1)
+            ) as run,
+        ):
             err = io.StringIO()
             with redirect_stderr(err):
                 self.assertEqual(budget.main(args + ["--extension", "  "]), 1)
@@ -149,10 +160,14 @@ class ReviewBudgetTests(unittest.TestCase):
             err = io.StringIO()
             with redirect_stderr(err):
                 self.assertEqual(budget.main(args + ["--extension", OWNER_DECISION]), 1)
-            self.assertIn(f"gate attempt 3/{budget.MAX_GATE_ATTEMPTS + budget.MAX_EXTENSIONS_PER_GATE}",
-                          err.getvalue())
-            self.assertEqual(self.read_rows(), [("plan", "low", ""), ("plan", "low", ""),
-                                           ("plan", "low", OWNER_DECISION)])
+            self.assertIn(
+                f"gate attempt 3/{budget.MAX_GATE_ATTEMPTS + budget.MAX_EXTENSIONS_PER_GATE}",
+                err.getvalue(),
+            )
+            self.assertEqual(
+                self.read_rows(),
+                [("plan", "low", ""), ("plan", "low", ""), ("plan", "low", OWNER_DECISION)],
+            )
             self.assertEqual(run.call_count, 3)
 
     def test_total_cap_across_stages(self) -> None:
@@ -164,6 +179,7 @@ class ReviewBudgetTests(unittest.TestCase):
 
     def test_concurrent_attempts_cannot_exceed_cap(self) -> None:
         """Concurrent reservations at one gate cannot exceed the gate's two attempts."""
+
         def reserve(_: object) -> bool:
             """Reserve one attempt and return whether it was admitted."""
             try:
@@ -171,21 +187,32 @@ class ReviewBudgetTests(unittest.TestCase):
                 return True
             except ValueError:
                 return False
+
         with ThreadPoolExecutor(max_workers=4) as pool:
             self.assertEqual(sum(pool.map(reserve, range(8))), 2)
 
     def test_shared_worktree_counter(self) -> None:
         """A linked worktree shares the main checkout's database, so both count to the same gate."""
+
         def run_git(*args: str) -> None:
             """Run Git quietly in the fixture repository."""
-            subprocess.check_call(["git", *args], cwd=self.root,
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.check_call(
+                ["git", *args], cwd=self.root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            )
+
         run_git("init")
         (self.root / self.task).mkdir(parents=True)
         (self.root / self.task / "PLAN.md").write_text("plan")
         run_git("add", ".")
-        run_git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                "commit", "-m", "initial")
+        run_git(
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-m",
+            "initial",
+        )
         with tempfile.TemporaryDirectory() as tmp:
             linked = Path(tmp) / "linked"
             run_git("worktree", "add", "--detach", str(linked), "HEAD")
@@ -201,12 +228,14 @@ class ReviewBudgetTests(unittest.TestCase):
         """A failed launch consumes an attempt up to the gate cap; the default effort is low."""
         prompt = self.root / "prompt"
         prompt.write_text("review changed files")
-        args = ["--task", self.task, "--stage", "plan", "--model", "test",
-                "--prompt", str(prompt)]
-        with (patch.dict(os.environ, {"GDA_REVIEW_ACTIVE": ""}),
-              patch.object(budget, "find_review_context", return_value=(self.root, self.db)),
-              patch.object(budget.subprocess, "run",
-                           return_value=subprocess.CompletedProcess([], 1)) as run):
+        args = ["--task", self.task, "--stage", "plan", "--model", "test", "--prompt", str(prompt)]
+        with (
+            patch.dict(os.environ, {"GDA_REVIEW_ACTIVE": ""}),
+            patch.object(budget, "find_review_context", return_value=(self.root, self.db)),
+            patch.object(
+                budget.subprocess, "run", return_value=subprocess.CompletedProcess([], 1)
+            ) as run,
+        ):
             self.assertEqual(budget.main(args), 1)
             self.assertIn('model_reasoning_effort="low"', run.call_args.args[0])
             self.assertEqual(budget.main(args), 1)
@@ -217,6 +246,18 @@ class ReviewBudgetTests(unittest.TestCase):
         """A high effort is rejected before anything is launched."""
         with patch.object(budget.subprocess, "run") as run:
             with self.assertRaises(SystemExit):
-                budget.main(["--task", self.task, "--stage", "plan", "--model",
-                             "test", "--prompt", "unused", "--effort", "high"])
+                budget.main(
+                    [
+                        "--task",
+                        self.task,
+                        "--stage",
+                        "plan",
+                        "--model",
+                        "test",
+                        "--prompt",
+                        "unused",
+                        "--effort",
+                        "high",
+                    ]
+                )
             run.assert_not_called()

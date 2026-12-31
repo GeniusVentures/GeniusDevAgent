@@ -1,4 +1,5 @@
 """Tests of the gda.py gsd subcommands: a project's config.json and its standards version."""
+
 import json
 import tempfile
 import unittest
@@ -30,15 +31,29 @@ class GsdConfigTests(unittest.TestCase):
 
         A second configure, and a check, change nothing.
         """
-        path = self.write({"parallelization": True,
-                           "agent_skills": {"gsd-planner": ["custom", ".claude/skills/architecture-review"],
-                                            "gsd-executor": ["global:architecture-memory",
-                                                             "global:architecture-review",
-                                                             "global:gsd-consistency-review"]},
-                           "workflow": {"code_review_command": "old", "code_review_depth": "deep",
-                                        "tdd_mode": True, "code_review": False},
-                           "review": {"models": {"codex": "custom-model"},
-                                      "default_reviewers": ["gemini", "codex"]}})
+        path = self.write(
+            {
+                "parallelization": True,
+                "agent_skills": {
+                    "gsd-planner": ["custom", ".claude/skills/architecture-review"],
+                    "gsd-executor": [
+                        "global:architecture-memory",
+                        "global:architecture-review",
+                        "global:gsd-consistency-review",
+                    ],
+                },
+                "workflow": {
+                    "code_review_command": "old",
+                    "code_review_depth": "deep",
+                    "tdd_mode": True,
+                    "code_review": False,
+                },
+                "review": {
+                    "models": {"codex": "custom-model"},
+                    "default_reviewers": ["gemini", "codex"],
+                },
+            }
+        )
         self.assertEqual(gda.configure_gsd(self.repo), 0)
         result = json.loads(path.read_text())
         self.assertTrue(result["parallelization"])
@@ -77,11 +92,19 @@ class GsdConfigTests(unittest.TestCase):
 
         The executor is reduced to the lean skill list, and a second migrate changes nothing.
         """
-        path = self.write({"workflow": {"code_review_depth": "deep"},
-                           "agent_skills": {"gsd-executor": ["global:architecture-memory",
-                                                             "global:architecture-review",
-                                                             ".claude/skills/gsd-consistency-review",
-                                                             "custom"]}})
+        path = self.write(
+            {
+                "workflow": {"code_review_depth": "deep"},
+                "agent_skills": {
+                    "gsd-executor": [
+                        "global:architecture-memory",
+                        "global:architecture-review",
+                        ".claude/skills/gsd-consistency-review",
+                        "custom",
+                    ]
+                },
+            }
+        )
         self.assertEqual(gda.configure_gsd(self.repo), 0)
         result = json.loads(path.read_text())
         self.assertEqual(result["workflow"]["code_review_depth"], "deep")
@@ -93,7 +116,9 @@ class GsdConfigTests(unittest.TestCase):
         result = json.loads(path.read_text())
         self.assertEqual(result["workflow"]["code_review_depth"], "standard")
         executor = result["agent_skills"]["gsd-executor"]
-        self.assertEqual(executor, ["custom", "global:architecture-memory", "global:coding-standards-review"])
+        self.assertEqual(
+            executor, ["custom", "global:architecture-memory", "global:coding-standards-review"]
+        )
 
         before = path.read_bytes()
         self.assertEqual(gda.configure_gsd(self.repo, False, True), 0)
@@ -114,9 +139,24 @@ class GsdConfigTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             gda.main(["gsd", "check", str(self.repo), "--review-depth", "deep"])
         with self.assertRaises(SystemExit):
-            gda.main(["gsd", "evidence", str(self.repo), "--base", "a", "--head", "b",
-                      "--policy", "c", "--review-depth", "deep"])
-        self.assertEqual(gda.main(["gsd", "configure", str(self.repo), "--review-depth", "quick"]), 0)
+            gda.main(
+                [
+                    "gsd",
+                    "evidence",
+                    str(self.repo),
+                    "--base",
+                    "a",
+                    "--head",
+                    "b",
+                    "--policy",
+                    "c",
+                    "--review-depth",
+                    "deep",
+                ]
+            )
+        self.assertEqual(
+            gda.main(["gsd", "configure", str(self.repo), "--review-depth", "quick"]), 0
+        )
         config = json.loads((self.repo / ".planning" / "config.json").read_text())
         self.assertEqual(config["workflow"]["code_review_depth"], "quick")
 
@@ -131,15 +171,23 @@ class GsdConfigTests(unittest.TestCase):
         self.assertEqual(result["workflow"]["code_review_depth"], "standard")
         self.assertEqual(result["review"]["default_reviewers"], ["codex"])
         self.assertEqual(result["review"]["models"]["codex"], "gpt-6.3-astra")
-        self.assertEqual(result["agent_skills"]["gsd-executor"],
-                         ["global:architecture-memory", "global:coding-standards-review"])
+        self.assertEqual(
+            result["agent_skills"]["gsd-executor"],
+            ["global:architecture-memory", "global:coding-standards-review"],
+        )
 
     def test_standards_reach_every_agent_that_builds_or_verifies(self) -> None:
         """Every GSD agent that plans, builds, verifies or reviews is given the standards skill."""
         self.write({})
         gda.configure_gsd(self.repo)
         skills = json.loads((self.repo / ".planning" / "config.json").read_text())["agent_skills"]
-        for agent in ("gsd-planner", "gsd-plan-checker", "gsd-executor", "gsd-verifier", "gsd-code-reviewer"):
+        for agent in (
+            "gsd-planner",
+            "gsd-plan-checker",
+            "gsd-executor",
+            "gsd-verifier",
+            "gsd-code-reviewer",
+        ):
             self.assertIn("global:coding-standards-review", skills[agent], agent)
 
     def test_approved_standards_version_names_a_missing_package(self) -> None:
@@ -174,8 +222,10 @@ class GsdConfigTests(unittest.TestCase):
             with mock.patch.object(gda, "ROOT", Path(tmp)):
                 with self.assertRaisesRegex(ValueError, "standards: rule index unavailable"):
                     gda.list_package_rule_ids()
-                (Path(tmp) / "standards_tool.py").write_text("print('{\"rules\": \"nope\"}')\n")
-                with self.assertRaisesRegex(ValueError, "rule index unavailable: not an index of rule IDs"):
+                (Path(tmp) / "standards_tool.py").write_text('print(\'{"rules": "nope"}\')\n')
+                with self.assertRaisesRegex(
+                    ValueError, "rule index unavailable: not an index of rule IDs"
+                ):
                     gda.list_package_rule_ids()
 
     def test_repo_path_with_another_spelling(self) -> None:
@@ -187,8 +237,13 @@ class GsdConfigTests(unittest.TestCase):
 
     def test_invalid_config_unchanged(self) -> None:
         """An invalid config.json makes configure and migrate exit 1 and changes no bytes."""
-        for bad in ('{', '{"agent_skills": []}', '{"workflow": false}', '{"review": {}, "review": {}}',
-                    '{"agent_skills": {"gsd-executor": "custom"}}'):
+        for bad in (
+            "{",
+            '{"agent_skills": []}',
+            '{"workflow": false}',
+            '{"review": {}, "review": {}}',
+            '{"agent_skills": {"gsd-executor": "custom"}}',
+        ):
             path = self.write(bad)
             self.assertEqual(gda.configure_gsd(self.repo), 1)
             self.assertEqual(gda.configure_gsd(self.repo, False, True), 1)

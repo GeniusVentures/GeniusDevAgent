@@ -1,4 +1,5 @@
 """Tests of the gda.py rules subcommands: the rules block they add, update and check."""
+
 import contextlib
 import io
 import sys
@@ -57,8 +58,11 @@ class RulesTests(unittest.TestCase):
         code, _ = self.add(("core", "cpp"))
         self.assertEqual(code, 0)
         text = self.agents.read_bytes().decode("utf-8")
-        self.assertTrue(text.startswith(
-            "# Mine\n\nkeep me\n\n<!-- gda:rules:start sections=core,cpp commit=aaa111 sha256="))
+        self.assertTrue(
+            text.startswith(
+                "# Mine\n\nkeep me\n\n<!-- gda:rules:start sections=core,cpp commit=aaa111 sha256="
+            )
+        )
         self.assertTrue(text.endswith("core text\n\ncpp text\n<!-- gda:rules:end -->\n"))
 
     def test_add_creates_agents_md(self) -> None:
@@ -200,8 +204,13 @@ class RulesTests(unittest.TestCase):
     def test_start_marker_missing_attributes_raises(self) -> None:
         """find_block raises ValueError when the start marker carries no attributes."""
         with self.assertRaises(ValueError):
-            gda.find_block("<!-- gda:rules:start sections=core -->" + chr(10) + "text" + chr(10) +
-                           "<!-- gda:rules:end -->")
+            gda.find_block(
+                "<!-- gda:rules:start sections=core -->"
+                + chr(10)
+                + "text"
+                + chr(10)
+                + "<!-- gda:rules:end -->"
+            )
 
     def test_bom_on_first_line_is_still_found(self) -> None:
         """A byte-order mark before the start marker does not hide the block from any subcommand."""

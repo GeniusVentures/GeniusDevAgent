@@ -2,6 +2,7 @@
 
 POLICY and build_evidence_with build the fixtures that test_adoption.py imports.
 """
+
 import copy
 import io
 import json
@@ -25,8 +26,14 @@ VALID_EVIDENCE = {
     "outcome": "no_violations",
     "languages": ["python"],
     "files": [],
-    "automated_checks": [{"tool": "python -m unittest discover -s tests", "status": "passed",
-                          "result": "Ran 3 tests, OK", "files": ["tests"]}],
+    "automated_checks": [
+        {
+            "tool": "python -m unittest discover -s tests",
+            "status": "passed",
+            "result": "Ran 3 tests, OK",
+            "files": ["tests"],
+        }
+    ],
     "manual_rules": ["PY-001"],
     "cleanup": {"reviewed_in_full": [], "corrected": 0, "remaining": [], "excluded": []},
     "findings": [],
@@ -35,9 +42,17 @@ VALID_EVIDENCE = {
     "disposition": "pass",
 }
 FIXED_FINDING = {
-    "id": "F-1", "rule": "PY-003", "severity": "warning", "path": "gda.py", "line": 12,
-    "description": "A magic number.", "evidence": "gda.py:12 uses 3.", "correction": "Named the constant.",
-    "disposition": "fixed", "exception": None, "origin": "introduced",
+    "id": "F-1",
+    "rule": "PY-003",
+    "severity": "warning",
+    "path": "gda.py",
+    "line": 12,
+    "description": "A magic number.",
+    "evidence": "gda.py:12 uses 3.",
+    "correction": "Named the constant.",
+    "disposition": "fixed",
+    "exception": None,
+    "origin": "introduced",
 }
 FINAL_CASES = [
     ("quick/test", "REVIEW.md", "ARCHITECTURE-REVIEW.md"),
@@ -66,7 +81,9 @@ class GsdEvidenceTests(unittest.TestCase):
         self.make_fresh_repo()
         # The version is pinned so the gate's version check does not depend on the package's.
         # The rule IDs are not pinned: the gate reads the real package through its tool.
-        patcher = mock.patch.object(gda, "read_approved_standards_version", return_value=STANDARDS_VERSION)
+        patcher = mock.patch.object(
+            gda, "read_approved_standards_version", return_value=STANDARDS_VERSION
+        )
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -78,8 +95,11 @@ class GsdEvidenceTests(unittest.TestCase):
 
     def run_git(self, *args: str) -> str:
         """Run Git in the fixture repository; return its output."""
-        return subprocess.check_output(["git", *args], cwd=self.repo,
-                                       stderr=subprocess.STDOUT).decode().strip()
+        return (
+            subprocess.check_output(["git", *args], cwd=self.repo, stderr=subprocess.STDOUT)
+            .decode()
+            .strip()
+        )
 
     def commit(self, message: str) -> str:
         """Stage everything, commit it with the message and return the commit's hash."""
@@ -87,10 +107,16 @@ class GsdEvidenceTests(unittest.TestCase):
         self.run_git("commit", "-m", message)
         return self.run_git("rev-parse", "HEAD")
 
-    def make_repo(self, directory: str, base_reviewers: object, stage_name: str,
-                  head_reviewers: Optional[List[str]] = None, raw: Optional[str] = None,
-                  base_files: Optional[Dict[str, str]] = None,
-                  candidate_files: Optional[Dict[str, str]] = None) -> Tuple[str, str]:
+    def make_repo(
+        self,
+        directory: str,
+        base_reviewers: object,
+        stage_name: str,
+        head_reviewers: Optional[List[str]] = None,
+        raw: Optional[str] = None,
+        base_files: Optional[Dict[str, str]] = None,
+        candidate_files: Optional[Dict[str, str]] = None,
+    ) -> Tuple[str, str]:
         """Build a repository with a base and a candidate commit around a task folder.
 
         The base holds the reviewers' config and files; the candidate may hold a head config and
@@ -102,8 +128,11 @@ class GsdEvidenceTests(unittest.TestCase):
         self.run_git("config", "user.email", "test@example.invalid")
         config = self.repo / ".planning" / "config.json"
         config.parent.mkdir(parents=True, exist_ok=True)
-        config.write_text(raw if raw is not None
-                          else json.dumps({"review": {"default_reviewers": base_reviewers}}))
+        config.write_text(
+            raw
+            if raw is not None
+            else json.dumps({"review": {"default_reviewers": base_reviewers}})
+        )
         (self.repo / "source.txt").write_text("base\n")
         for rel, text in ({} if base_files is None else base_files).items():
             path = self.repo / rel
@@ -121,14 +150,22 @@ class GsdEvidenceTests(unittest.TestCase):
         self.task.mkdir(parents=True)
         (self.task / "PLAN.md").write_text("plan\n")
         (self.task / "SUMMARY.md").write_text("summary\n")
-        (self.task / stage_name).write_text("Supporting evidence without final review frontmatter.\n")
+        (self.task / stage_name).write_text(
+            "Supporting evidence without final review frontmatter.\n"
+        )
         return base, self.commit("candidate")
 
-    def write_record(self, name: str, reviewed: str, base: str, reviewer: str = "codex/test",
-                     implementer: Optional[str] = "claude/main",
-                     coding_standards: Optional[str] = "body",
-                     pass_text: Optional[str] = "Synthetic pass section.\n",
-                     evidence: Optional[Union[Dict[str, object], str]] = VALID_EVIDENCE) -> None:
+    def write_record(
+        self,
+        name: str,
+        reviewed: str,
+        base: str,
+        reviewer: str = "codex/test",
+        implementer: Optional[str] = "claude/main",
+        coding_standards: Optional[str] = "body",
+        pass_text: Optional[str] = "Synthetic pass section.\n",
+        evidence: Optional[Union[Dict[str, object], str]] = VALID_EVIDENCE,
+    ) -> None:
         """Write a final review record whose frontmatter carries every PR-gate field.
 
         The pass section carries a json evidence block: the dict given, the text given, or none.
@@ -136,13 +173,17 @@ class GsdEvidenceTests(unittest.TestCase):
         meta = ["reviewer: " + reviewer]
         if implementer is not None:
             meta.append("implementer: " + implementer)
-        meta += ["gate_verdict: APPROVED",
-                 "reviewed_revision: " + reviewed,
-                 "reviewed_base: " + base,
-                 "policy_revision: " + POLICY,
-                 "reasoning_effort: medium",
-                 "architecture_memory: body", "architecture_review: body",
-                 "consistency_review: body", "invocation_evidence: body"]
+        meta += [
+            "gate_verdict: APPROVED",
+            "reviewed_revision: " + reviewed,
+            "reviewed_base: " + base,
+            "policy_revision: " + POLICY,
+            "reasoning_effort: medium",
+            "architecture_memory: body",
+            "architecture_review: body",
+            "consistency_review: body",
+            "invocation_evidence: body",
+        ]
         if coding_standards is not None:
             meta.append("coding_standards: " + coding_standards)
         body = "Synthetic fixture; not actual review evidence.\n"
@@ -156,9 +197,13 @@ class GsdEvidenceTests(unittest.TestCase):
     def assert_rejected(self, **kwargs: object) -> str:
         """Build a fresh fixture, write a record with the given evidence, and return the rejection."""
         self.make_fresh_repo()
-        base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md",
-                                        base_files=kwargs.pop("base_files", None),
-                                        candidate_files=kwargs.pop("candidate_files", None))
+        base, reviewed = self.make_repo(
+            "quick/test",
+            ["codex"],
+            "ARCHITECTURE-REVIEW.md",
+            base_files=kwargs.pop("base_files", None),
+            candidate_files=kwargs.pop("candidate_files", None),
+        )
         self.write_record("REVIEW.md", reviewed, base, **kwargs)
         head = self.commit("review")
         code, err = self.run_evidence_gate(base, head)
@@ -168,9 +213,13 @@ class GsdEvidenceTests(unittest.TestCase):
     def assert_accepted(self, **kwargs: object) -> None:
         """Build a fresh fixture, write a record with the given evidence, and require a pass."""
         self.make_fresh_repo()
-        base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md",
-                                        base_files=kwargs.pop("base_files", None),
-                                        candidate_files=kwargs.pop("candidate_files", None))
+        base, reviewed = self.make_repo(
+            "quick/test",
+            ["codex"],
+            "ARCHITECTURE-REVIEW.md",
+            base_files=kwargs.pop("base_files", None),
+            candidate_files=kwargs.pop("candidate_files", None),
+        )
         self.write_record("REVIEW.md", reviewed, base, **kwargs)
         head = self.commit("review")
         code, err = self.run_evidence_gate(base, head)
@@ -204,8 +253,9 @@ class GsdEvidenceTests(unittest.TestCase):
 
     def test_engine_only_listed_in_head_config_fails(self) -> None:
         """A reviewer engine listed only in the head config fails; the gate reads the base list."""
-        base, reviewed = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md",
-                                        head_reviewers=["codex", "gemini"])
+        base, reviewed = self.make_repo(
+            "quick/test", ["codex"], "ARCHITECTURE-REVIEW.md", head_reviewers=["codex", "gemini"]
+        )
         self.write_record("REVIEW.md", reviewed, base, reviewer="gemini/flash")
         head = self.commit("review")
         code, err = self.run_evidence_gate(base, head)
@@ -300,8 +350,7 @@ class GsdEvidenceTests(unittest.TestCase):
     def test_duplicate_base_reviewer_key_fails(self) -> None:
         """A base config with a duplicate default_reviewers key fails as malformed configuration."""
         # Plain json.loads would keep the last duplicate key and authorize it.
-        raw = ('{"review": {"default_reviewers": ["codex"], '
-               '"default_reviewers": ["gemini"]}}')
+        raw = '{"review": {"default_reviewers": ["codex"], "default_reviewers": ["gemini"]}}'
         base, reviewed = self.make_repo("quick/test", None, "ARCHITECTURE-REVIEW.md", raw=raw)
         self.write_record("REVIEW.md", reviewed, base, reviewer="gemini/x")
         head = self.commit("review")
@@ -346,8 +395,10 @@ class GsdEvidenceTests(unittest.TestCase):
 
     def test_record_without_evidence_block_fails(self) -> None:
         """A real pass section with no json block is not a pass."""
-        self.assertIn("REVIEW.md: missing coding standards evidence block",
-                      self.assert_rejected(evidence=None))
+        self.assertIn(
+            "REVIEW.md: missing coding standards evidence block",
+            self.assert_rejected(evidence=None),
+        )
 
     def test_block_outside_the_pass_section_is_not_evidence(self) -> None:
         """A json block under another heading does not serve the pass section."""
@@ -362,10 +413,14 @@ class GsdEvidenceTests(unittest.TestCase):
 
     def test_evidence_that_is_not_json_or_not_an_object_fails(self) -> None:
         """Every rejection below is reported after the record's path."""
-        cases = [("{not json", "coding standards evidence is not valid JSON"),
-                 ('{"outcome": "findings", "outcome": "no_violations"}',
-                  "coding standards evidence is not valid JSON"),
-                 ("[1, 2]", "coding standards evidence is not a JSON object")]
+        cases = [
+            ("{not json", "coding standards evidence is not valid JSON"),
+            (
+                '{"outcome": "findings", "outcome": "no_violations"}',
+                "coding standards evidence is not valid JSON",
+            ),
+            ("[1, 2]", "coding standards evidence is not a JSON object"),
+        ]
         for block, message in cases:
             with self.subTest(block=block):
                 self.assertIn("REVIEW.md: " + message, self.assert_rejected(evidence=block))
@@ -376,41 +431,76 @@ class GsdEvidenceTests(unittest.TestCase):
         Every list key is rejected when it holds a non-text.
         """
         missing_or_wrong = "is missing or has the wrong type"
-        for key in ("standards_version", "outcome", "languages", "files", "automated_checks", "manual_rules",
-                    "cleanup", "findings", "missing_verification", "exceptions", "disposition"):
+        for key in (
+            "standards_version",
+            "outcome",
+            "languages",
+            "files",
+            "automated_checks",
+            "manual_rules",
+            "cleanup",
+            "findings",
+            "missing_verification",
+            "exceptions",
+            "disposition",
+        ):
             with self.subTest(key=key):
                 evidence = build_evidence_with()
                 del evidence[key]
-                self.assertIn(f"REVIEW.md: coding standards evidence: {key} {missing_or_wrong}",
-                              self.assert_rejected(evidence=evidence))
-        for key, wrong in (("languages", "Python"), ("files", "gda.py"), ("cleanup", []), ("findings", {}),
-                           ("disposition", None), ("exceptions", "EX-1")):
+                self.assertIn(
+                    f"REVIEW.md: coding standards evidence: {key} {missing_or_wrong}",
+                    self.assert_rejected(evidence=evidence),
+                )
+        for key, wrong in (
+            ("languages", "Python"),
+            ("files", "gda.py"),
+            ("cleanup", []),
+            ("findings", {}),
+            ("disposition", None),
+            ("exceptions", "EX-1"),
+        ):
             with self.subTest(key=key, wrong=wrong):
-                self.assertIn(f"REVIEW.md: coding standards evidence: {key} {missing_or_wrong}",
-                              self.assert_rejected(evidence=build_evidence_with(**{key: wrong})))
+                self.assertIn(
+                    f"REVIEW.md: coding standards evidence: {key} {missing_or_wrong}",
+                    self.assert_rejected(evidence=build_evidence_with(**{key: wrong})),
+                )
         for key in ("languages", "files", "manual_rules", "exceptions"):
             with self.subTest(key=key, wrong=[1]):
-                self.assertIn(f"REVIEW.md: coding standards evidence: {key} must be a list of text",
-                              self.assert_rejected(evidence=build_evidence_with(**{key: [1]})))
+                self.assertIn(
+                    f"REVIEW.md: coding standards evidence: {key} must be a list of text",
+                    self.assert_rejected(evidence=build_evidence_with(**{key: [1]})),
+                )
 
     def test_standards_version_must_equal_the_approved_package(self) -> None:
         """The evidence block's standards_version must equal the approved package's version."""
-        self.assertIn("REVIEW.md: coding standards evidence: standards version differs from the approved package",
-                      self.assert_rejected(evidence=build_evidence_with(standards_version="0.9.0")))
+        self.assertIn(
+            "REVIEW.md: coding standards evidence: standards version differs from the approved package",
+            self.assert_rejected(evidence=build_evidence_with(standards_version="0.9.0")),
+        )
 
     def test_outcome_requirements(self) -> None:
         """not_applicable needs a reason; every other outcome needs languages and manual rules."""
         cases = [
-            (build_evidence_with(outcome="not_applicable", languages=[]),
-             "coding standards evidence: not_applicable needs a reason"),
-            (build_evidence_with(outcome="no_violations", languages=[]),
-             "coding standards evidence: no_violations needs a non-empty languages"),
-            (build_evidence_with(outcome="findings", findings=[FIXED_FINDING], manual_rules=[]),
-             "coding standards evidence: findings needs a non-empty manual_rules"),
-            (build_evidence_with(outcome="generated_only", languages=["cobol"]),
-             "coding standards evidence: unknown language cobol"),
-            (build_evidence_with(outcome="perhaps"),
-             "coding standards evidence: outcome is missing or has the wrong type"),
+            (
+                build_evidence_with(outcome="not_applicable", languages=[]),
+                "coding standards evidence: not_applicable needs a reason",
+            ),
+            (
+                build_evidence_with(outcome="no_violations", languages=[]),
+                "coding standards evidence: no_violations needs a non-empty languages",
+            ),
+            (
+                build_evidence_with(outcome="findings", findings=[FIXED_FINDING], manual_rules=[]),
+                "coding standards evidence: findings needs a non-empty manual_rules",
+            ),
+            (
+                build_evidence_with(outcome="generated_only", languages=["cobol"]),
+                "coding standards evidence: unknown language cobol",
+            ),
+            (
+                build_evidence_with(outcome="perhaps"),
+                "coding standards evidence: outcome is missing or has the wrong type",
+            ),
         ]
         for evidence, message in cases:
             with self.subTest(message=message):
@@ -419,50 +509,79 @@ class GsdEvidenceTests(unittest.TestCase):
     def test_three_legitimate_outcomes_pass(self) -> None:
         """The outcomes no_violations, findings, not_applicable and generated_only each pass."""
         self.assert_accepted(evidence=build_evidence_with(outcome="no_violations"))
-        self.assert_accepted(evidence=build_evidence_with(
-            outcome="findings", findings=[FIXED_FINDING]))
-        self.assert_accepted(evidence=build_evidence_with(
-            outcome="not_applicable", languages=[], manual_rules=[],
-            reason="No covered-language source in the diff."))
-        self.assert_accepted(evidence=build_evidence_with(
-            outcome="generated_only", manual_rules=["CLEAN-001"]))
+        self.assert_accepted(
+            evidence=build_evidence_with(outcome="findings", findings=[FIXED_FINDING])
+        )
+        self.assert_accepted(
+            evidence=build_evidence_with(
+                outcome="not_applicable",
+                languages=[],
+                manual_rules=[],
+                reason="No covered-language source in the diff.",
+            )
+        )
+        self.assert_accepted(
+            evidence=build_evidence_with(outcome="generated_only", manual_rules=["CLEAN-001"])
+        )
 
     def test_automated_checks(self) -> None:
         """Every automated check names a tool, a status, a result and its files.
 
         A check that ran lists its files; one that passed carries its result. A mixed list passes.
         """
-        must_name = ("coding standards evidence: automated_checks[0] must name a tool, a status, a result "
-                     "and its files")
+        must_name = (
+            "coding standards evidence: automated_checks[0] must name a tool, a status, a result "
+            "and its files"
+        )
         ran = "a check that ran must list the files it covered"
-        for entry, message in (({"status": "passed", "result": "ok"}, must_name),
-                               ({"tool": "unittest", "status": "green", "result": "ok"}, must_name),
-                               ({"tool": "unittest", "status": "passed", "result": "ok"}, must_name),
-                               ({"tool": "unittest", "status": "passed", "result": "ok", "files": "tests"}, must_name),
-                               ({"tool": "unittest", "status": "passed", "result": " ", "files": ["tests"]},
-                                "a check that passed must carry its result"),
-                               ({"tool": "unittest", "status": "passed", "result": "ok", "files": []}, ran),
-                               ({"tool": "unittest", "status": "failed", "result": "one warning", "files": []}, ran)):
+        for entry, message in (
+            ({"status": "passed", "result": "ok"}, must_name),
+            ({"tool": "unittest", "status": "green", "result": "ok"}, must_name),
+            ({"tool": "unittest", "status": "passed", "result": "ok"}, must_name),
+            ({"tool": "unittest", "status": "passed", "result": "ok", "files": "tests"}, must_name),
+            (
+                {"tool": "unittest", "status": "passed", "result": " ", "files": ["tests"]},
+                "a check that passed must carry its result",
+            ),
+            ({"tool": "unittest", "status": "passed", "result": "ok", "files": []}, ran),
+            ({"tool": "unittest", "status": "failed", "result": "one warning", "files": []}, ran),
+        ):
             with self.subTest(entry=entry):
                 evidence = build_evidence_with(automated_checks=[entry])
                 self.assertIn("REVIEW.md: " + message, self.assert_rejected(evidence=evidence))
-        self.assert_accepted(evidence=build_evidence_with(automated_checks=[
-            {"tool": "clang-tidy", "status": "not_run", "result": "", "files": []},
-            {"tool": "clang-format", "status": "failed", "result": "", "files": ["a.cc"]},
-            {"tool": "unittest", "status": "passed", "result": "Ran 3 tests, OK", "files": ["tests"]}]))
+        self.assert_accepted(
+            evidence=build_evidence_with(
+                automated_checks=[
+                    {"tool": "clang-tidy", "status": "not_run", "result": "", "files": []},
+                    {"tool": "clang-format", "status": "failed", "result": "", "files": ["a.cc"]},
+                    {
+                        "tool": "unittest",
+                        "status": "passed",
+                        "result": "Ran 3 tests, OK",
+                        "files": ["tests"],
+                    },
+                ]
+            )
+        )
 
     def test_cited_rules_must_be_rules_of_the_package(self) -> None:
         """A finding's rule and every manual rule name a rule the approved package holds, not just a well-formed ID."""
         unknown = dict(FIXED_FINDING, rule="ZZZ-999")
-        self.assertIn("REVIEW.md: coding standards evidence: findings[0].rule ZZZ-999 is not a rule of the "
-                      "approved package", self.assert_rejected(evidence=build_evidence_with(
-                          outcome="findings", findings=[unknown])))
+        self.assertIn(
+            "REVIEW.md: coding standards evidence: findings[0].rule ZZZ-999 is not a rule of the "
+            "approved package",
+            self.assert_rejected(
+                evidence=build_evidence_with(outcome="findings", findings=[unknown])
+            ),
+        )
         for rule_id in ("checked everything by hand", "PY-999", "py-001", "CPP-20"):
             with self.subTest(rule=rule_id):
                 evidence = build_evidence_with(manual_rules=[rule_id])
-                self.assertIn(f"REVIEW.md: coding standards evidence: manual_rules names {rule_id}, which is "
-                              "not a rule of the approved package",
-                              self.assert_rejected(evidence=evidence))
+                self.assertIn(
+                    f"REVIEW.md: coding standards evidence: manual_rules names {rule_id}, which is "
+                    "not a rule of the approved package",
+                    self.assert_rejected(evidence=evidence),
+                )
         # The IDs the fixtures use are rules of the real package.
         self.assertIn(FIXED_FINDING["rule"], gda.list_package_rule_ids())
         self.assertIn("CLEAN-001", gda.list_package_rule_ids())
@@ -474,54 +593,98 @@ class GsdEvidenceTests(unittest.TestCase):
         """
         without = lambda key: {k: v for k, v in FIXED_FINDING.items() if k != key}  # noqa: E731
         cases = [
-            (build_evidence_with(outcome="findings", findings=[]),
-             "outcome does not match the findings"),
-            (build_evidence_with(outcome="no_violations", findings=[FIXED_FINDING]),
-             "outcome does not match the findings"),
-            (build_evidence_with(outcome="findings", findings=[without("correction")]),
-             "coding standards evidence: findings[0].correction is missing or has the wrong type"),
-            (build_evidence_with(outcome="findings",
-                                 findings=[dict(FIXED_FINDING, rule="PY-1")]),
-             "coding standards evidence: findings[0].rule is not a rule identifier"),
-            (build_evidence_with(outcome="findings",
-                                 findings=[dict(FIXED_FINDING, disposition="open")]),
-             "unaccepted coding standards finding F-1"),
-            (build_evidence_with(outcome="findings",
-                                 findings=[dict(FIXED_FINDING, severity="info")]),
-             "coding standards evidence: findings[0].severity must be warning or critical"),
-            (build_evidence_with(outcome="findings",
-                                 findings=[dict(FIXED_FINDING, disposition="wontfix")]),
-             "coding standards evidence: findings[0].disposition must be fixed, accepted or open"),
-            (build_evidence_with(outcome="findings",
-                                 findings=[dict(FIXED_FINDING, line="12")]),
-             "coding standards evidence: findings[0].line is missing or has the wrong type"),
-            (build_evidence_with(outcome="findings",
-                                 findings=[dict(FIXED_FINDING, exception=3)]),
-             "coding standards evidence: findings[0].exception is missing or has the wrong type"),
-            (build_evidence_with(outcome="findings",
-                                 findings=[dict(FIXED_FINDING, origin="inherited")]),
-             "coding standards evidence: findings[0].origin is missing or has the wrong type"),
-            (build_evidence_with(outcome="findings", findings=[without("origin")]),
-             "coding standards evidence: findings[0].origin is missing or has the wrong type"),
+            (
+                build_evidence_with(outcome="findings", findings=[]),
+                "outcome does not match the findings",
+            ),
+            (
+                build_evidence_with(outcome="no_violations", findings=[FIXED_FINDING]),
+                "outcome does not match the findings",
+            ),
+            (
+                build_evidence_with(outcome="findings", findings=[without("correction")]),
+                "coding standards evidence: findings[0].correction is missing or has the wrong type",
+            ),
+            (
+                build_evidence_with(
+                    outcome="findings", findings=[dict(FIXED_FINDING, rule="PY-1")]
+                ),
+                "coding standards evidence: findings[0].rule is not a rule identifier",
+            ),
+            (
+                build_evidence_with(
+                    outcome="findings", findings=[dict(FIXED_FINDING, disposition="open")]
+                ),
+                "unaccepted coding standards finding F-1",
+            ),
+            (
+                build_evidence_with(
+                    outcome="findings", findings=[dict(FIXED_FINDING, severity="info")]
+                ),
+                "coding standards evidence: findings[0].severity must be warning or critical",
+            ),
+            (
+                build_evidence_with(
+                    outcome="findings", findings=[dict(FIXED_FINDING, disposition="wontfix")]
+                ),
+                "coding standards evidence: findings[0].disposition must be fixed, accepted or open",
+            ),
+            (
+                build_evidence_with(outcome="findings", findings=[dict(FIXED_FINDING, line="12")]),
+                "coding standards evidence: findings[0].line is missing or has the wrong type",
+            ),
+            (
+                build_evidence_with(
+                    outcome="findings", findings=[dict(FIXED_FINDING, exception=3)]
+                ),
+                "coding standards evidence: findings[0].exception is missing or has the wrong type",
+            ),
+            (
+                build_evidence_with(
+                    outcome="findings", findings=[dict(FIXED_FINDING, origin="inherited")]
+                ),
+                "coding standards evidence: findings[0].origin is missing or has the wrong type",
+            ),
+            (
+                build_evidence_with(outcome="findings", findings=[without("origin")]),
+                "coding standards evidence: findings[0].origin is missing or has the wrong type",
+            ),
         ]
         for evidence, message in cases:
             with self.subTest(message=message):
                 self.assertIn("REVIEW.md: " + message, self.assert_rejected(evidence=evidence))
         # A violation that the full-file cleanup found in a modified file is recorded as existing.
-        self.assert_accepted(evidence=build_evidence_with(
-            outcome="findings", findings=[dict(FIXED_FINDING, origin="existing")],
-            cleanup={"reviewed_in_full": ["gda.py"], "corrected": 1, "remaining": [], "excluded": []}))
+        self.assert_accepted(
+            evidence=build_evidence_with(
+                outcome="findings",
+                findings=[dict(FIXED_FINDING, origin="existing")],
+                cleanup={
+                    "reviewed_in_full": ["gda.py"],
+                    "corrected": 1,
+                    "remaining": [],
+                    "excluded": [],
+                },
+            )
+        )
 
     def test_missing_verification_entries_need_check_impact_and_exception(self) -> None:
         """A missing-verification entry names a check, an impact and an exception, possibly null."""
         must_have = "coding standards evidence: missing_verification[0] must have check, impact and exception"
-        for entry in ({"check": "clang-tidy"}, {"check": "clang-tidy", "impact": "unknown", "exception": 4},
-                      "not an object"):
+        for entry in (
+            {"check": "clang-tidy"},
+            {"check": "clang-tidy", "impact": "unknown", "exception": 4},
+            "not an object",
+        ):
             with self.subTest(entry=entry):
                 evidence = build_evidence_with(missing_verification=[entry])
                 self.assertIn("REVIEW.md: " + must_have, self.assert_rejected(evidence=evidence))
-        self.assert_accepted(evidence=build_evidence_with(missing_verification=[
-            {"check": "clang-tidy", "impact": "unknown", "exception": None}]))
+        self.assert_accepted(
+            evidence=build_evidence_with(
+                missing_verification=[
+                    {"check": "clang-tidy", "impact": "unknown", "exception": None}
+                ]
+            )
+        )
 
     def test_cleanup_cross_check_against_changed_source_files(self) -> None:
         """Every changed source file is reviewed in full or excluded with a reason, tests too.
@@ -529,46 +692,96 @@ class GsdEvidenceTests(unittest.TestCase):
         Files outside the covered suffixes, under .planning or deleted are not demanded, and the
         cleanup counts must agree.
         """
-        code = {"tool.py": "x = 1\n", "lib/component.dart": "void main() {}\n", "web/app.tsx": "export {}\n",
-                "src/unit.cc": "int main() { return 0; }\n"}
+        code = {
+            "tool.py": "x = 1\n",
+            "lib/component.dart": "void main() {}\n",
+            "web/app.tsx": "export {}\n",
+            "src/unit.cc": "int main() { return 0; }\n",
+        }
         names = sorted(code)
         not_listed = f"REVIEW.md: {names[0]} was changed but is not in the reviewed files"
         not_reviewed = f"REVIEW.md: {names[0]} was changed but is not reviewed in full or excluded"
         # A changed file that is missing from the files list is named for that omission, even
         # when it is listed as reviewed in full.
         self.assertIn(not_listed, self.assert_rejected(candidate_files=code))
-        self.assertIn(not_listed, self.assert_rejected(
-            candidate_files=code,
-            evidence=build_evidence_with(files=[], cleanup={
-                "reviewed_in_full": names, "corrected": len(names), "remaining": [], "excluded": []})))
-        self.assertIn(not_reviewed, self.assert_rejected(
-            candidate_files=code, evidence=build_evidence_with(files=names)))
-        reviewed = build_evidence_with(files=names, cleanup={
-            "reviewed_in_full": names, "corrected": len(names), "remaining": [], "excluded": []})
+        self.assertIn(
+            not_listed,
+            self.assert_rejected(
+                candidate_files=code,
+                evidence=build_evidence_with(
+                    files=[],
+                    cleanup={
+                        "reviewed_in_full": names,
+                        "corrected": len(names),
+                        "remaining": [],
+                        "excluded": [],
+                    },
+                ),
+            ),
+        )
+        self.assertIn(
+            not_reviewed,
+            self.assert_rejected(candidate_files=code, evidence=build_evidence_with(files=names)),
+        )
+        reviewed = build_evidence_with(
+            files=names,
+            cleanup={
+                "reviewed_in_full": names,
+                "corrected": len(names),
+                "remaining": [],
+                "excluded": [],
+            },
+        )
         self.assert_accepted(candidate_files=code, evidence=reviewed)
-        excluded = build_evidence_with(files=names, cleanup={
-            "reviewed_in_full": names[:-1], "corrected": 0, "remaining": [],
-            "excluded": [{"path": names[-1], "reason": "generated"}]})
+        excluded = build_evidence_with(
+            files=names,
+            cleanup={
+                "reviewed_in_full": names[:-1],
+                "corrected": 0,
+                "remaining": [],
+                "excluded": [{"path": names[-1], "reason": "generated"}],
+            },
+        )
         self.assert_accepted(candidate_files=code, evidence=excluded)
-        for bad in ({"reviewed_in_full": names, "corrected": "3", "remaining": [], "excluded": []},
-                    {"reviewed_in_full": names, "corrected": 0, "excluded": []},
-                    {"reviewed_in_full": names, "corrected": 0, "remaining": [1], "excluded": []},
-                    {"reviewed_in_full": names, "corrected": 0, "remaining": [], "excluded": [{"path": names[-1]}]}):
+        for bad in (
+            {"reviewed_in_full": names, "corrected": "3", "remaining": [], "excluded": []},
+            {"reviewed_in_full": names, "corrected": 0, "excluded": []},
+            {"reviewed_in_full": names, "corrected": 0, "remaining": [1], "excluded": []},
+            {
+                "reviewed_in_full": names,
+                "corrected": 0,
+                "remaining": [],
+                "excluded": [{"path": names[-1]}],
+            },
+        ):
             with self.subTest(cleanup=bad):
                 evidence = build_evidence_with(files=names, cleanup=bad)
-                self.assertIn("REVIEW.md: coding standards evidence: cleanup",
-                              self.assert_rejected(candidate_files=code, evidence=evidence))
+                self.assertIn(
+                    "REVIEW.md: coding standards evidence: cleanup",
+                    self.assert_rejected(candidate_files=code, evidence=evidence),
+                )
         # Files outside the covered suffixes and under .planning/ are not cross-checked.
-        self.assert_accepted(candidate_files={"notes.txt": "text\n",
-                                              ".planning/helper.py": "x = 1\n",
-                                              "tool.py": "x = 1\n"},
-                      evidence=build_evidence_with(files=["tool.py"],
-                                             cleanup={"reviewed_in_full": ["tool.py"], "corrected": 1,
-                                                      "remaining": [], "excluded": []}))
+        self.assert_accepted(
+            candidate_files={
+                "notes.txt": "text\n",
+                ".planning/helper.py": "x = 1\n",
+                "tool.py": "x = 1\n",
+            },
+            evidence=build_evidence_with(
+                files=["tool.py"],
+                cleanup={
+                    "reviewed_in_full": ["tool.py"],
+                    "corrected": 1,
+                    "remaining": [],
+                    "excluded": [],
+                },
+            ),
+        )
         # A file deleted in the pull request no longer exists at the head and is not required.
         self.make_fresh_repo()
-        base, _ = self.make_repo("quick/test", ["codex"], "ARCHITECTURE-REVIEW.md",
-                                 base_files={"gone.c": "int x;\n"})
+        base, _ = self.make_repo(
+            "quick/test", ["codex"], "ARCHITECTURE-REVIEW.md", base_files={"gone.c": "int x;\n"}
+        )
         (self.repo / "gone.c").unlink()
         reviewed = self.commit("delete gone.c")
         self.write_record("REVIEW.md", reviewed, base)
@@ -577,49 +790,102 @@ class GsdEvidenceTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         # A test module is source like any other: test files are not exempt.
         tests = {"tests/test_unit.py": "x = 1\n"}
-        self.assertIn("REVIEW.md: tests/test_unit.py was changed but is not in the reviewed files",
-                      self.assert_rejected(candidate_files=tests))
-        self.assert_accepted(candidate_files=tests, evidence=build_evidence_with(
-            files=["tests/test_unit.py"], languages=["python"],
-            cleanup={"reviewed_in_full": ["tests/test_unit.py"], "corrected": 1,
-                      "remaining": [], "excluded": []}))
+        self.assertIn(
+            "REVIEW.md: tests/test_unit.py was changed but is not in the reviewed files",
+            self.assert_rejected(candidate_files=tests),
+        )
+        self.assert_accepted(
+            candidate_files=tests,
+            evidence=build_evidence_with(
+                files=["tests/test_unit.py"],
+                languages=["python"],
+                cleanup={
+                    "reviewed_in_full": ["tests/test_unit.py"],
+                    "corrected": 1,
+                    "remaining": [],
+                    "excluded": [],
+                },
+            ),
+        )
 
     def test_exceptions_must_be_approved_at_the_base_revision(self) -> None:
         """An exception must be approved at the base revision, and on a finding it must cover that rule."""
-        approved = {"standards-exceptions.json": json.dumps(
-            {"repository": "x", "exceptions": [{"id": "EX-1", "rule": "PY-003"}]})}
+        approved = {
+            "standards-exceptions.json": json.dumps(
+                {"repository": "x", "exceptions": [{"id": "EX-1", "rule": "PY-003"}]}
+            )
+        }
         finding = dict(FIXED_FINDING, disposition="accepted", exception="EX-1")
         not_at_base = "is not approved at the base revision"
-        self.assertIn(f"REVIEW.md: exception EX-1 {not_at_base}",
-                      self.assert_rejected(evidence=build_evidence_with(
-                          outcome="findings", findings=[finding])))
-        self.assertIn(f"REVIEW.md: exception EX-9 {not_at_base}", self.assert_rejected(
-            base_files=approved, evidence=build_evidence_with(
-                outcome="findings", findings=[dict(finding, exception="EX-9")])))
-        self.assertIn(f"REVIEW.md: exception EX-1 {not_at_base}",
-                      self.assert_rejected(evidence=build_evidence_with(exceptions=["EX-1"])))
-        self.assertIn(f"REVIEW.md: exception EX-9 {not_at_base}", self.assert_rejected(
-            base_files=approved, evidence=build_evidence_with(exceptions=["EX-9"])))
+        self.assertIn(
+            f"REVIEW.md: exception EX-1 {not_at_base}",
+            self.assert_rejected(
+                evidence=build_evidence_with(outcome="findings", findings=[finding])
+            ),
+        )
+        self.assertIn(
+            f"REVIEW.md: exception EX-9 {not_at_base}",
+            self.assert_rejected(
+                base_files=approved,
+                evidence=build_evidence_with(
+                    outcome="findings", findings=[dict(finding, exception="EX-9")]
+                ),
+            ),
+        )
+        self.assertIn(
+            f"REVIEW.md: exception EX-1 {not_at_base}",
+            self.assert_rejected(evidence=build_evidence_with(exceptions=["EX-1"])),
+        )
+        self.assertIn(
+            f"REVIEW.md: exception EX-9 {not_at_base}",
+            self.assert_rejected(
+                base_files=approved, evidence=build_evidence_with(exceptions=["EX-9"])
+            ),
+        )
         self.assert_accepted(base_files=approved, evidence=build_evidence_with(exceptions=["EX-1"]))
-        self.assert_accepted(base_files=approved, evidence=build_evidence_with(
-            outcome="findings", findings=[finding]))
-        self.assert_accepted(base_files=approved, evidence=build_evidence_with(
-            missing_verification=[
-                {"check": "clang-tidy", "impact": "unknown", "exception": "EX-1"}]))
+        self.assert_accepted(
+            base_files=approved,
+            evidence=build_evidence_with(outcome="findings", findings=[finding]),
+        )
+        self.assert_accepted(
+            base_files=approved,
+            evidence=build_evidence_with(
+                missing_verification=[
+                    {"check": "clang-tidy", "impact": "unknown", "exception": "EX-1"}
+                ]
+            ),
+        )
         # An exception the change itself adds approves nothing: the file exists only at the head,
         # so a gate that read the head instead of the base would accept it.
         added_by_change = {"standards-exceptions.json": approved["standards-exceptions.json"]}
-        self.assertIn(f"REVIEW.md: exception EX-1 {not_at_base}", self.assert_rejected(
-            candidate_files=added_by_change, evidence=build_evidence_with(exceptions=["EX-1"])))
+        self.assertIn(
+            f"REVIEW.md: exception EX-1 {not_at_base}",
+            self.assert_rejected(
+                candidate_files=added_by_change, evidence=build_evidence_with(exceptions=["EX-1"])
+            ),
+        )
         # An exception covers the one rule it names: on a finding about another rule it excuses
         # nothing, and an entry that names no rule approves nothing.
-        self.assertIn("REVIEW.md: exception EX-1 does not cover rule PY-004", self.assert_rejected(
-            base_files=approved, evidence=build_evidence_with(
-                outcome="findings", findings=[dict(finding, rule="PY-004")])))
-        ruleless = {"standards-exceptions.json": json.dumps(
-            {"repository": "x", "exceptions": [{"id": "EX-1"}]})}
-        self.assertIn(f"REVIEW.md: exception EX-1 {not_at_base}", self.assert_rejected(
-            base_files=ruleless, evidence=build_evidence_with(exceptions=["EX-1"])))
+        self.assertIn(
+            "REVIEW.md: exception EX-1 does not cover rule PY-004",
+            self.assert_rejected(
+                base_files=approved,
+                evidence=build_evidence_with(
+                    outcome="findings", findings=[dict(finding, rule="PY-004")]
+                ),
+            ),
+        )
+        ruleless = {
+            "standards-exceptions.json": json.dumps(
+                {"repository": "x", "exceptions": [{"id": "EX-1"}]}
+            )
+        }
+        self.assertIn(
+            f"REVIEW.md: exception EX-1 {not_at_base}",
+            self.assert_rejected(
+                base_files=ruleless, evidence=build_evidence_with(exceptions=["EX-1"])
+            ),
+        )
 
 
 class MarkdownSectionTests(unittest.TestCase):

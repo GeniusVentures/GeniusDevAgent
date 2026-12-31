@@ -1,4 +1,5 @@
 """Tests of the shared review text: what the skills, rules and docs must say and not restate."""
+
 import json
 import re
 import sys
@@ -13,8 +14,15 @@ PLAYBOOK = SKILLS / "architecture-review" / "references" / "gsd-review-playbook.
 CONVERGENCE_HOME = gda.ROOT / "rules" / "core.md"
 # The files install writes beside the coding-standards-review skill, under standards/.
 INSTALLED_STANDARDS_FILES = [
-    "coding-standards.md", "cpp.md", "dart.md", "python.md", "typescript.md",
-    "review-checklist.md", "cleanup.md", "autonomy.md", "manifest.json",
+    "coding-standards.md",
+    "cpp.md",
+    "dart.md",
+    "python.md",
+    "typescript.md",
+    "review-checklist.md",
+    "cleanup.md",
+    "autonomy.md",
+    "manifest.json",
 ]
 # The top-level keys of the evidence block the PR gate validates, read from the gate. The gate
 # checks `cleanup` as an object in its own helper, so that one key is named here.
@@ -64,8 +72,11 @@ class SkillTextTests(unittest.TestCase):
         self.assertIn("`coding_standards`", codex)
         # A result without the pass section is not a review, and both skills name
         # the section under the heading the evidence gate requires.
-        self.assertIn("without the `## Coding standards pass` section (a refusal, a truncated response "
-                      "or a result with no coding-standards pass is not a review)", codex)
+        self.assertIn(
+            "without the `## Coding standards pass` section (a refusal, a truncated response "
+            "or a result with no coding-standards pass is not a review)",
+            codex,
+        )
         text = self.read(SKILLS / "coding-standards-review" / "SKILL.md")
         self.assertEqual(gda.CODING_STANDARDS_PASS_HEADING, "## coding standards pass")
         # Every place that names the section, and the rules block that makes the pass mandatory.
@@ -95,11 +106,23 @@ class SkillTextTests(unittest.TestCase):
         # so a verbatim copy of the example can never satisfy it.
         for language in example["languages"]:
             self.assertIn(language, ("cpp", "dart", "python", "typescript"))
-        manifest = json.loads((gda.ROOT / "standards" / "manifest.json").read_text(encoding="utf-8"))
+        manifest = json.loads(
+            (gda.ROOT / "standards" / "manifest.json").read_text(encoding="utf-8")
+        )
         self.assertNotEqual(example["standards_version"], manifest["version"])
         # A finding carries its origin, and the two origins and three dispositions are named.
-        for token in ("origin", "introduced", "existing", "fixed", "accepted", "open",
-                      "warning", "critical", "not_applicable", "generated_only"):
+        for token in (
+            "origin",
+            "introduced",
+            "existing",
+            "fixed",
+            "accepted",
+            "open",
+            "warning",
+            "critical",
+            "not_applicable",
+            "generated_only",
+        ):
             self.assertIn(f"`{token}`", text)
         self.assertIn("REV-029", text)
 
@@ -107,14 +130,24 @@ class SkillTextTests(unittest.TestCase):
         """Registration alone is not enforcement: the prompt contract names every input."""
         codex = self.read(SKILLS / "codex-review" / "SKILL.md")
         step = codex.split("3. Before each external invocation", 1)[1].split("\n4. ", 1)[0]
-        for required in ("standards references and the rule IDs for the languages in the diff",
-                         "changed-file inventory", "full-file cleanup requirement",
-                         "formatter and static-analysis evidence", "manual review requirements",
-                         "approved exceptions", "required `## Coding standards pass` section"):
+        for required in (
+            "standards references and the rule IDs for the languages in the diff",
+            "changed-file inventory",
+            "full-file cleanup requirement",
+            "formatter and static-analysis evidence",
+            "manual review requirements",
+            "approved exceptions",
+            "required `## Coding standards pass` section",
+        ):
             self.assertIn(required, step)
         # Every GSD agent that plans, checks, builds, verifies or reviews loads the skill.
-        for agent in ("gsd-planner", "gsd-plan-checker", "gsd-executor", "gsd-verifier",
-                      "gsd-code-reviewer"):
+        for agent in (
+            "gsd-planner",
+            "gsd-plan-checker",
+            "gsd-executor",
+            "gsd-verifier",
+            "gsd-code-reviewer",
+        ):
             self.assertIn("coding-standards-review", gda.GSD_SKILLS[agent])
 
     def test_mandatory_standards_findings_stay_reportable(self) -> None:
@@ -125,22 +158,39 @@ class SkillTextTests(unittest.TestCase):
                 self.assertNotIn("omit trivial style nits", text)
                 self.assertNotIn("omit cosmetic nits", text)
         review = self.read(SKILLS / "architecture-review" / "SKILL.md")
-        self.assertIn("A violation of a mandatory rule of the installed engineering standards, and incomplete "
-                      "full-file cleanup, is never Info", review)
+        self.assertIn(
+            "A violation of a mandatory rule of the installed engineering standards, and incomplete "
+            "full-file cleanup, is never Info",
+            review,
+        )
         # Full-file cleanup of a modified file stays reportable, as cleanup and not as churn.
-        self.assertIn("the full-file cleanup policy, the `CLEAN` rules, requires the whole file to be brought "
-                      "into compliance", review)
-        self.assertIn("Cleanup that an applicable mandatory standard requires of a modified file is not "
-                      "cosmetic churn.", review)
-        self.assertIn("Omit subjective preferences, never a violation of a mandatory rule of the installed "
-                      "engineering standards or incomplete full-file cleanup.", self.read(PLAYBOOK))
+        self.assertIn(
+            "the full-file cleanup policy, the `CLEAN` rules, requires the whole file to be brought "
+            "into compliance",
+            review,
+        )
+        self.assertIn(
+            "Cleanup that an applicable mandatory standard requires of a modified file is not "
+            "cosmetic churn.",
+            review,
+        )
+        self.assertIn(
+            "Omit subjective preferences, never a violation of a mandatory rule of the installed "
+            "engineering standards or incomplete full-file cleanup.",
+            self.read(PLAYBOOK),
+        )
 
     def test_every_rule_id_outside_the_package_names_a_rule(self) -> None:
         """Skills, rules, README and docs name rule IDs; each names a rule that exists."""
         known = set()
         for document in sorted((gda.ROOT / "standards").glob("*.md")):
-            known.update(RULE_ID.findall("\n".join(
-                line for line in self.read(document).splitlines() if line.startswith("### "))))
+            known.update(
+                RULE_ID.findall(
+                    "\n".join(
+                        line for line in self.read(document).splitlines() if line.startswith("### ")
+                    )
+                )
+            )
         self.assertTrue(known)
         # A token is a rule ID only in a namespace the package defines: SHA-256 and the
         # standup examples' STU-202 and COR-202 are not rules.
@@ -156,13 +206,19 @@ class SkillTextTests(unittest.TestCase):
                 for token in RULE_ID.findall(line):
                     if token.split("-")[0] not in namespaces:
                         continue
-                    with self.subTest(path=str(path.relative_to(gda.ROOT)), line=number, token=token):
+                    with self.subTest(
+                        path=str(path.relative_to(gda.ROOT)), line=number, token=token
+                    ):
                         self.assertIn(token, known)
 
     def test_managed_rules_reference_the_standards_without_restating_them(self) -> None:
         """The rules block points to the installed standards; it carries no rule text."""
         core = self.read(CONVERGENCE_HOME)
-        for phrase in ("## Engineering standards", "standards_tool.py resolve", "standards-exceptions.json"):
+        for phrase in (
+            "## Engineering standards",
+            "standards_tool.py resolve",
+            "standards-exceptions.json",
+        ):
             self.assertIn(phrase, core)
         # The section sits between File editing and Workflow cost, which stays the one home.
         self.assertLess(core.index("## File editing"), core.index("## Engineering standards"))
@@ -180,21 +236,24 @@ class SkillTextTests(unittest.TestCase):
         text = self.read(SKILLS / "architecture-review" / "SKILL.md")
         # gda.py's checks are stated precisely, and the loaded-skill gap is
         # closed by trusted verification, not dropped.
-        self.assertIn("do not verify the effective resolution or content of the loaded skills",
-                      text.lower())
+        self.assertIn(
+            "do not verify the effective resolution or content of the loaded skills", text.lower()
+        )
         self.assertIn("return REVIEW INCOMPLETE when that verification is unavailable", text)
 
     def test_convergence_rules_have_one_home(self) -> None:
         """Every skill points to rules/core.md for the cost directives and restates none of them."""
         home = self.read(CONVERGENCE_HOME)
-        for phrase in ("One independent review per required gate",
-                       "Never reopen a resolved finding without new evidence",
-                       "no new full review",
-                       "two external review attempts per native gate",
-                       "twelve per native task",
-                       "no splitting or renaming tasks",
-                       "advance to the next native GSD step automatically",
-                       "ruling documents, addenda or disposition ledgers"):
+        for phrase in (
+            "One independent review per required gate",
+            "Never reopen a resolved finding without new evidence",
+            "no new full review",
+            "two external review attempts per native gate",
+            "twelve per native task",
+            "no splitting or renaming tasks",
+            "advance to the next native GSD step automatically",
+            "ruling documents, addenda or disposition ledgers",
+        ):
             self.assertIn(phrase, home)
         for path in POINTER_SKILLS:
             with self.subTest(path=str(path.relative_to(gda.ROOT))):
@@ -203,16 +262,18 @@ class SkillTextTests(unittest.TestCase):
                 self.assertIn("rules/core.md", text)
                 # No skill or the playbook keeps a second copy, not even a
                 # summarized restatement of the directives.
-                for phrase in ("never reopen a resolved finding without new evidence",
-                               "one independent review per required gate",
-                               "evidence reuse compared by git hash",
-                               "compare by git hash",
-                               "re-review only the corrected findings",
-                               "re-review only the changed component",
-                               "targeted re-review",
-                               "stop-and-diagnose after two failed correction rounds",
-                               "native records only",
-                               "automatic advance"):
+                for phrase in (
+                    "never reopen a resolved finding without new evidence",
+                    "one independent review per required gate",
+                    "evidence reuse compared by git hash",
+                    "compare by git hash",
+                    "re-review only the corrected findings",
+                    "re-review only the changed component",
+                    "targeted re-review",
+                    "stop-and-diagnose after two failed correction rounds",
+                    "native records only",
+                    "automatic advance",
+                ):
                     self.assertNotIn(phrase, text.lower())
 
     def test_architecture_review_references_the_playbook_on_demand(self) -> None:
@@ -232,9 +293,11 @@ class SkillTextTests(unittest.TestCase):
 
     def test_skills_do_not_demand_hash_checks(self) -> None:
         """No review skill tells agents to verify skill hashes; they say to run the rules check."""
-        for path in (SKILLS / "architecture-review" / "SKILL.md",
-                     SKILLS / "gsd-consistency-review" / "SKILL.md",
-                     PLAYBOOK):
+        for path in (
+            SKILLS / "architecture-review" / "SKILL.md",
+            SKILLS / "gsd-consistency-review" / "SKILL.md",
+            PLAYBOOK,
+        ):
             with self.subTest(path=str(path.relative_to(gda.ROOT))):
                 text = self.read(path)
                 # Agents must not be told to verify skill revisions/hashes themselves.
@@ -246,7 +309,10 @@ class SkillTextTests(unittest.TestCase):
     def test_rules_block_carries_workflow_cost(self) -> None:
         """The rules block carries Workflow cost: compare by hash, and options never block."""
         text = self.read(CONVERGENCE_HOME)
-        for phrase in ("## Workflow cost", "compare by git hash",
-                       "Optional improvements never block",
-                       "ruling documents, addenda or disposition ledgers"):
+        for phrase in (
+            "## Workflow cost",
+            "compare by git hash",
+            "Optional improvements never block",
+            "ruling documents, addenda or disposition ledgers",
+        ):
             self.assertIn(phrase, text)

@@ -10,6 +10,7 @@ stored beside the attempt and never resets or removes an earlier count. It is
 admitted only once the gate's routine attempts are used, so an authorization is
 never spent on an attempt the gate already had.
 """
+
 import argparse
 import os
 from pathlib import Path
@@ -39,9 +40,7 @@ def find_git_path(repo: Union[str, Path], option: str) -> Path:
     Raises:
         subprocess.CalledProcessError: When ``git`` fails.
     """
-    raw = subprocess.check_output(
-        ["git", "rev-parse", option], cwd=repo, text=True
-    ).strip()
+    raw = subprocess.check_output(["git", "rev-parse", option], cwd=repo, text=True).strip()
     return (Path(repo) / raw).resolve()
 
 
@@ -68,7 +67,9 @@ def find_review_context(repo: Union[str, Path], task: str, stage: str) -> Tuple[
     return root, find_git_path(root, "--git-common-dir") / "gda-review-attempts.sqlite3"
 
 
-def reserve(db_path: Path, task: str, stage: str, effort: str, extension: str = "") -> Tuple[int, int]:
+def reserve(
+    db_path: Path, task: str, stage: str, effort: str, extension: str = ""
+) -> Tuple[int, int]:
     """Consume one attempt at a gate and return its gate and task ordinals.
 
     Args:
@@ -100,7 +101,8 @@ def reserve(db_path: Path, task: str, stage: str, effort: str, extension: str = 
         total, gate, extended = db.execute(
             "SELECT COUNT(*), COUNT(CASE WHEN stage = ? THEN 1 END), "
             "COUNT(CASE WHEN stage = ? AND extension != '' THEN 1 END) "
-            "FROM attempts WHERE task = ?", (stage, stage, task)
+            "FROM attempts WHERE task = ?",
+            (stage, stage, task),
         ).fetchone()
         if extension != "" and gate < MAX_GATE_ATTEMPTS:
             # An owner's authorization extends an exhausted gate. Admitted earlier, it would
@@ -110,15 +112,20 @@ def reserve(db_path: Path, task: str, stage: str, effort: str, extension: str = 
                 f"{gate}/{MAX_GATE_ATTEMPTS} gate attempts used; an extension needs an exhausted gate"
             )
         limit = MAX_GATE_ATTEMPTS + (MAX_EXTENSIONS_PER_GATE if extension != "" else 0)
-        if ((extension != "" and extended >= MAX_EXTENSIONS_PER_GATE) or gate >= limit or
-                total >= MAX_TASK_ATTEMPTS):
+        if (
+            (extension != "" and extended >= MAX_EXTENSIONS_PER_GATE)
+            or gate >= limit
+            or total >= MAX_TASK_ATTEMPTS
+        ):
             raise ValueError(
                 f"REVIEW_BUDGET_EXHAUSTED: {task}/{stage}: "
                 f"{gate}/{limit} gate attempts, {extended}/{MAX_EXTENSIONS_PER_GATE} extensions, "
                 f"{total}/{MAX_TASK_ATTEMPTS} task attempts; no further invocation"
             )
-        db.execute("INSERT INTO attempts(task, stage, effort, extension) VALUES (?, ?, ?, ?)",
-                   (task, stage, effort, extension))
+        db.execute(
+            "INSERT INTO attempts(task, stage, effort, extension) VALUES (?, ?, ?, ?)",
+            (task, stage, effort, extension),
+        )
         return gate + 1, total + 1
 
 
@@ -141,9 +148,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--effort", choices=("low", "medium"), default="low")
     parser.add_argument("--risk", choices=RISKS)
     parser.add_argument("--reason", default="")
-    parser.add_argument("--extension", default="",
-                        help="reference to the owner's recorded authorization of one further "
-                             "attempt at an exhausted gate")
+    parser.add_argument(
+        "--extension",
+        default="",
+        help="reference to the owner's recorded authorization of one further "
+        "attempt at an exhausted gate",
+    )
     args = parser.parse_args(argv)
     extension = args.extension.strip()
     try:
@@ -151,8 +161,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             raise ValueError("nested review invocation is forbidden")
         if args.extension != "" and extension == "":
             raise ValueError("--extension needs the reference to the owner's recorded decision")
-        if args.effort == "medium" and (args.risk is None or args.risk == "" or
-                                        args.reason.strip() == ""):
+        if args.effort == "medium" and (
+            args.risk is None or args.risk == "" or args.reason.strip() == ""
+        ):
             raise ValueError("medium requires a concrete --risk and --reason")
         if args.model.strip() == "":
             raise ValueError("use the approved configured model")
@@ -163,27 +174,49 @@ def main(argv: Optional[List[str]] = None) -> int:
             raise ValueError("empty or oversized review prompt; scope to affected inputs")
         attempt, total = reserve(db, args.task, args.stage, args.effort, extension)
         limit = MAX_GATE_ATTEMPTS + (MAX_EXTENSIONS_PER_GATE if extension != "" else 0)
-        print(f"gda review: gate attempt {attempt}/{limit}; "
-              f"task attempt {total}/{MAX_TASK_ATTEMPTS}; effort={args.effort}",
-              file=sys.stderr, flush=True)
+        print(
+            f"gda review: gate attempt {attempt}/{limit}; "
+            f"task attempt {total}/{MAX_TASK_ATTEMPTS}; effort={args.effort}",
+            file=sys.stderr,
+            flush=True,
+        )
         # The slot is consumed before launch, including failures and timeouts.
         # Do not stream the engine's verbose transcript into the author context.
         with tempfile.TemporaryDirectory(prefix="gda-review-") as temp:
             result = Path(temp) / "result.md"
             with (Path(temp) / "diagnostics").open("w+b") as diagnostics:
                 completed = subprocess.run(
-                    ["codex", "-a", "never", "exec", "--ephemeral", "-m", args.model,
-                     "-c", f'model_reasoning_effort="{args.effort}"',
-                     "-s", "read-only", "-o", str(result), "-"],
-                    cwd=root, input=prompt, stdout=subprocess.DEVNULL,
-                    stderr=diagnostics, timeout=TIMEOUT_SECONDS,
+                    [
+                        "codex",
+                        "-a",
+                        "never",
+                        "exec",
+                        "--ephemeral",
+                        "-m",
+                        args.model,
+                        "-c",
+                        f'model_reasoning_effort="{args.effort}"',
+                        "-s",
+                        "read-only",
+                        "-o",
+                        str(result),
+                        "-",
+                    ],
+                    cwd=root,
+                    input=prompt,
+                    stdout=subprocess.DEVNULL,
+                    stderr=diagnostics,
+                    timeout=TIMEOUT_SECONDS,
                     env={**os.environ, "GDA_REVIEW_ACTIVE": "1"},
                 )
                 if completed.returncode != 0:
                     diagnostics.seek(max(0, diagnostics.tell() - 4096))
                     tail = diagnostics.read().lower()
-                    detail = ("workspace out of credits" if b"out of credits" in tail
-                              else f"Codex exit {completed.returncode}")
+                    detail = (
+                        "workspace out of credits"
+                        if b"out of credits" in tail
+                        else f"Codex exit {completed.returncode}"
+                    )
                     raise ValueError(detail)
             with result.open("rb") as output:
                 review = output.read(MAX_RESULT_BYTES + 1)
