@@ -437,6 +437,19 @@ def write_manifest(standards: Path, manifest: Dict[str, object]) -> None:
     write_text(path, json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
 
 
+def canonical_language(name: str) -> str:
+    """Return the canonical name of a language, whatever its case or alias.
+
+    Args:
+        name: A language name, such as ``Python``, ``C++`` or ``cpp``.
+
+    Returns:
+        The name the package uses for it, such as ``python`` or ``cpp``.
+    """
+    lowered = name.strip().lower()
+    return LANGUAGE_ALIASES.get(lowered, lowered)
+
+
 def find_language_name(name: str) -> str:
     """Return the canonical name of a language given on the command line.
 
@@ -446,7 +459,7 @@ def find_language_name(name: str) -> str:
     Raises:
         ValueError: When the name is not one of the package's languages.
     """
-    canonical = LANGUAGE_ALIASES.get(name.strip().lower(), name.strip().lower())
+    canonical = canonical_language(name)
     if canonical not in dict(LANGUAGES):
         raise ValueError(
             f"unknown language: {name} (one of {', '.join(language for language, _ in LANGUAGES)})"
@@ -1179,7 +1192,9 @@ def index(standards: Path, namespace: Optional[str], languages: Optional[List[st
     Args:
         standards: The standards folder.
         namespace: When given, only rules whose ID has this prefix.
-        languages: When given, only rules that apply to one of these languages or to all.
+        languages: When given, only rules that apply to one of these languages or to all. A rule
+            names its languages as the pages do, ``C++`` for one, so both sides are compared by
+            their canonical names.
 
     Returns:
         0, or 1 when the manifest cannot be read.
@@ -1199,7 +1214,7 @@ def index(standards: Path, namespace: Optional[str], languages: Optional[List[st
             rule_id = str(rule["id"])
             if namespace is not None and rule_id.split("-")[0] != namespace:
                 continue
-            applies = {part.strip().lower() for part in meta.get("applies", "").split(",")}
+            applies = {canonical_language(part) for part in meta.get("applies", "").split(",")}
             if languages is not None and len(applies & applies_wanted) == 0:
                 continue
             entry = {

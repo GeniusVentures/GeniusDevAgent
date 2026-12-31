@@ -621,6 +621,41 @@ class StandardsToolTests(unittest.TestCase):
         self.assertEqual(
             [entry["id"] for entry in json.loads(out)["rules"]], ["CORE-001", "PY-001", "REV-001"]
         )
+        # A rule names its language as the page does, C++, so the filter has to know the alias.
+        for language in ("cpp", "C++"):
+            code, out = self.run_tool("index", "--languages", language)
+            self.assertEqual(code, tool.ExitCode.OK)
+            self.assertEqual(
+                [entry["id"] for entry in json.loads(out)["rules"]],
+                ["CORE-001", "CPP-001", "CPP-002", "CPP-003", "REV-001"],
+            )
+
+    def test_index_by_language_finds_the_rules_of_the_real_package(self) -> None:
+        """For each language, the index filtered by it holds that language's rules.
+
+        The C++ rules name their language as the handbook page does, C++. A filter that compared
+        that with the language's own name, cpp, found none of them, and so told the reviewer of
+        a C++ change that the package held no C++ rule.
+        """
+        package = ROOT / "standards"
+        everything = json.loads(run("index", "--standards", package)[1])["rules"]
+        for language, document in dict(tool.LANGUAGES).items():
+            with self.subTest(language=language):
+                code, out = run("index", "--standards", package, "--languages", language)
+                self.assertEqual(code, tool.ExitCode.OK)
+                listed = {entry["id"] for entry in json.loads(out)["rules"]}
+                expected = {entry["id"] for entry in everything if entry["document"] == document}
+                if language == "cpp":
+                    # The build rules of the C++ page apply to build files, and the architecture
+                    # invariants apply to C++ although they live in the entry point.
+                    expected = {
+                        entry["id"]
+                        for entry in everything
+                        if "C++" in entry["applies"]
+                        and (entry["document"] == document or entry["id"].startswith("ARCH-"))
+                    }
+                self.assertTrue(expected)
+                self.assertLessEqual(expected, listed)
 
     def test_upstream_reports_through_the_double(self) -> None:
         """upstream reports each source unchanged or changed, with diff lines, through fetch_url.
