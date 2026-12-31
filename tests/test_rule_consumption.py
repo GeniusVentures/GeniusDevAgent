@@ -33,8 +33,9 @@ class RuleConsumptionTests(unittest.TestCase):
         a rule of it more often than one that had only been given it. A review of a change is
         held to the trusted base policy, because the working tree may hold rules not yet approved.
 
-        The instruction is pinned word for word. A check that a file is merely named, or that the
-        word "read" appears, passes a bullet that says "see also" or "do not read".
+        The operative instruction is pinned word for word, and not the two sentences before it.
+        A check that a file is merely named, or that the word "read" appears, passes a bullet that
+        says "see also" or "do not read".
         """
         agents = self.read("AGENTS.md")
         self.assertNotIn("gda:rules:", agents)
