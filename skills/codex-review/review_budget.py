@@ -12,6 +12,7 @@ never spent on an attempt the gate already had.
 """
 
 import argparse
+import enum
 import os
 import re
 import sqlite3
@@ -27,7 +28,28 @@ MAX_TASK_ATTEMPTS = 12
 MAX_PROMPT_BYTES = 64 * 1024
 MAX_RESULT_BYTES = 32 * 1024
 TIMEOUT_SECONDS = 300
-RISKS = ("security", "money", "concurrency", "architecture")
+
+
+class Risk(enum.Enum):
+    """A risk a medium-effort review names with its --reason."""
+
+    SECURITY = "security"
+    MONEY = "money"
+    CONCURRENCY = "concurrency"
+    ARCHITECTURE = "architecture"
+
+
+RISKS = tuple(risk.value for risk in Risk)
+
+
+class Effort(enum.Enum):
+    """A reasoning effort an invocation runs with."""
+
+    LOW = "low"
+    MEDIUM = "medium"
+
+
+EFFORTS = tuple(effort.value for effort in Effort)
 
 
 def find_git_path(repo: Union[str, Path], option: str) -> Path:
@@ -146,7 +168,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--stage", required=True)
     parser.add_argument("--model", required=True)
     parser.add_argument("--prompt", type=Path, required=True)
-    parser.add_argument("--effort", choices=("low", "medium"), default="low")
+    parser.add_argument("--effort", choices=EFFORTS, default="low")
     parser.add_argument("--risk", choices=RISKS)
     parser.add_argument("--reason", default="")
     parser.add_argument(
