@@ -1,7 +1,8 @@
 """Tests of how this repository gives its own agents its rules.
 
-GeniusDevAgent is the source of the shared rules. It keeps no generated copy of them: its
-AGENTS.md sends every agent to the rule files before any work, and names each rule file.
+GeniusDevAgent is the source of the shared rules. It keeps no generated copy of them. Its AGENTS.md
+sends every agent to the rule files before any work and names each rule file, and its CLAUDE.md
+loads the core rules into every Claude Code session as they are in the working tree.
 """
 
 import sys
@@ -20,21 +21,31 @@ class RuleConsumptionTests(unittest.TestCase):
         return (gda.ROOT / name).read_text(encoding="utf-8")
 
     def test_agents_md_requires_the_rules_before_any_work(self) -> None:
-        """AGENTS.md names every rule file, requires the rules before work, and holds no block.
+        """AGENTS.md requires the rules before work and after a context reset, and holds no block.
 
         A managed block is a generated copy of the rules, and a copy goes stale. The one this
         repository carried was never refreshed after its file-editing rules were added, so those
         rules reached none of its agents.
+
+        Codex does not expand an import in AGENTS.md, so the instruction has to stand there
+        itself and rely on none.
         """
         agents = self.read("AGENTS.md")
         self.assertNotIn("gda:rules:", agents)
         self.assertRegex(agents, r"Before starting any task[^\n]*read `rules/core\.md`")
+        self.assertIn("Read them again when work resumes after a context reset", agents)
         for section in gda.RULE_SECTIONS:
             self.assertIn(f"`rules/{section}.md`", agents)
 
-    def test_claude_code_reads_agents_md(self) -> None:
-        """CLAUDE.md imports AGENTS.md, so Claude Code receives the same instruction."""
-        self.assertIn("@AGENTS.md", self.read("CLAUDE.md"))
+    def test_claude_code_loads_the_instructions_and_the_core_rules(self) -> None:
+        """CLAUDE.md imports AGENTS.md and rules/core.md, so Claude Code receives both as they are.
+
+        An agent that is only told to read the rules may read them late. A session that is given
+        them needs no step of its own, and every agent it starts is given them too.
+        """
+        claude = self.read("CLAUDE.md")
+        self.assertIn("@AGENTS.md", claude)
+        self.assertIn("@rules/core.md", claude)
 
 
 if __name__ == "__main__":
