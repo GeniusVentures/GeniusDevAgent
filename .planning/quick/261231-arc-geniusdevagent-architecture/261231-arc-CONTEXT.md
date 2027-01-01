@@ -153,17 +153,21 @@ The policy revision of a review is the last commit on `main` that changed `AGENT
 
 Every pull request that carries a final review record merges with a merge commit. A rebase merge rewrites every SHA and lands none of the revisions a record cites. The ruleset allows both. The owner merges so.
 
-### A15. One checkout launches the attempts of a task
+### A15. One checkout launches the attempts of a task, and its database is made whole first
 
-The launcher counts in one database per checkout, and a clone has its own. Two clones could each admit the twelfth attempt of a task or the same authorization. So a task has one checkout, the one whose database holds its attempts, and a session in any other clone launches nothing at that task. The larger of two counts governs, the native record's and the launcher's. This is a rule for the caller, and no check enforces it. It was a blocker of the first attempt of the `plan` gate.
+The launcher counts in one database per checkout, and a clone has its own. Two clones could each admit the twelfth attempt of a task or the same authorization. So a task has one checkout, the one its records are committed from, and a session in any other clone launches nothing at that task. A first correction took the larger of two totals, the native record's and the launcher's. A second review showed that two callers who each find one attempt left can both take it, and that a total loses a reservation whose caller died. The rule is now that the database is complete before it is used: an attempt that the attempt table shows and the database lacks is written into it first, row by row. The reference of an authorization is one fixed line, the path of the decision record and the date of its entry. A move of the task carries the database file. This is a rule for the caller, and no check enforces it. Both reviews found the earlier form at the `plan` gate and at the `pr` gate.
 
 ### A16. The review procedure lands before the rules and standards
 
-The trigger of the architecture gate is one bullet of `rules/core.md`, and it names the procedure and the record that the review procedure pull request establishes. The procedure pull request therefore lands first. The two were first written as landing in either order; a warning of the first attempt showed that neither is complete on its own in the other order.
+The trigger of the architecture gate is one bullet of `rules/core.md`, and it names the procedure and the record that the review procedure pull request establishes. The procedure pull request therefore lands first. The two were first written as landing in either order; a warning of the first attempt of the `plan` gate showed that neither is complete on its own in the other order.
 
 ### A17. An amended launcher is approved before it is used
 
 The amendment is written inside PR #37, and its own attempt needs it. A pull request must not review its own changes with a tool of its own that no one has approved. The amended launcher is approved for use before that attempt, by the path the owner's decision 6 of the design names. Until the owner's decision 1 is taken, PRs #37 and #38 are not merged: the bypass of the ruleset is capability, not an approval. Both were blockers of the first attempt of the `plan` gate.
+
+### A18. No path merges a change whose gate is not approved
+
+The design first kept the bypass of the ruleset as the owner's route out of an exhausted gate, named in the record. The trusted base disables an exception wherever its binding cannot be enforced, and the owner's authorization of 2026-12-31 prohibits bypassing the independent review. The design no longer offers that route. An exhausted gate leaves the owner two acts, a further authorized attempt or the acceptance of the blocker, and the record keeps the status of its last verdict. This was a blocker of the first attempt of the `pr` gate. The same review asked that a required check which cannot run block completion, that an approval be bound to a decision and not to a file, that the trusted check compare the authority the base grants with the authority the target grants, and that its result be published on the head of the candidate. The design says each now.
 
 </decisions>
 

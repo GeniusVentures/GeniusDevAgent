@@ -46,7 +46,7 @@ This removes every file install wrote and the empty folders it leaves, except th
 
 ## Rolling back
 
-To return to an approved earlier revision, check it out in this clone and run `install`, then run `rules update <project>` in each project that holds the block. Last, remove by hand any `global:` skill name in a project's `.planning/config.json` that the earlier revision does not ship. There is no rollback command.
+To return to an approved earlier revision, check it out in this clone and run `install` with the same `--gsm` choice you used before, then run `rules update <project>` in each project that holds the block. In each project's `.planning/config.json`, undo the skill registrations that its adoption pull request added, by that pull request's diff, and keep the project's own registrations. There is no rollback command.
 
 ## What lands where
 
