@@ -123,7 +123,7 @@ One further attempt per recorded owner authorization. Each reference is spent on
 
 ### A7. The order of the pull requests
 
-The design first, then PR #37, PR #38, the design's own pull request, the pull requests that implement the design, PR #32, and PR #34 regenerated from `main`. GeniusNetwork and the other consumers migrate after PR #37, PR #38 and the gate bullet have landed. The owner decides on the gate's adoption last. The design's pull request merges before any pull request that implements the design is cut, so that each of them is reviewed against an approved design on `main`.
+The design first. Then the owner's decision 1, with the independent approval it arranges in place. Then PR #37, which takes the amendment and its closed list and whose authorized attempt is made once the amended launcher is approved for use (A17). Then PR #38, the design's own pull request, the tool corrections pull request, the review procedure pull request, the rules and standards pull request, PR #32, and PR #34 regenerated from `main`, in that order. GeniusNetwork and the other consumers migrate after PR #37, PR #38 and the gate bullet have landed. The owner decides on the gate's adoption last. The design's pull request merges before any pull request that implements the design is cut, so that each of them is reviewed against an approved design on `main`. The first attempt of the `plan` gate changed this order in three places, each recorded under A15 to A17.
 
 ### A8. GeniusNetwork becomes a consumer
 
@@ -131,7 +131,7 @@ It keeps its ecosystem-specific instructions and adopts the shared rules and ski
 
 ### A9. PR #37 takes almost nothing more
 
-It takes the amendment and corrections of its own making only, where a correction is a few lines and changes no rule's meaning. Section 10 of the design holds the closed list. Everything else lands in the pull requests that follow. Two clauses that sections first placed in PR #37 are not of its making and move: the skill's promise of an extension outside the launcher, and its promise of a merge-time bypass.
+It takes the amendment and corrections of its own making only, where a correction is a few lines and changes no rule's meaning. Section 10 of the design holds the closed list. Everything else lands in the pull requests that follow. Three things a section first placed in PR #37 are not of its making and move: the skill's promise of an extension outside the launcher, its promise of a merge-time bypass, and the registration of the code reviewer, which goes whole to the review procedure pull request.
 
 ### A10. One home for an owner decision, one for the count
 
@@ -143,7 +143,7 @@ Three readers checked the nine drafted sections against one another, against the
 
 ### A12. How many pull requests follow PR #37
 
-Two policy pull requests, each complete on its own: one for the rules and the standards, one for the review procedure. One pull request of tool corrections that change no rule's meaning, landed before PR #34 is regenerated. An author who finds a policy pull request too large for one review splits it by artifact. The audit proposed seven destinations under seven names; nothing depends on the finer split, and each pull request costs one review and one approval.
+Two policy pull requests, in this order: one for the review procedure, then one for the rules and the standards (A16). One pull request of tool corrections that change no rule's meaning, landed before PR #34 is regenerated. An author who finds a policy pull request too large for one review splits it by artifact. The audit proposed seven destinations under seven names; nothing depends on the finer split, and each pull request costs one review and one approval.
 
 ### A13. The list of policy files
 
@@ -152,6 +152,18 @@ The policy revision of a review is the last commit on `main` that changed `AGENT
 ### A14. The merge method
 
 Every pull request that carries a final review record merges with a merge commit. A rebase merge rewrites every SHA and lands none of the revisions a record cites. The ruleset allows both. The owner merges so.
+
+### A15. One checkout launches the attempts of a task
+
+The launcher counts in one database per checkout, and a clone has its own. Two clones could each admit the twelfth attempt of a task or the same authorization. So a task has one checkout, the one whose database holds its attempts, and a session in any other clone launches nothing at that task. The larger of two counts governs, the native record's and the launcher's. This is a rule for the caller, and no check enforces it. It was a blocker of the first attempt of the `plan` gate.
+
+### A16. The review procedure lands before the rules and standards
+
+The trigger of the architecture gate is one bullet of `rules/core.md`, and it names the procedure and the record that the review procedure pull request establishes. The procedure pull request therefore lands first. The two were first written as landing in either order; a warning of the first attempt showed that neither is complete on its own in the other order.
+
+### A17. An amended launcher is approved before it is used
+
+The amendment is written inside PR #37, and its own attempt needs it. A pull request must not review its own changes with a tool of its own that no one has approved. The amended launcher is approved for use before that attempt, by the path the owner's decision 6 of the design names. Until the owner's decision 1 is taken, PRs #37 and #38 are not merged: the bypass of the ruleset is capability, not an approval. Both were blockers of the first attempt of the `plan` gate.
 
 </decisions>
 
@@ -162,6 +174,7 @@ Every pull request that carries a final review record merges with a merge commit
 3. The sections. Nine were drafted, one per aspect, with the inventory of GeniusNetwork as an appendix.
 4. The readings. Three readers checked the sections against one another, against the brief and for completeness. Every finding they made is settled in the design by A11 to A14.
 5. The composition. One document was composed from the sections under those rulings. Sections 1 to 9 hold decisions, contracts and rejected alternatives. Section 10 alone says where each change lands. Sections 11 and 12 hold the owner's decisions and what was not verified.
+6. The independent review. The document is 210 KB and one attempt lasts 300 seconds, so the `plan` gate reads it in two scopes, each through the trusted launcher. Each attempt's findings were checked against the source before any was taken into the design. They are recorded in `261231-arc-ARCHITECTURE-REVIEW.md`.
 
 ## Constraints
 
