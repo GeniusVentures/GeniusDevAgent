@@ -32,12 +32,12 @@ The commits: `7cb43cb` holds the design, the documentation and the audit. `442f2
 
 ## Decisions made without asking
 
-The owner's message directs that decisions already covered by an authorization not be stopped for. Each is recorded with its reasoning in the context, as A1 to A17. In one line each:
+The owner's message directs that decisions already covered by an authorization not be stopped for. Each is recorded with its reasoning in the context, as A1 to A18. In one line each:
 
 - **A1** one design document. **A2** `gda.py` is the command line and one module per job sits under `gdalib/`. **A3** rules reach a project as a managed block and an import line. **A4** GeniusDevAgent is the authority of the standards. **A5** every independent review runs on the external engine. **A6** the budget amendment is fixed input.
 - **A7** the order of the pull requests. **A8** GeniusNetwork becomes a consumer. **A9** PR #37 takes the amendment and corrections of its own making only. **A10** one home for an owner decision, one for the count.
 - **A11** how the nine working sections were reconciled. **A12** two policy pull requests follow PR #37, and one of tool corrections. **A13** the list of policy files. **A14** the merge commit.
-- **A15** one checkout launches the attempts of a task. **A16** the review procedure lands before the rules and standards. **A17** an amended launcher is approved before it is used. The last three come from the first attempt of the `plan` gate.
+- **A15** one checkout launches the attempts of a task, and its database is made whole first. **A16** the review procedure lands before the rules and standards. **A17** an amended launcher is approved before it is used. **A18** no path merges a change whose gate is not approved. The last four come from the independent reviews.
 
 ## Verification
 
@@ -48,7 +48,7 @@ Verified results:
 | `python -m unittest discover -s tests`, Python 3.9.6 | 142 tests, OK, exit 0 |
 | The same, Python 3.14.7 | 142 tests, OK, exit 0 |
 | `python3 gda.py check` | exit 0 |
-| Trial merges of the branch with PR #37 (`8241dbb`), PR #38 (`d6d8807`) and PR #32 (`56f52f9`), by `git merge-tree` in a temporary object directory | all three clean, at `7cb43cb`; the later commits change the design and the records only |
+| Trial merges of the branch with PR #37 (`8241dbb`), PR #38 (`d6d8807`) and PR #32 (`56f52f9`), by `git merge-tree` in a temporary object directory | all three clean, at `7cb43cb` and again at `4f56692` after the last edit to the README |
 | Trace of the audit: every confirmed, narrowed or added finding of the 22 reports against section 10 and section 12 | 161 of 161 disposed: 160 with a row, one named as refuted (`D0-10`) |
 | Trace of the sections: every finding ID of the nine working sections against the composed document | 125 of 125 present |
 | Shape of the document: table cells, blank lines around headings, decisions numbered without a gap, no working-paper reference, no British spelling | all pass |
@@ -65,7 +65,14 @@ The `plan` gate, through the trusted launcher, by Codex `gpt-6.3-astra` at effor
 - Attempt 1, at `7cb43cb`, on sections 1 to 5, 10 and 11: `CHANGES REQUIRED`, eight blockers and seven warnings. Each was checked against the source and each holds. All fifteen are fixed in `442f275`.
 - Attempt 2, at `442f275`, on sections 6 to 9, 10, 11, 12 and Appendix A: no verdict. The launcher returned `CODEX_REVIEW_BLOCKED: empty or oversized result`. The attempt is spent.
 
-The gate is exhausted. The `pr` gate of this task is the architecture gate of record for a quick task. Its record is `261231-arc-REVIEW.md`.
+The gate is exhausted. The `pr` gate of this task is the architecture gate of record for a quick task.
+
+The `pr` gate, through the same launcher and model:
+
+- Attempt 1, at `1dc172d`, on sections 5 to 9, 12 and Appendix A: `CHANGES REQUIRED`, eight blockers, six warnings and three information items. Each was checked against the source and each holds. All seventeen are fixed in `4f56692`.
+- Attempt 2 is recorded in `261231-arc-REVIEW.md`, with what each attempt read and returned.
+
+Three attempts of the engine have now returned a verdict on one scope each, and every finding is fixed at its source. No attempt has yet approved a corrected text.
 
 ## Preparations, by the session's own model
 
@@ -77,13 +84,14 @@ Owner-approved exceptions: none.
 
 Genuine blockers, each with what depends on it:
 
-- **The `plan` gate is exhausted.** Sections 6 to 9, 12 and Appendix A have no independent review, and the fifteen corrections have none. The `pr` gate reviews both. Nothing that implements the design is cut before the design is approved.
+- **The independent review is not complete.** The `plan` gate is exhausted and its second attempt returned nothing. At the `pr` gate one attempt remains after the first returned seventeen findings, all fixed. No engine has yet approved a corrected text. The final record says what the last attempt covered and returned. Nothing that implements the design is cut before the design is approved.
 - **The owner's decisions.** Six are in section 11 of the design. Decision 1 comes before the merge of PRs #37 and #38. Decision 6 comes before the authorized attempt of PR #37. Until then PR #37's gate stays exhausted and its amendment stays unimplemented.
-- **The budget amendment.** Two of its three unconfirmed corrections are confirmed by an engine: B12 and B21. The third, B9, was not sufficient as written. It is rewritten with B3 and B8 and awaits the `pr` gate.
+- **The budget amendment.** Two of its three unconfirmed corrections are confirmed by an engine: B12 and B21. The third, B9, was not sufficient as written, and neither was a first correction of it. B3, B8, B9 and B15 are rewritten a second time and await the last attempt of the `pr` gate.
 
 ## Issues encountered
 
 - The second attempt of the `plan` gate returned nothing within the limit. Its scope was 135 KB. The two attempts of the `pr` gate read smaller scopes.
+- The first attempt of the `pr` gate found that a rule written after the `plan` gate, the larger of two counts, still let two callers take the one attempt left. The rule is now that the database is made whole before it is used.
 - A trial merge found that a note placed beside a line PR #37 changes would conflict. The note was moved under the title before the first commit.
 - A reader found that a README sentence on `install --force` was too narrow. It names the state file now.
 - The working sections had placed one change in two pull requests under two names, the registration of the code reviewer. It lands whole in the review procedure pull request.

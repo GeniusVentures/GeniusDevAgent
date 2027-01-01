@@ -25,7 +25,7 @@ The engine ran from 03:45:51 to 03:50:14 UTC and returned nothing within the lau
 
 The `plan` gate is exhausted. Its first attempt reviewed sections 1 to 5, 10 and 11 and returned fifteen findings, each fixed and none re-reviewed by an engine. Its second attempt returned no verdict for sections 6 to 9, 12 and Appendix A. No recorded owner authorization exists for this gate, and no launcher that could admit one is approved.
 
-For a quick task the call at the `pr` gate is the architecture gate of record (W5). The `pr` gate of this task has its two attempts, and they read the design in two smaller scopes: sections 6 to 9, 12 and Appendix A with section 5; and sections 10 and 11 with the corrections of the first attempt. That review and its record are `261231-arc-REVIEW.md`. Nothing that implements the design is cut before the owner approves the design, and the owner's decisions 1 and 6 come first in any case.
+For a quick task the call at the `pr` gate is the architecture gate of record (W5). The `pr` gate of this task has its two attempts, and its record, `261231-arc-REVIEW.md`, holds what each read and returned. Nothing that implements the design is cut before the owner approves the design, and the owner's decisions 1 and 6 come first in any case.
 
 ## Attempt 1 at `7cb43cb`: CHANGES REQUIRED
 
