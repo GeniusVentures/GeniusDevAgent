@@ -1,7 +1,7 @@
 # Quick Task 261231-arc: GeniusDevAgent architecture design - Context
 
 **Gathered:** 2026-12-31
-**Status:** Composed; awaiting its independent review
+**Status:** Composed and corrected after the first attempt of the `plan` gate; the `pr` gate is the review of record
 
 <domain>
 ## Task boundary

@@ -67,21 +67,21 @@ Acceptance:
 
 ### Task 4: The independent validation
 
-- [x] One launcher call at the `plan` gate, through the installed launcher, on Codex `gpt-6.3-astra`, for each of the two scopes the design is read in.
+- [x] Two attempts at the `plan` gate, through the installed launcher, on Codex `gpt-6.3-astra`. The first returned fifteen findings on sections 1 to 5, 10 and 11. The second returned no verdict for the rest.
 - [x] Each confirmed finding fixed at its root in the design.
-- [ ] The `pr` gate, on the final revision.
+- [ ] The `pr` gate, the architecture gate of record for a quick task: two attempts on the final revision, one for each scope.
 
 Acceptance:
 
-- AC9: Each attempt is recorded in the architecture review record before its launch, with its gate and running count.
+- AC9: Each attempt is recorded in the architecture record or the final record before its launch, with its gate and running count.
 - AC10: A verdict names the revision it read and the scope it covered.
 
 ## Verification contract
 
 - `python -m unittest discover -s tests -v` and `python3 gda.py check` at the head. No code changes; both must stay as on `main`.
 - A scripted trace: every finding ID of the audit reports appears in section 10 or section 12 of the design; every decision the design cites exists.
-- A trial merge of `main`, PR #37 and PR #38 with this branch: no conflict.
-- Three same-model readings of the composed document, before the engine: the rulings, the consistency across sections, and the trace.
+- A trial merge of `main`, PR #37, PR #38 and PR #32 with this branch: no conflict.
+- Six same-model readings before the engine: three of the working sections, and three of the composed document (the charter, the consistency across sections, and the trace).
 - The independent engine at the `plan` gate and at the `pr` gate.
 
 ## Out of scope
