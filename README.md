@@ -24,9 +24,9 @@ py -3 gda.py install
 
 Every command here uses `py -3` on Windows and `python3` on macOS and Linux. Add `--gsm` to also install the opt-in GSM skills. A plain `install` after `install --gsm` removes the GSM skills again.
 
-If you used the old npm version, run `install --force` once. `--force` overwrites a file only where this repository ships one under the same path or recorded it in `~/.gda/state.json`. Whatever the old installer wrote elsewhere is left in place.
+If you used the old npm version, run `install --force` once. `--force` overwrites a file we ship under the same path, and removes an edited file we recorded in `~/.gda/state.json` and no longer ship. Whatever the old installer wrote elsewhere is left in place.
 
-Clone this repository on its own, not inside another checkout. The fleet updater's default scan folder is `../`, the parent of the clone.
+Clone this repository on its own, not inside another checkout. The fleet updater's default scan folder is `../`, the parent of the current working directory, which is the parent of the clone when you run it from the clone. Pass the folder explicitly when you run it from anywhere else.
 
 ## Update
 
@@ -46,7 +46,7 @@ This removes every file install wrote and the empty folders it leaves, except th
 
 ## Rolling back
 
-To return to an approved earlier revision, check it out in this clone and run `install` with the same `--gsm` choice you used before, then run `rules update <project>` in each project that holds the block. In each project's `.planning/config.json`, undo the skill registrations that its adoption pull request added, by that pull request's diff, and keep the project's own registrations. There is no rollback command.
+To return to an approved earlier revision, check it out in this clone and run `install` with the same `--gsm` choice you used before, then run `rules update <project>` in each project that holds the block. If `install` reports a skipped file, stop and settle that file before you touch any project. In each project's `.planning/config.json`, undo the skill registrations that its adoption pull request added, by that pull request's diff, and keep the project's own registrations. There is no rollback command.
 
 ## What lands where
 
