@@ -1,5 +1,7 @@
 # Rule differences between repos and the shared rules
 
+> Note of 2026-12-31. This file is kept as a record. GeniusNetwork's default branch is `main` today; whether it was `develop` on 2026-11-26 was not verified. Since issue #36 (2026-12-29) GeniusDevAgent is the canonical source of the shared rules and standards.
+
 Source of the shared rules: `rules/core.md` (lazy-senior-developer ladder, from GeniusWallet `AGENTS.md`) and `rules/cpp.md` (its "C++ Engineering Constraints" section). Fetched 2026-11-26 from each repo's default branch (GeniusNetwork: `develop`). Nothing here is merged; each team decides what to adopt.
 
 The C++ standards document itself is `Coding Standards.md` in GeniusNetwork (https://github.com/GeniusVentures/GeniusNetwork/blob/main/Coding%20Standards.md), linked from `cpp.md`.

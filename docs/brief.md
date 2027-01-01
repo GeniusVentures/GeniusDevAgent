@@ -52,6 +52,8 @@ Verify current manifest syntax and private repository authentication against htt
 
 ## Existing sources to migrate
 
+> Superseded on 2026-12-29 by issue #36. GeniusDevAgent is the canonical source of the shared skills, rules and standards, and the design at `docs/superpowers/specs/2026-11-26-geniusdevagent-design.md` describes the whole system. The links below are kept as history of where the skills came from. GeniusNetwork's default branch is `main`.
+
 - Architecture review: https://github.com/GeniusVentures/GeniusNetwork/blob/develop/.claude/skills/architecture-review/SKILL.md
 - Standup: https://github.com/GeniusVentures/GeniusNetwork/blob/develop/.claude/skills/gnus-standup/SKILL.md
 - GSM PTDS: https://github.com/GeniusVentures/GeniusSoftwareManager/blob/develop/docs/product-technical-design-spec.md

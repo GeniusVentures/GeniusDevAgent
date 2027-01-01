@@ -1,5 +1,7 @@
 # GeniusDevAgent v1 Implementation Plan
 
+> Historical record of 2026-11-26, kept as written. Superseded on 2026-12-29 by issue #36: GeniusDevAgent is the canonical source of the shared skills, rules and standards, and the design at `docs/superpowers/specs/2026-11-26-geniusdevagent-design.md` describes the whole system. Where this plan names GeniusNetwork's `develop` branch as the origin of the skills, that repository's default branch is `main`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A private `GeniusVentures/GeniusDevAgent` repo that is a rulesync source: each developer clones it and runs one command to get the team's skills and agents in Claude Code, Cursor, Codex and Copilot, and project repos can pull its shared rules.
