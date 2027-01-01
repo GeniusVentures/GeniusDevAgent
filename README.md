@@ -12,6 +12,7 @@ What lives here:
 - `rules/`: `core.md` for every repo, `cpp.md` for C++ repos.
 - `docs/tool-paths.md`: which folder each tool reads. `docs/rules-differences.md`: how existing repo rules differ from `core.md`.
 - `tests/`: unit tests. They use a temp home and a temp project, never yours.
+- `docs/superpowers/specs/2026-11-26-geniusdevagent-design.md`: the architecture design. It states who owns what, how rules and reviews work, and where each change lands.
 
 ## Install
 
@@ -23,7 +24,9 @@ py -3 gda.py install
 
 Every command here uses `py -3` on Windows and `python3` on macOS and Linux. Add `--gsm` to also install the opt-in GSM skills. A plain `install` after `install --gsm` removes the GSM skills again.
 
-If you used the old npm version, run `install --force` once.
+If you used the old npm version, run `install --force` once. `--force` overwrites a file only where this repository ships one under the same path or recorded it in `~/.gda/state.json`. Whatever the old installer wrote elsewhere is left in place.
+
+Clone this repository on its own, not inside another checkout. The fleet updater's default scan folder is `../`, the parent of the clone.
 
 ## Update
 
@@ -40,6 +43,10 @@ python3 gda.py uninstall
 ```
 
 This removes every file install wrote and the empty folders it leaves, except the tool folders themselves (`~/.claude/skills`, `~/.agents/skills` and the agents folders), which are kept on purpose. Files you edited are kept and reported, and the command exits 1.
+
+## Rolling back
+
+To return to an approved earlier revision, check it out in this clone and run `install`, then run `rules update <project>` in each project that holds the block. Last, remove by hand any `global:` skill name in a project's `.planning/config.json` that the earlier revision does not ship. There is no rollback command.
 
 ## What lands where
 
@@ -65,6 +72,7 @@ Details that can surprise you:
 - An agent whose `name` is empty or is not a plain file name is skipped with a warning.
 - Rules are never written to the home folder. `rules` commands refuse to run on it.
 - No `CLAUDE.md`, `AGENTS.md` or `copilot-instructions.md` is written under your home folder.
+- GeniusDevAgent guarantees only the text between the markers of a project's `AGENTS.md`. It does not write or order the instruction files above a project, a developer's global file or a parent repository's `CLAUDE.md`. Where such a file conflicts with the shared rules, the owner of that file resolves it.
 
 ### The ownership guard
 
@@ -157,6 +165,7 @@ In GitHub Settings > Rules > Rulesets (or Settings > Branches), protect `main`:
 - Block direct pushes, force pushes and deletion; apply the rules to administrators too and avoid broad bypass privileges.
 - Ensure the designated code owner has write access. GitHub does not allow an author to approve their own PR. For owner-authored policy changes, arrange a separately authorized independent reviewer through an owner-approved governance decision; do not silently bypass the gate.
 - Verify enforcement on a test PR, including a change to CODEOWNERS, and check that an unauthorized account cannot merge it.
+- Merge every PR that carries a GSD review record with a merge commit, never a rebase merge. The record names the revisions it reviewed, and a rebase merge rewrites them.
 
 These settings must be applied in GitHub. A repository file or the installer cannot activate them. For each consuming project, separately protect project architecture, shared-skill references, agent configuration, review workflows and CI checks. Use a required check from a trusted policy context to compare the resolved skill and governing rules against an approved revision and reject unauthorized overrides. A check controlled solely by the implementation PR cannot protect itself. Record the approved revision and loaded path; do not treat mutable branch names, local state hashes or the installer's ownership guard as proof of authorization.
 

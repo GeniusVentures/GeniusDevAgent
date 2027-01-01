@@ -12,8 +12,8 @@ Claude Code is checked. Please run the check for your tool and report back what 
    py -3 gda.py install
    ```
 
-   On macOS or Linux use `python3 gda.py install`. Expect a line like `install: 4 written, 0 unchanged, 0 skipped, 0 removed`.
-2. Open a repo that has the rules block in its `AGENTS.md`. GeniusWallet's `chore/adopt-gda-rules` branch has it until that PR merges.
+   On macOS or Linux use `python3 gda.py install`. Expect a line that begins with `install:` and reports nothing skipped.
+2. Open a project folder that has the rules block in its `AGENTS.md`. To give one to any project folder, run `python3 gda.py rules add <project>` from this clone.
 
 ## The three questions
 
