@@ -83,6 +83,12 @@ The same message, earlier in the session, set four conditions: finish PR #37; fi
 
 - [DIRECTED] Every independent review, the architecture review included, runs through the Codex launcher. The default model is `gpt-6.3-astra`.
 
+## Owner statement of 2026-12-31: the code review calls Codex with the model chosen
+
+**Date:** 2026-12-31. **Source:** the owner's message in this session: "Ok, well we should use the same codex cli type of calls that allow the model to be chosen for /gsd-code-review". **Scope:** the command `/gsd-code-review`, which is the code review of every task.
+
+- [DIRECTED] The code review runs on the Codex CLI with the model chosen, through the same launcher call as the architecture review, `gpt-6.3-astra` by default.
+
 ## Earlier decisions this design rests on
 
 - Issue #36, 2026-12-29. GeniusDevAgent is the canonical source of shared engineering standards, architecture rules, AI skills and development and review workflows. GeniusNetwork owns ecosystem composition and integration. An individual repository owns its product architecture. No repository should need another solely for shared guidance. No new approval gates, adoption prerequisites or parallel installer. Preserve the GSD review and evidence-gate semantics and the trusted policy authority. Separate a behavior-preserving relocation from a substantive policy change. The pilot repository is Super-Genius/GQHSM-CPP, public under MIT; nothing private is committed to it without the owner's clearance.
@@ -173,6 +179,14 @@ The design first kept the bypass of the ruleset as the owner's route out of an e
 
 That attempt found six blockers and four warnings in the corrected text and in sections 10 and 11. Each was checked against the source and holds. The gate was then exhausted, so the fixes have no confirmation from an engine. A row written into the launcher's database now carries all five fields, the reference among them, and an authorization's reference has a number as well as a date. A tool change and the skill sentence that describes it land in one pull request: what `rules check --latest` verifies is a policy change. PR 32 lands before the tool corrections pull request, because its scratch checkout is what the fleet needs for the new check of the import line. The trusted check runs again on every open head when the target receives a push, publishes no success when the target moved during a run, and must show in its pilot that a status from another publisher is refused; if it cannot, the owner decides what authority the check needs. Decision 6 became a narrowly scoped exception for one file at one commit, with everything else taken from the trusted base. The claim that no other pull request waits for PR #37 was wrong and is withdrawn.
 
+### A20. The code review is the launcher call
+
+The design first made the session the only caller of the launcher and left the code review of GSD, the command `/gsd:code-review`, as an advisory step of the same model. It even removed the reviewer's registration from `gsd configure`, because GSD never delivers a skill to that agent. The owner then directed that the command use the Codex call with the model chosen. The design now makes the code review of a task a launcher call inside that command.
+
+Two halves are needed. GeniusDevAgent owns one: its `gsd configure` registers `codex-review` for the reviewer agent, that skill's text already tells the agent to run the launcher, and the agent holds a shell. GSD owns the other: its code review workflow must hand the reviewer the skills registered for it, which it does for the plan checker and not for the reviewer. GSD 1.42.3 is the latest release of its project and has no setting for this. Its only hook for an outside reviewer, `workflow.code_review_command`, belongs to the ship workflow alone, takes a prompt on standard input, wants a JSON verdict, writes no record and cannot go through the launcher. The owner's standing rule forbids modifying GSD's files. How GSD's one line is obtained is the owner's decision 7. Until the two halves meet, the session keeps making the call.
+
+The facts were read in the installed runtime on 2026-12-31 by five readers, each with the lines quoted: `code-review.md:77-93,441-460`, `plan-phase.md:1221`, `gsd-code-reviewer.md:4`, `ship.md:216-271`, `update.md:415`, and the releases of the GSD project.
+
 </decisions>
 
 ## How the design was made
@@ -183,6 +197,7 @@ That attempt found six blockers and four warnings in the corrected text and in s
 4. The readings. Three readers checked the sections against one another, against the brief and for completeness. Every finding they made is settled in the design by A11 to A14.
 5. The composition. One document was composed from the sections under those rulings. Sections 1 to 9 hold decisions, contracts and rejected alternatives. Section 10 alone says where each change lands. Sections 11 and 12 hold the owner's decisions and what was not verified.
 6. The independent review. The document is 210 KB and one attempt lasts 300 seconds, so the `plan` gate reads it in two scopes, each through the trusted launcher. Each attempt's findings were checked against the source before any was taken into the design. They are recorded in `261231-arc-ARCHITECTURE-REVIEW.md`.
+7. The second statement of the owner. After the four attempts the owner directed that the code review call Codex with the model chosen. Five read-only readers traced the command `/gsd-code-review` through the installed GSD runtime, its settings, its update behavior and the releases of its project. The design was changed by A20. No engine has reviewed that change.
 
 ## Constraints
 

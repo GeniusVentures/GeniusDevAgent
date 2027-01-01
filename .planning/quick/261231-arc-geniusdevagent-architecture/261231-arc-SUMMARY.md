@@ -32,12 +32,12 @@ The commits: `7cb43cb` holds the design, the documentation and the audit. `442f2
 
 ## Decisions made without asking
 
-The owner's message directs that decisions already covered by an authorization not be stopped for. Each is recorded with its reasoning in the context, as A1 to A19. In one line each:
+The owner's message directs that decisions already covered by an authorization not be stopped for. Each is recorded with its reasoning in the context, as A1 to A20. In one line each:
 
 - **A1** one design document. **A2** `gda.py` is the command line and one module per job sits under `gdalib/`. **A3** rules reach a project as a managed block and an import line. **A4** GeniusDevAgent is the authority of the standards. **A5** every independent review runs on the external engine. **A6** the budget amendment is fixed input.
 - **A7** the order of the pull requests. **A8** GeniusNetwork becomes a consumer. **A9** PR #37 takes the amendment and corrections of its own making only. **A10** one home for an owner decision, one for the count.
 - **A11** how the nine working sections were reconciled. **A12** two policy pull requests follow PR #37, and one of tool corrections. **A13** the list of policy files. **A14** the merge commit.
-- **A15** one checkout launches the attempts of a task, and its database is made whole first. **A16** the review procedure lands before the rules and standards. **A17** an amended launcher is approved before it is used. **A18** no path merges a change whose gate is not approved. **A19** what the last attempt of the `pr` gate changed. The last five come from the independent reviews.
+- **A15** one checkout launches the attempts of a task, and its database is made whole first. **A16** the review procedure lands before the rules and standards. **A17** an amended launcher is approved before it is used. **A18** no path merges a change whose gate is not approved. **A19** what the last attempt of the `pr` gate changed. **A20** the code review is the launcher call, by the owner's second statement. The last six come from the independent reviews and from the owner.
 
 ## Verification
 
@@ -85,9 +85,20 @@ Owner-approved exceptions: none.
 Genuine blockers, each with what depends on it:
 
 - **The independent review is not complete, and no attempt remains.** Both gates of the task are spent. Three verdicts were returned and every finding is fixed, but the last fixes, and sections 6 to 9, 12 and Appendix A since their corrections, have no confirmation from an engine. The pull request stays a draft. A further attempt needs an owner authorization, and a launcher that admits one exists only after the amendment is approved and landed (decisions 1 and 6).
-- **The owner's decisions.** Six are in section 11 of the design. Decision 1 comes before the merge of PRs #37 and #38, and every pull request that implements the design waits for the merge of PR #37. Decision 6 comes before the authorized attempt of PR #37. Until then PR #37's gate stays exhausted and its amendment stays unimplemented.
+- **The owner's decisions.** Seven are in section 11 of the design. Decision 1 comes before the merge of PRs #37 and #38, and every pull request that implements the design waits for the merge of PR #37. Decision 6 comes before the authorized attempt of PR #37. Until then PR #37's gate stays exhausted and its amendment stays unimplemented. Decision 7 says how GSD's code review comes to run the engine.
 - **The budget amendment.** B12 and B21 are confirmed by two reviews. B3, B6, B8, B9 and B15 were rewritten a third time after the last attempt: a row written into the database carries the reference of an authorized attempt, and an authorization's reference has a number as well as a date. No engine has confirmed that text. One test was added to the amendment for it (B21).
 - **The trusted check.** Its design now says that it runs again on every open head when the target receives a push and that it must show in its pilot that a status from another publisher is refused. Neither is built, and the second may need an owner decision at adoption.
+
+## The owner's second statement
+
+After the four attempts the owner directed that `/gsd-code-review` use the Codex call with the model chosen. Five read-only readers traced that command through the installed GSD runtime, version 1.42.3:
+
+- `/gsd:code-review` starts one Claude agent, `gsd-code-reviewer`, with the files to read and no skill and no model choice. It reads two settings only, the switch and the depth.
+- GSD has no setting that chooses an engine or a model for that review, and no newer release adds one: 1.42.3 is the latest.
+- Its only hook for an outside reviewer, `workflow.code_review_command`, belongs to the ship workflow alone. It cannot go through the launcher.
+- The reviewer agent holds a shell. GDA's `codex-review` skill is written for it and tells it to run the launcher. Nothing hands that skill to the agent: GSD's code review makes that one call for the plan checker and not for the reviewer.
+
+The design now makes the code review a launcher call inside the command. GDA owns one half of that, the registration; GSD owns the other, one line in its workflow, which the owner's standing rule forbids GeniusDevAgent to edit. How that line is obtained is the owner's decision 7. No engine has reviewed this change to the design.
 
 ## Issues encountered
 
